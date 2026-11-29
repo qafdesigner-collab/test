@@ -28,6 +28,7 @@ function ParentShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
           <BackButton className="ring-1 ring-slate-200" />
           <div className="min-w-0 flex-1"><div className="font-bold text-slate-900"><BrandMark /></div><div className="truncate text-xs text-slate-600">{me.school?.name} · {t('Parents')}</div></div>
+          <Link href="/parent/start" className="focus-ring rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100" title={t('Getting started')} aria-label={t('Getting started')}>🧭<span className="hidden md:inline"> {t('Help & tour')}</span></Link>
           <MessagesLink />
           <MailLink />
           <LangSwitch className="border border-slate-300 text-slate-700 hover:bg-slate-50" />

@@ -42,6 +42,7 @@ function LearnShell({ children }: { children: React.ReactNode }) {
         <Link href="/learn/me" className="hidden min-[440px]:block"><LevelBadge stars={ach.data?.stars ?? 0} /></Link>
         <Link href="/learn/me" className="hidden items-center gap-1 rounded-full bg-white px-4 py-2 text-xl font-black text-amber-600 shadow sm:flex">⭐ {ach.data?.stars ?? '…'}</Link>
         {ach.data?.streak > 0 && <span className="hidden items-center gap-1 rounded-full bg-white px-4 py-2 text-xl font-black text-orange-600 shadow sm:flex" title={t('Days in a row')}>🔥 {ach.data.streak}</span>}
+        <Link href="/learn/start" className="focus-ring grid size-11 place-items-center rounded-full bg-white text-xl shadow" aria-label={t('Getting started')} title={t('Getting started')}>🧭</Link>
         <PupilMessagesButton />
         <LangSwitch className="bg-white text-violet-700 shadow" />
         <span className="hidden min-[380px]:contents"><InstallAppButton variant="playful" canSaveBooks /></span>

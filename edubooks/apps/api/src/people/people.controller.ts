@@ -1,7 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
-import { IsEmail, IsIn, IsOptional, IsString, Length, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, Length, Matches, MaxLength, MinLength , IsBoolean } from 'class-validator';
 import { randomBytes } from 'crypto';
 import { Response } from 'express';
 import * as fs from 'fs';
@@ -42,6 +42,7 @@ class StaffDto {
 }
 class AvatarDto { @IsOptional() @IsIn([...AVATARS, null]) avatar!: string | null; }
 class StatusDto { @IsIn(['ACTIVE', 'SUSPENDED']) status!: string; }
+class GuideDto { @IsOptional() @IsString() @Matches(/^[a-z0-9-]{1,40}$/) part?: string; @IsOptional() @IsBoolean() tour?: boolean; }
 
 @Injectable()
 export class PeopleService {
@@ -124,6 +125,32 @@ export class PeopleService {
       if (n > 0) todo.unshift({ key: 'posts', n, link });
     }
     return { notifications: notes, unread, todo, ...(await this.photoInfo(me)) };
+  }
+
+  // ---------- getting started: first-login tour and training parts ----------
+  async guide() {
+    const [g] = await this.rows(sql`SELECT tour_done_at AS "tourDoneAt", done FROM user_guides WHERE user_id = ${this.ctx.userId}`);
+    return { tourDone: !!g?.tourDoneAt, done: (g?.done ?? []) as string[] };
+  }
+  async guideMark(d: { part?: string; tour?: boolean }) {
+    const part = d.part && /^[a-z0-9-]{1,40}$/.test(d.part) ? d.part : null;
+    await this.rows(sql`INSERT INTO user_guides (user_id, publisher_id, school_id, tour_done_at, done)
+      VALUES (${this.ctx.userId}, ${this.ctx.publisherId}, ${this.ctx.schoolId ?? null}, ${d.tour ? sql`now()` : sql`NULL`}, ${part ? sql`ARRAY[${part}]::text[]` : sql`'{}'::text[]`})
+      ON CONFLICT (user_id) DO UPDATE SET
+        tour_done_at = coalesce(user_guides.tour_done_at, EXCLUDED.tour_done_at),
+        done = CASE WHEN ${part}::text IS NULL OR ${part}::text = ANY(user_guides.done) THEN user_guides.done ELSE user_guides.done || ${part}::text END,
+        updated_at = now()`);
+    return this.guide();
+  }
+  async guideReset() {
+    await this.rows(sql`UPDATE user_guides SET done = '{}', tour_done_at = NULL, updated_at = now() WHERE user_id = ${this.ctx.userId}`);
+    return this.guide();
+  }
+  /** School admin: how far each teacher (and other staff) has got with “Getting started”. */
+  async schoolGuides() {
+    return this.rows(sql`SELECT u.id, u.display_name AS name, r.role::text AS role, g.tour_done_at AS "tourDoneAt", coalesce(cardinality(g.done), 0) AS parts, u.last_login_at AS "lastLoginAt"
+      FROM users u JOIN user_roles r ON r.user_id = u.id AND r.role IN ('TEACHER', 'SCHOOL_ADMIN') LEFT JOIN user_guides g ON g.user_id = u.id
+      WHERE u.school_id = ${this.ctx.schoolId} AND u.status = 'ACTIVE' ORDER BY r.role DESC, u.display_name`);
   }
 
   // ---------- the publisher's own team (super admin) ----------
@@ -243,6 +270,10 @@ export class PeopleController {
     p.stream.on('error', () => res.destroy()).pipe(res);
   }
   @Roles(...ANY) @Get('me/welcome') welcome() { return this.svc.welcome(); }
+  @Roles(...ANY) @Get('me/guide') guide() { return this.svc.guide(); }
+  @Roles(...ANY) @Post('me/guide') @HttpCode(200) guideMark(@Body() d: GuideDto) { return this.svc.guideMark(d); }
+  @Roles(...ANY) @Post('me/guide/reset') @HttpCode(200) guideReset() { return this.svc.guideReset(); }
+  @Roles('SCHOOL_ADMIN') @Get('school/guides') schoolGuides() { return this.svc.schoolGuides(); }
 
   @Roles('PUBLISHER_ADMIN') @Get('admin/team') team() { return this.svc.team(); }
   @Roles('PUBLISHER_ADMIN') @Post('admin/team') add(@Body() d: StaffDto) { return this.svc.addStaff(d); }

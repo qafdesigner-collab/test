@@ -1,3 +1,15 @@
+# What's new in Knowledge Gate 1.4.35
+
+## 🧭 Getting started: a welcome tour and training for everyone
+- **First sign-in:** the welcome window says “New here? Take the 1-minute tour”. The tour lights up each part of the menu and explains it, then opens **Getting started**.
+- **Getting started** (new in every menu; parents: “🧭 Help & tour”; students: the 🧭 button) lists the training parts for your role, each with a short **Show me** tour that walks through the real menu. Each part gets a ✓ when done, with a progress bar.
+  - **Teachers (8 parts):** dashboard & messages, books & whiteboard, lesson planning, homework & exams, AI helpers, classes & reports, games & rewards, teacher training courses.
+  - **School admins (7 parts):** overview, teachers/students/parents, classes & timetable, book licences, exams & AI, timeline & competitions, teacher training.
+  - **Parents (3 parts)** and **students (3 parts)** with simple, friendly steps.
+- **Take the tour again** at any time with “Take the tour” on Getting started, and “Start my training again” resets the ticks.
+- Until the training is complete, the welcome window shows “Your training: 3 of 8 parts done — continue”.
+- **School admin → Teacher training** now shows, for every teacher, whether they took the tour and how many training parts they finished.
+
 # What's new in Knowledge Gate 1.4.34
 
 ## 🔑 Sign-in page: school login first, staff login hidden

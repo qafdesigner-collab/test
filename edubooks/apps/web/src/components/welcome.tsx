@@ -8,6 +8,8 @@ import { api } from '@/lib/api';
 import { useMe } from '@/lib/session';
 import { useT } from '@/lib/i18n';
 import { cn } from '@/components/ui';
+import { TourHost, useGuide, useStartMainTour } from '@/components/tour';
+import { GUIDES, guideRoleOf } from '@/lib/guides';
 
 const initials = (n?: string) => (n ?? '').split(/\s+/).filter((w) => /^\p{L}/u.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '🙂';
 
@@ -135,7 +137,10 @@ const ICON: Record<string, string> = { HOMEWORK: '📝', RESULT: '✅', LICENCE_
  * The welcome window after signing in: a greeting for the time of day where the person is, their photo, today's date
  * and the important things — what to do, and unread important notices. Shown once per part of the day.
  */
-export function WelcomePopup() {
+/** The welcome window plus the place where guided tours are drawn. */
+export function WelcomePopup() { return <><WelcomeWindow /><TourHost /></>; }
+
+function WelcomeWindow() {
   const { t, lang } = useT(); const { data: me } = useMe(); const path = usePathname(); const router = useRouter(); const qc = useQueryClient();
   const [show, setShow] = useState(false); const [now, setNow] = useState(() => new Date());
   const g = greeting(now);
@@ -148,6 +153,7 @@ export function WelcomePopup() {
   }, [me, key, stamp, path]);
   useEffect(() => { if (!show) return; const i = setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(i); }, [show]);
   const w = useQuery({ queryKey: ['welcome'], queryFn: () => api.get<any>('/me/welcome'), enabled: show && !!me });
+  const role = guideRoleOf(me?.roles); const guide = useGuide(); const startTour = useStartMainTour(role);
   if (!show || !me) return null;
   const close = () => { try { localStorage.setItem(key, stamp); } catch { /* private mode */ } setShow(false); };
   const go = async (link?: string, id?: string) => {
@@ -171,6 +177,15 @@ export function WelcomePopup() {
           <p className="mt-1 text-sm text-white/90">{date} · {time}{zone ? ` · ${zone}` : ''}</p>
         </div>
         <div className="space-y-3 px-5 py-5">
+          {role && !me.impersonatedBy && guide.data && !guide.data.tourDone && (
+            <div className="rounded-2xl bg-gradient-to-br from-violet-50 to-sky-50 p-4 ring-1 ring-violet-200">
+              <p className="font-extrabold text-violet-900">🧭 {t('New here? Take the 1-minute tour')}</p>
+              <p className="mt-0.5 text-sm text-violet-900/80">{t('It shows you every part of Knowledge Gate. Then complete your training step by step.')}</p>
+              <div className="mt-2 flex gap-2"><button type="button" onClick={() => { close(); startTour(); }} className="rounded-full bg-violet-600 px-4 py-1.5 text-sm font-bold text-white hover:bg-violet-700">{t('Start the tour')}</button>
+                <button type="button" onClick={() => go(GUIDES[role].start)} className="rounded-full px-3 py-1.5 text-sm font-semibold text-violet-700 hover:bg-violet-100">{t('Getting started')}</button></div>
+            </div>)}
+          {role && !me.impersonatedBy && guide.data?.tourDone && guide.data.done.length < GUIDES[role].parts.length && (
+            <button type="button" onClick={() => go(GUIDES[role].start)} className="w-full rounded-xl bg-amber-50 p-3 text-start text-sm text-amber-900 hover:bg-amber-100">🎓 {t('Your training: {n} of {m} parts done — continue', { n: guide.data.done.length, m: GUIDES[role].parts.length })} →</button>)}
           {!me.photoUrl && !me.impersonatedBy && <p className="rounded-xl bg-violet-50 p-3 text-sm text-violet-900">📷 {t('Add your photo: click your picture at the top of the page.')}</p>}
           <h3 className="text-sm font-extrabold uppercase tracking-wide text-slate-500">{t('Important today')}</h3>
           {!w.data ? <p className="text-sm text-slate-500">{t('Loading…')}</p>

@@ -1,9 +1,10 @@
 'use client';
-import { ArrowLeftRight, School, GraduationCap, KeyRound, LayoutDashboard, Users, CalendarDays, HeartHandshake, UserCheck, Clock, Award, LineChart, FileText, MessagesSquare, Bird, Building, Mail , ListChecks, Sparkles, BarChart3, Newspaper, Trophy, Landmark, Medal } from 'lucide-react';
+import { Compass, ArrowLeftRight, School, GraduationCap, KeyRound, LayoutDashboard, Users, CalendarDays, HeartHandshake, UserCheck, Clock, Award, LineChart, FileText, MessagesSquare, Bird, Building, Mail , ListChecks, Sparkles, BarChart3, Newspaper, Trophy, Landmark, Medal } from 'lucide-react';
 import { Shell } from '@/components/shell';
 
 const NAV = [
   { href: '/school', label: 'Overview', icon: LayoutDashboard, exact: true },
+  { href: '/school/start', label: 'Getting started', icon: Compass },
   { href: '/school/insights', label: 'Insights', icon: LineChart },
   { href: '/school/compare', label: 'Compare classes', icon: BarChart3 },
   { href: '/school/mail', label: 'Mail', icon: Mail },
