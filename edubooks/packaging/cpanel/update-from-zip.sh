@@ -9,10 +9,17 @@ USER_="$(stat -c %U "$APP")"
 cp "$ZIP" "$APP/updates-cli.zip" && chown "$USER_": "$APP/updates-cli.zip"
 echo "▶ Checking and installing the update (a safety backup of the database is made first)…"
 cd "$APP"
-sudo -u "$USER_" env $(grep -E '^(DB_MODE|PG_SUPER_PASSWORD|BACKUP_KEEP)=' .env | sed 's/"//g' | xargs) "$APP/runtime/bin/node" -e '
+sudo -u "$USER_" "$APP/runtime/bin/node" -e '
+const fs = require("fs");
+// the same settings the app reads at start-up (.env in this folder)
+for (const line of fs.readFileSync(".env", "utf8").split(/\r?\n/)) {
+  const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/.exec(line); if (!m || line.trim().startsWith("#")) continue;
+  let v = m[2]; if (/^".*"$/.test(v)) v = JSON.parse(v); else if (/^\x27.*\x27$/.test(v)) v = v.slice(1, -1);
+  if (process.env[m[1]] === undefined) process.env[m[1]] = v;
+}
 const u = require("./updater");
 u.stage(process.argv[1]).then((i) => { console.log("  new version:", i.build, "· database changes:", i.newDatabaseChanges); return u.apply((l, m) => console.log("  " + m)); })
  .catch((e) => { console.error("✘ " + e.message); process.exit(1); });' "$APP/updates-cli.zip"
 echo "▶ Restarting…"; sleep 2
-systemctl restart "$(systemctl list-units --type=service --no-legend 'kgate-*' | awk '{print $1}' | head -1)" 2>/dev/null || true
+S=$(systemctl list-units --type=service --no-legend 'kgate-*' 2>/dev/null | awk '{print $1}' | head -1); [ -n "$S" ] && systemctl restart "$S" 2>/dev/null || true
 echo "✅ Done. Open the site and check Super admin → Updates for the installed version."
