@@ -1,3 +1,8 @@
+# What's new in Knowledge Gate 1.4.37
+
+## 🔧 Small update file accepted more often
+- The small **edubooks-lms-update.zip** was sometimes refused with “This update needs new program libraries” although nothing important had changed (indirect libraries differ slightly between builds). Now only the libraries the app uses directly are compared, so the small update works whenever it can.
+
 # What's new in Knowledge Gate 1.4.36
 
 ## ⬆️ Updates upload in small pieces (fixes uploads stuck on CyberPanel)

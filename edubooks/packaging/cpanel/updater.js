@@ -122,6 +122,16 @@ function libsOf(file) {
   } catch { return sha(file); }
 }
 
+/**
+ * The libraries the app uses directly, with their exact versions (package.json). A small update can reuse the
+ * installed node_modules when these are the same — small differences in indirect libraries between builds do not matter.
+ */
+function depsOf(dir) {
+  const j = readJson(path.join(dir, 'package.json'));
+  if (!j || !j.dependencies) return libsOf(path.join(dir, 'package-lock.json'));
+  return JSON.stringify(Object.keys(j.dependencies).sort().map((k) => [k, j.dependencies[k]]));
+}
+
 /** Unpacks and checks an update package. Accepts the full public_html zip or the small update zip. */
 async function stage(zipFile) {
   try { heal(); } catch { /* best effort */ }
@@ -138,7 +148,7 @@ async function stage(zipFile) {
   }
   const build = buildOf(base);
   const hasModules = fs.existsSync(path.join(base, 'node_modules'));
-  if (!hasModules && libsOf(path.join(base, 'package-lock.json')) !== libsOf(path.join(ROOT, 'package-lock.json'))) {
+  if (!hasModules && depsOf(base) !== depsOf(ROOT)) {
     rm(STAGING);
     throw new Error('This update needs new program libraries. Please upload the FULL package (edubooks-lms-public_html.zip) instead of the small update package.');
   }
