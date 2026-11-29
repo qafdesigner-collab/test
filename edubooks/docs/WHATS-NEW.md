@@ -1,3 +1,10 @@
+# What's new in Knowledge Gate 1.4.36
+
+## ⬆️ Updates upload in small pieces (fixes uploads stuck on CyberPanel)
+- **Super admin → Updates** now sends the update zip in **8 MB pieces**, with automatic retries and resume, like big book uploads. Web servers in front of the app (OpenLiteSpeed on CyberPanel, Cloudflare, cPanel limits) can no longer stall a big upload.
+- New **update-from-zip.sh** in the app folder installs an update from the command line, as a fallback when the browser cannot be used:
+  `bash /home/<your-domain>/edubooks-app/update-from-zip.sh /home/<your-domain>/edubooks-lms-public_html.zip`
+
 # What's new in Knowledge Gate 1.4.35
 
 ## 🧭 Getting started: a welcome tour and training for everyone

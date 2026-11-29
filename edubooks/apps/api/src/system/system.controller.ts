@@ -17,7 +17,9 @@ import { DbService } from '../db/db.service';
 import { users } from '../db/schema';
 import { verifyPassword } from '../auth/password';
 import { AuditService } from '../audit/audit.service';
+import { ChunkedUploads } from '../storage/chunked.controller';
 
+export class StagedUploadDto { @IsString() @MaxLength(64) uploadId!: string }
 export class ConfirmDto { @IsString() @MaxLength(200) password!: string }
 export class UrlDto {
   @IsUrl({ protocols: ['https'], require_protocol: true }, { message: 'Enter a link that starts with https://' }) @MaxLength(2000) url!: string;
@@ -54,7 +56,7 @@ function dirSize(p: string): number {
 @Controller('system/updates')
 export class SystemController {
   private readonly log = new Logger('Updates');
-  constructor(private readonly db: DbService, private readonly audit: AuditService) {}
+  constructor(private readonly db: DbService, private readonly audit: AuditService, private readonly chunks: ChunkedUploads) {}
 
   private supported() { if (!root() || !fs.existsSync(path.join(root(), 'updater.js'))) throw new ForbiddenException('Updates from the admin panel are available on cPanel installations. This server is updated by deploying a new version.'); }
 
@@ -118,6 +120,21 @@ export class SystemController {
     try { return await updater().stage(file.path); }
     catch (e: any) { throw new BadRequestException(e.message); }
     finally { fs.rmSync(file.path, { force: true }); await this.db.withContext(req.ctx, () => this.audit.log('system.update.upload', 'system', null, `Uploaded update package ${file.originalname}`)).catch(() => undefined); }
+  }
+
+  /**
+   * The package sent in 8 MB pieces (/api/uploads): no single big request, so web servers in front of the app
+   * (OpenLiteSpeed on CyberPanel, Cloudflare, cPanel limits) cannot stall or cut the upload.
+   */
+  @ManualTx()
+  @Post('upload-pieces')
+  async uploadPieces(@Body() d: StagedUploadDto, @Req() req: any) {
+    this.supported();
+    const f = this.chunks.take(req.ctx.userId, d.uploadId);
+    if (!/\.zip$/i.test(f.originalname)) { f.done(); throw new BadRequestException('Choose the update file (.zip)'); }
+    try { return await updater().stage(f.path); }
+    catch (e: any) { throw new BadRequestException(e.message); }
+    finally { f.done(); await this.db.withContext(req.ctx, () => this.audit.log('system.update.upload', 'system', null, `Uploaded update package ${f.originalname}`)).catch(() => undefined); }
   }
 
   /** Download a package from a link (avoids upload size limits on shared hosting). */

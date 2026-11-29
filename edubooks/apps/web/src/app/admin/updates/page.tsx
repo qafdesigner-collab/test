@@ -1,4 +1,5 @@
 'use client';
+import { uploadBig } from '@/lib/big-upload';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, CloudDownload, History, Loader2, RotateCcw, Upload, XCircle } from 'lucide-react';
@@ -69,8 +70,11 @@ function UploadCard({ onStaged }: { onStaged: () => void }) {
   const [pct, setPct] = useState<number | null>(null); const [checking, setChecking] = useState(false); const [err, setErr] = useState<unknown>(null);
   const upload = async () => {
     if (!file) return; setErr(null); setPct(0);
-    const fd = new FormData(); fd.append('package', file);
-    try { await api.upload('/system/updates/upload', fd, (p) => { setPct(p); if (p === 100) setChecking(true); }); onStaged(); }
+    // sent in 8 MB pieces: no single huge request that a web server (CyberPanel/OpenLiteSpeed, Cloudflare) could stall
+    try {
+      const id = await uploadBig(file, (p) => setPct(p.pct));
+      setChecking(true); await api.post('/system/updates/upload-pieces', { uploadId: id }); onStaged();
+    }
     catch (e) { setErr(e); } finally { setPct(null); setChecking(false); }
   };
   const download = async () => {
