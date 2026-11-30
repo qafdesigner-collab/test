@@ -151,13 +151,50 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
     };
     // Pointing at a corner folds that corner a little (a peek of the next page); moving away lays it flat again.
     let folded = false;
-    const unfold = () => { if (!folded) return; folded = false; try { pfRef?.getFlipController?.()?.showCorner({ x: -1e5, y: -1e5 }); } catch { /* flat */ } };
+    const unfold = () => {
+      if (!folded) return; folded = false;
+      const fc = pfRef?.getFlipController?.(); if (!fc || fc.getState?.() !== 'fold_corner' || !fc.calc) return;
+      try {
+        const r = fc.getBoundsRect(); const from = fc.calc.getPosition(); const bottom = fc.calc.getCorner() === 'bottom';
+        const to = { x: r.pageWidth - 1, y: bottom ? r.height - 1 : 1 }; const t0 = performance.now();
+        const step = (now: number) => {
+          if (folded || fc.getState?.() !== 'fold_corner') return; // turned or folded again meanwhile
+          const k = Math.min(1, (now - t0) / 180); const e = 1 - (1 - k) ** 2;
+          try { fc.do({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e }); } catch { /* ignore */ }
+          if (k < 1) { requestAnimationFrame(step); return; }
+          // flat again: the same clean-up the library does after a turn
+          fc.render.setBottomPage(null); fc.render.setFlippingPage(null); fc.render.clearShadow(); fc.setState('read'); fc.reset();
+        };
+        requestAnimationFrame(step);
+      } catch { /* flat */ }
+    };
     const onClick = (e: MouseEvent) => { if ((e.target as HTMLElement)?.closest?.('[data-noflip],button,a,video,iframe')) return; const [x, y] = local(e.clientX, e.clientY); const c = corner(x, y); if (c) { folded = false; turn(c, y); } };
     const onMove = (e: MouseEvent) => {
       const [x, y] = local(e.clientX, e.clientY); const c = corner(x, y); root.style.cursor = c ? 'pointer' : '';
       const fc = pfRef?.getFlipController?.(); if (!fc) return;
-      if (c && !(e.target as HTMLElement)?.closest?.('[data-noflip]')) { const st = fc.getState?.(); if (st === 'read' || st === 'fold_corner') { folded = true; try { fc.showCorner({ x, y }); } catch { /* not now */ } } }
-      else unfold();
+      if (c && !(e.target as HTMLElement)?.closest?.('[data-noflip]')) {
+        // fold the corner up once (a clear, fixed fold), then keep it while the mouse stays on the spot
+        if (folded || fc.getState?.() !== 'read') return;
+        // a cover shown on its own bends oddly when folded; the peek is for open pages only
+        const idx = pfRef.getCurrentPageIndex?.() ?? 0; const total = pfRef.getPageCount?.() ?? 0;
+        if (pfRef.getSettings?.().showCover && pfRef.getOrientation?.() === 'landscape' && (idx === 0 || idx >= total - 1)) return;
+        try {
+          if (!fc.start({ x, y })) return;
+          fc.setState('fold_corner'); folded = true;
+          const r = fc.getBoundsRect(); const S = Math.max(70, Math.min(150, r.pageWidth * 0.3));
+          fc.calc.calc({ x: r.pageWidth - 1, y: 1 }); const bottom = fc.calc.getCorner() === 'bottom';
+          // our own short animation (the library's stops part-way for small folds)
+          const from = { x: r.pageWidth - 1, y: bottom ? r.height - 1 : 1 }; const to = { x: r.pageWidth - S, y: bottom ? r.height - S * 0.85 : S * 0.85 };
+          const t0 = performance.now();
+          const step = (now: number) => {
+            if (!folded || fc.getState?.() !== 'fold_corner') return;
+            const k = Math.min(1, (now - t0) / 220); const e = 1 - (1 - k) ** 3;
+            try { fc.do({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e }); } catch { return; }
+            if (k < 1) requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        } catch { folded = false; }
+      } else unfold();
     };
     const onLeave = () => { root.style.cursor = ''; unfold(); };
     const onTouchStart = (e: TouchEvent) => { swipeX.current = e.touches[0]?.clientX ?? null; };
