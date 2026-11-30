@@ -1,4 +1,9 @@
-# What's new in Knowledge Gate 1.4.38
+# What's new in Knowledge Gate 1.4.39
+
+## ✏️ Page elements: move, resize, and buttons
+- In the element editor (open the book → **✏️ Hotspots**) every element can now be **moved** (drag it) and made **bigger or smaller** (drag a corner or side handle). A click without moving still opens its settings.
+- **Video, audio and link** elements have a new option **“Show as a button on the page”**: readers see one clear button — **▶ Play video**, **🔊 Play sound** or **🔗 Open link** — and one tap plays or opens it. You can write your own button text.
+
 
 ## 🗜️ Smaller files, faster opening
 - **Photos** (JPG, PNG, WebP) are made smaller automatically after upload: at most 1920 px, 72 dpi, extra data removed.

@@ -15,7 +15,7 @@ import { ColoringBoard } from '@/components/games/coloring';
 import { hasRole, useMe } from '@/lib/session';
 import { Clip, ReadAloud } from '@/components/voice';
 
-export interface Hotspot { id: string; page: number; x: number; y: number; w: number; h: number; kind: Kind; title: string; body: string; url: string | null; gameId: string | null; gameTitle?: string | null; assetId?: string | null; inline?: boolean; mime?: string | null; fileName?: string | null; data?: { paths?: number[][][] } | null }
+export interface Hotspot { id: string; page: number; x: number; y: number; w: number; h: number; kind: Kind; title: string; body: string; url: string | null; gameId: string | null; gameTitle?: string | null; assetId?: string | null; inline?: boolean; mime?: string | null; fileName?: string | null; data?: { paths?: number[][][]; button?: boolean; label?: string } | null }
 type Kind = 'NOTE' | 'AUDIO' | 'VIDEO' | 'IMAGE' | 'LINK' | 'GAME' | 'TRACE' | 'DRAW' | 'READ';
 const KINDS: Record<Kind, { icon: string; label: string }> = {
   NOTE: { icon: '💬', label: 'Note or meaning' }, AUDIO: { icon: '🔊', label: 'Audio / read aloud' }, VIDEO: { icon: '🎬', label: 'Video' }, IMAGE: { icon: '🖼️', label: 'Picture' }, LINK: { icon: '🔗', label: 'Link' }, GAME: { icon: '🎮', label: 'Game' }, TRACE: { icon: '✍️', label: 'Tracing' }, DRAW: { icon: '🖍️', label: 'Drawing area' }, READ: { icon: '🎤', label: 'Read aloud' },
@@ -59,10 +59,17 @@ export function HotspotLayer({ componentId, page, editing, kid, games, noFlip }:
       onPointerDown={editing ? (e) => { if (e.target !== box.current) return; const p = pos(e); box.current!.setPointerCapture(e.pointerId); setDraw({ x0: p.x, y0: p.y, ...p }); } : undefined}
       onPointerMove={editing && draw ? (e) => setDraw({ ...draw, ...pos(e) }) : undefined}
       onPointerUp={editing && draw ? () => { if (rect && rect.w > 0.02 && rect.h > 0.02) setForm({ page, ...rect, kind: 'NOTE', title: '', body: '', url: '', gameId: null }); setDraw(null); } : undefined}>
-      {here.filter((h) => h.inline).map((h) => <InlineMedia key={h.id} h={h} editing={editing} onEdit={() => setForm(h)} noFlip={noFlip} />)}
-      {here.filter((h) => !h.inline).map((h) => (
+      {here.filter((h) => h.inline).map((h) => <InlineMedia key={h.id} h={h} editing={false} onEdit={() => setForm(h)} noFlip={noFlip} />)}
+      {editing && here.map((h) => <EditFrame key={`f-${h.id}`} h={h} layer={box} componentId={componentId} onOpen={() => setForm(h)} />)}
+      {!editing && here.filter((h) => !h.inline && h.data?.button).map((h) => (
+        <button key={h.id} data-noflip={noFlip ? '' : undefined} onClick={() => (h.kind === 'LINK' && h.url ? void window.open(h.url, '_blank', 'noopener') : activate(h))}
+          className={cn('focus-ring absolute flex items-center gap-1.5 whitespace-nowrap rounded-full bg-brand-600 font-bold text-white shadow-lg ring-2 ring-white hover:bg-brand-700', kid ? 'px-4 py-2 text-base' : 'px-3 py-1.5 text-sm')}
+          style={{ left: `${h.x * 100}%`, top: `${h.y * 100}%` }}>
+          {buttonLabel(h)}
+        </button>))}
+      {!editing && here.filter((h) => !h.inline && !h.data?.button).map((h) => (
         <button key={h.id} data-noflip={noFlip ? '' : undefined} onClick={() => activate(h)} aria-label={`${KINDS[h.kind].label}${h.title ? `: ${h.title}` : ''}`} title={h.title || KINDS[h.kind].label}
-          className={cn('focus-ring group absolute rounded-lg border-2 transition', editing ? 'border-sky-600 bg-sky-400/25' : 'border-amber-400/70 bg-amber-300/10 hover:bg-amber-300/30 motion-safe:animate-[pulse_2.5s_ease-in-out_3]')}
+          className="focus-ring group absolute rounded-lg border-2 border-amber-400/70 bg-amber-300/10 transition hover:bg-amber-300/30 motion-safe:animate-[pulse_2.5s_ease-in-out_3]"
           style={{ left: `${h.x * 100}%`, top: `${h.y * 100}%`, width: `${h.w * 100}%`, height: `${h.h * 100}%` }}>
           <span className={cn('absolute -right-2 -top-2 grid place-items-center rounded-full bg-white shadow', kid ? 'size-8 text-lg' : 'size-6 text-sm')}>{KINDS[h.kind].icon}</span>
         </button>))}
@@ -156,6 +163,57 @@ function PathDrawer({ page, box, value, onChange }: { page?: HTMLCanvasElement |
   );
 }
 
+const buttonLabel = (h: Hotspot) => h.data?.label || (h.kind === 'VIDEO' ? '▶ Play video' : h.kind === 'AUDIO' ? '🔊 Play sound' : '🔗 Open link');
+
+/**
+ * Edit mode: an element can be moved (drag it) and made bigger or smaller (drag a corner or side handle).
+ * A click without moving opens the element's settings.
+ */
+function EditFrame({ h, layer, componentId, onOpen }: { h: Hotspot; layer: React.RefObject<HTMLDivElement | null>; componentId: string; onOpen: () => void }) {
+  const qc = useQueryClient(); const toast = useToast();
+  const [r, setR] = useState({ x: h.x, y: h.y, w: h.w, h: h.h });
+  const drag = useRef<{ mode: string; px: number; py: number; start: typeof r; moved: boolean } | null>(null);
+  const shown = drag.current ? r : { x: h.x, y: h.y, w: h.w, h: h.h };
+  const down = (mode: string) => (e: React.PointerEvent) => {
+    e.stopPropagation(); e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    const b = layer.current!.getBoundingClientRect();
+    drag.current = { mode, px: (e.clientX - b.left) / b.width, py: (e.clientY - b.top) / b.height, start: { x: h.x, y: h.y, w: h.w, h: h.h }, moved: false }; setR(drag.current.start);
+  };
+  const move = (e: React.PointerEvent) => {
+    const d = drag.current; if (!d) return;
+    const b = layer.current!.getBoundingClientRect(); const dx = (e.clientX - b.left) / b.width - d.px; const dy = (e.clientY - b.top) / b.height - d.py;
+    if (Math.abs(dx) + Math.abs(dy) > 0.004) d.moved = true;
+    const s0 = d.start; let { x, y, w, h: hh } = s0; const min = 0.02;
+    if (d.mode === 'move') { x = Math.min(1 - w, Math.max(0, s0.x + dx)); y = Math.min(1 - hh, Math.max(0, s0.y + dy)); }
+    else {
+      if (d.mode.includes('e')) w = Math.min(1 - s0.x, Math.max(min, s0.w + dx));
+      if (d.mode.includes('s')) hh = Math.min(1 - s0.y, Math.max(min, s0.h + dy));
+      if (d.mode.includes('w')) { const nx = Math.min(s0.x + s0.w - min, Math.max(0, s0.x + dx)); w = s0.w + (s0.x - nx); x = nx; }
+      if (d.mode.includes('n')) { const ny = Math.min(s0.y + s0.h - min, Math.max(0, s0.y + dy)); hh = s0.h + (s0.y - ny); y = ny; }
+    }
+    setR({ x, y, w, h: hh });
+  };
+  const up = async () => {
+    const d = drag.current; drag.current = null; if (!d) return;
+    if (!d.moved) { if (d.mode === 'move') onOpen(); return; }
+    const round = (v: number) => Math.round(v * 10000) / 10000;
+    const next = { x: round(r.x), y: round(r.y), w: round(r.w), h: round(r.h) };
+    qc.setQueryData(['hotspots', componentId], (old: Hotspot[] | undefined) => old?.map((o) => (o.id === h.id ? { ...o, ...next } : o)));
+    try { await api.patch(`/reader/hotspots/${h.id}`, next); } catch (e: any) { toast(e.message, 'err'); }
+    qc.invalidateQueries({ queryKey: ['hotspots', componentId] });
+  };
+  const handle = (mode: string, cls: string) => <span onPointerDown={down(mode)} onPointerMove={move} onPointerUp={up} className={cn('absolute size-3 rounded-sm border border-white bg-sky-600 shadow', cls)} style={{ cursor: `${mode}-resize` }} />;
+  return (
+    <div className="absolute rounded-lg border-2 border-sky-600 bg-sky-400/20" style={{ left: `${shown.x * 100}%`, top: `${shown.y * 100}%`, width: `${shown.w * 100}%`, height: `${shown.h * 100}%`, touchAction: 'none' }}>
+      <div onPointerDown={down('move')} onPointerMove={move} onPointerUp={up} className="absolute inset-0 cursor-move" title="Drag to move · click to edit" aria-label={`Move or edit: ${h.title || KINDS[h.kind].label}`} role="button" />
+      <span className="pointer-events-none absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-white text-sm shadow">{KINDS[h.kind].icon}</span>
+      {h.data?.button && <span className="pointer-events-none absolute left-1 top-1 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-bold text-white">{buttonLabel(h)}</span>}
+      {handle('nw', '-left-1.5 -top-1.5')}{handle('ne', '-right-1.5 -top-1.5')}{handle('sw', '-bottom-1.5 -left-1.5')}{handle('se', '-bottom-1.5 -right-1.5')}
+      {handle('n', '-top-1.5 left-1/2 -translate-x-1/2')}{handle('s', '-bottom-1.5 left-1/2 -translate-x-1/2')}{handle('w', '-left-1.5 top-1/2 -translate-y-1/2')}{handle('e', '-right-1.5 top-1/2 -translate-y-1/2')}
+    </div>
+  );
+}
+
 function HotspotView({ h, kid, onClose }: { h: Hotspot; kid: boolean; onClose: () => void; page?: HTMLCanvasElement | null }) {
   const embed = h.kind === 'VIDEO' && !h.assetId ? embedUrl(h.url) : null;
   const file = useMedia(h.assetId);
@@ -175,7 +233,7 @@ function HotspotView({ h, kid, onClose }: { h: Hotspot; kid: boolean; onClose: (
 }
 
 function HotspotForm({ componentId, value, games, page, onClose }: { componentId: string; value: Partial<Hotspot>; games: { id: string; title: string }[]; page?: HTMLCanvasElement | null; onClose: () => void }) {
-  const [f, setF] = useState<any>({ ...value, url: value.url ?? '', gameId: value.gameId ?? '', assetId: value.assetId ?? null, inline: !!value.inline, fileName: value.fileName ?? '' });
+  const [f, setF] = useState<any>({ ...value, url: value.url ?? '', gameId: value.gameId ?? '', assetId: value.assetId ?? null, inline: !!value.inline, fileName: value.fileName ?? '', button: !!value.data?.button, label: value.data?.label ?? '' });
   const [paths, setPaths] = useState<number[][][]>(value.data?.paths ?? []);
   const [trace, setTrace] = useState<'PRINTED' | 'TEXT' | 'PATH'>(value.data?.paths?.length ? 'PATH' : value.body?.trim() ? 'TEXT' : 'PRINTED');
   const [up, setUp] = useState<string | null>(null); const fileIn = useRef<HTMLInputElement>(null);
@@ -196,8 +254,8 @@ function HotspotForm({ componentId, value, games, page, onClose }: { componentId
     setBusy(true); setErr(null);
     const own = media && f.assetId;
     const body = { page: f.page, x: f.x, y: f.y, w: f.w, h: f.h, kind: f.kind, title: f.title, body: f.body, url: (f.kind === 'VIDEO' && !own) || f.kind === 'LINK' ? f.url : null,
-      gameId: f.kind === 'GAME' ? f.gameId || null : null, assetId: own ? f.assetId : null, inline: (f.kind === 'VIDEO' || f.kind === 'IMAGE') && !!f.inline,
-      data: f.kind === 'TRACE' && trace === 'PATH' ? { paths } : {} };
+      gameId: f.kind === 'GAME' ? f.gameId || null : null, assetId: own ? f.assetId : null, inline: (f.kind === 'VIDEO' || f.kind === 'IMAGE') && !!f.inline && !(f.kind === 'VIDEO' && f.button),
+      data: f.kind === 'TRACE' && trace === 'PATH' ? { paths } : ['VIDEO', 'AUDIO', 'LINK'].includes(f.kind) && f.button ? { button: true, label: f.label.trim() } : {} };
     if (f.kind === 'TRACE' && trace === 'PRINTED') body.body = '';
     if (f.kind === 'TRACE' && trace === 'PATH' && !paths.length) { setBusy(false); setErr(new Error('Draw the writing path first.')); return; }
     try { f.id ? await api.patch(`/reader/hotspots/${f.id}`, body) : await api.post(`/reader/components/${componentId}/hotspots`, body); done('Hotspot saved'); }
@@ -221,6 +279,12 @@ function HotspotForm({ componentId, value, games, page, onClose }: { componentId
           </div>)}
         {(f.kind === 'VIDEO' || f.kind === 'IMAGE') && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!f.inline} onChange={(e) => setF({ ...f, inline: e.target.checked })} />
           Show {f.kind === 'VIDEO' ? 'the video' : 'the picture'} on the page itself (instead of a tappable icon)</label>}
+        {['VIDEO', 'AUDIO', 'LINK'].includes(f.kind) && <div className="rounded-lg border border-slate-200 p-3">
+          <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={!!f.button} onChange={(e) => setF({ ...f, button: e.target.checked, inline: e.target.checked ? false : f.inline })} />
+            Show as a button on the page ({f.kind === 'VIDEO' ? '▶ Play video' : f.kind === 'AUDIO' ? '🔊 Play sound' : '🔗 Open link'})</label>
+          {f.button && <Field label="Button text (optional)" className="mt-2"><Input maxLength={40} placeholder={f.kind === 'VIDEO' ? '▶ Play video' : f.kind === 'AUDIO' ? '🔊 Play sound' : '🔗 Open link'} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} /></Field>}
+          <p className="mt-1 text-xs text-slate-500">One tap {f.kind === 'VIDEO' ? 'plays the video' : f.kind === 'AUDIO' ? 'plays the sound' : 'opens the link'}. The button sits at the top-left corner of the area you drew.</p>
+        </div>}
         {((f.kind === 'VIDEO' && !f.assetId) || f.kind === 'LINK') && <Field label={f.kind === 'VIDEO' ? 'YouTube or Vimeo link' : 'Link (https://…)'}><Input required value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} /></Field>}
         {f.kind === 'GAME' && <Field label="Game"><Select required value={f.gameId} onChange={(e) => setF({ ...f, gameId: e.target.value })}><option value="">Choose a game…</option>{games.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}</Select></Field>}
         {f.kind === 'TRACE' && <>
