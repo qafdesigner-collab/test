@@ -155,6 +155,21 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
         startPage: Math.max(0, order.indexOf(startReal)), autoSize: false, minWidth: pw, maxWidth: pw, minHeight: ph, maxHeight: ph,
       });
       pf.loadFromHTML(made.map((m) => m.el)); pfRef = pf;
+      const fc = pf.getFlipController?.(); const settings = pf.getSettings?.();
+      if (fc && settings) {
+        // Back: the library's “previous page” presses a point it then rejects as “not a corner” (only corners turn
+        // pages here), so Back, the arrows and going back to a page did nothing. Allow it for that one call.
+        const prev = fc.flipPrev.bind(fc);
+        fc.flipPrev = (corner: string) => { const was = settings.disableFlipByClick; settings.disableFlipByClick = false; try { prev(corner); } finally { settings.disableFlipByClick = was; } };
+        // A short pull is enough: let go after dragging a page a little (about 1/8 of the page) and it turns all the way.
+        fc.stopMove = function (this: any) {
+          if (this.calc === null) return;
+          const t = this.calc.getPosition(); const r = this.getBoundsRect(); const y = this.calc.getCorner() === 'bottom' ? r.height : 0;
+          const pulled = r.pageWidth - t.x;
+          if (t.x <= 0 || pulled > r.pageWidth * 0.12) this.animateFlippingTo(t, { x: -r.pageWidth, y }, true);
+          else this.animateFlippingTo(t, { x: r.pageWidth, y }, false);
+        };
+      }
       pf.on('flip', (e: any) => { const idx = Number(e.data); const n = realOf(idx); setShownIdx(pairOf(idx)); setCurrent(n); pageRef.current = n; onPage(n); if (soundRef.current) flipSound(soundUrlRef.current); });
       flip.current = pf; setEls(made.filter((m) => m.n > 0)); setCurrent(startReal); setShownIdx(pairOf(Math.max(0, order.indexOf(startReal))));
     });

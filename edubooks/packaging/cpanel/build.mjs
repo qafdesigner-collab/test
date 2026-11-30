@@ -28,6 +28,7 @@ copy('packaging/cpanel/README.md', 'README.md');
 copy('docs/WHATS-NEW.md', 'WHATS-NEW.md');
 copy('apps/api/dist', 'api/dist', (src) => !src.endsWith('.tsbuildinfo'));
 copy('apps/api/drizzle', 'api/drizzle');
+copy('apps/api/vendor', 'api/vendor');
 copy('apps/api/scripts/extract-pdf-text.mjs', 'api/scripts/extract-pdf-text.mjs');
 copy('apps/web/.next', 'web/.next', (src) => !/[\\/]\.next[\\/](cache|standalone|trace)/.test(src) && !src.endsWith('.nft.json'));
 copy('apps/web/public', 'web/public');

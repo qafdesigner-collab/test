@@ -8,6 +8,12 @@ import {
 } from '../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { AssetsService, UploadedTemp } from '../storage/assets.service';
+import { pdfLib, trimPdfFile } from '../storage/media-optimize';
+import { appTmp } from '../common/tmp';
+import * as fsx from 'fs';
+import * as pathx from 'path';
+import { pipeline as pipe } from 'stream/promises';
+import { randomBytes as rnd } from 'crypto';
 import {
   CreateComponentDto, CreateEditionDto, CreateLessonDto, CreatePackageDto, CreateUnitDto, PackageQuery, ReorderDto, UpdateUnitDto,
   UpdateComponentDto, UpdateEditionDto, UpdateLessonDto, UpdatePackageDto, UpdateResourceDto, UploadResourcesDto,
@@ -39,6 +45,64 @@ export class PublishingService {
   private get pub() { return this.db.ctx.publisherId; }
 
   // =============== dashboard ===============
+  /**
+   * Removes one page (e.g. an empty white page) from a book part's PDF. The shortened PDF becomes the part's file,
+   * and everything that points at later pages moves up by one: page elements, lesson page ranges, the search text.
+   */
+  async deletePage(componentId: string, page: number) {
+    const [c] = await this.q.select().from(bookComponents).where(eq(bookComponents.id, componentId));
+    if (!c) throw new NotFoundException('Book part not found');
+    if (!c.bookAssetId) throw new BadRequestException('This part has no PDF.');
+    const [a] = await this.q.select().from(digitalAssets).where(eq(digitalAssets.id, c.bookAssetId));
+    if (!a) throw new NotFoundException('The PDF file was not found');
+    const lib = pdfLib(); if (!lib) throw new BadRequestException('Deleting pages is not available on this server.');
+    const tag = rnd(6).toString('hex'); const src = pathx.join(appTmp(), `del-${tag}.pdf`); const out = pathx.join(appTmp(), `del-${tag}.out.pdf`);
+    try {
+      await pipe(await this.assets.driver.read(a.storageKey), fsx.createWriteStream(src));
+      const doc = await lib.PDFDocument.load(await fsx.promises.readFile(src), { updateMetadata: false, ignoreEncryption: true });
+      const total = doc.getPageCount();
+      if (page < 1 || page > total) throw new BadRequestException(`Page ${page} does not exist (the PDF has ${total} pages).`);
+      if (total <= 1) throw new BadRequestException('A book part needs at least one page.');
+      doc.removePage(page - 1);
+      await fsx.promises.writeFile(out, await doc.save({ useObjectStreams: true, addDefaultPage: false }));
+      const { asset } = await this.assets.ingest({ path: out, originalname: a.originalName, size: (await fsx.promises.stat(out)).size });
+      const n = total - 1;
+      await this.q.update(bookComponents).set({ bookAssetId: asset.id, pageCount: n, pagesChecked: true }).where(eq(bookComponents.id, componentId));
+      // page elements: the deleted page's are removed, later ones move up
+      await this.q.execute(sql`DELETE FROM page_hotspots WHERE component_id = ${componentId} AND page = ${page}`);
+      await this.q.execute(sql`UPDATE page_hotspots SET page = page - 1 WHERE component_id = ${componentId} AND page > ${page}`);
+      // search text (two steps, so the unique page numbers never collide)
+      await this.q.execute(sql`DELETE FROM book_pages WHERE component_id = ${componentId} AND page_number = ${page}`);
+      await this.q.execute(sql`UPDATE book_pages SET page_number = -(page_number - 1) WHERE component_id = ${componentId} AND page_number > ${page}`);
+      await this.q.execute(sql`UPDATE book_pages SET page_number = -page_number WHERE component_id = ${componentId} AND page_number < 0`);
+      // lesson page ranges
+      await this.q.execute(sql`UPDATE book_lessons l SET
+          page_start = CASE WHEN l.page_start > ${page} THEN l.page_start - 1 ELSE l.page_start END,
+          page_end = CASE WHEN l.page_end IS NULL THEN NULL ELSE GREATEST(CASE WHEN l.page_start > ${page} THEN l.page_start - 1 ELSE l.page_start END, CASE WHEN l.page_end >= ${page} THEN l.page_end - 1 ELSE l.page_end END) END
+        FROM book_units u WHERE u.id = l.unit_id AND u.component_id = ${componentId} AND (l.page_start > ${page} OR l.page_end >= ${page})`);
+      await this.audit.log('publishing.page.delete', 'book_component', componentId, `Deleted page ${page} of “${c.title}” (now ${n} pages)`);
+      return { pages: n, assetId: asset.id };
+    } finally { fsx.rmSync(src, { force: true }); fsx.rmSync(out, { force: true }); }
+  }
+
+  /** Removes bleed and trim marks from the PDF a part already has (pages cut to their finished size). */
+  async trimBookPdf(componentId: string) {
+    const [c] = await this.q.select().from(bookComponents).where(eq(bookComponents.id, componentId));
+    if (!c?.bookAssetId) throw new BadRequestException('This part has no PDF.');
+    const [a] = await this.q.select().from(digitalAssets).where(eq(digitalAssets.id, c.bookAssetId));
+    if (!a) throw new NotFoundException('The PDF file was not found');
+    const tag = rnd(6).toString('hex'); const src = pathx.join(appTmp(), `trim-${tag}.pdf`); const out = pathx.join(appTmp(), `trim-${tag}.out.pdf`);
+    try {
+      await pipe(await this.assets.driver.read(a.storageKey), fsx.createWriteStream(src));
+      const cut = await trimPdfFile(src, out);
+      if (!cut) return { trimmed: 0 };
+      const { asset } = await this.assets.ingest({ path: out, originalname: a.originalName, size: fsx.statSync(out).size });
+      await this.q.update(bookComponents).set({ bookAssetId: asset.id }).where(eq(bookComponents.id, componentId));
+      await this.audit.log('publishing.component.trim', 'book_component', componentId, `Removed bleed and trim marks from “${c.title}” (${cut} pages)`);
+      return { trimmed: cut };
+    } finally { fsx.rmSync(src, { force: true }); fsx.rmSync(out, { force: true }); }
+  }
+
   async stats() {
     const byStatus = await this.q.select({ status: bookPackages.status, n: count() }).from(bookPackages).groupBy(bookPackages.status);
     const [{ editions }] = await this.q.select({ editions: count() }).from(bookEditions);
@@ -473,12 +537,16 @@ export class PublishingService {
       let checked = false;
       let pages = (head.toString('latin1').match(/\/Type\s*\/Page(?!s)/g) ?? []).length || null;
       try { const n = (await extractPdfPages(file.path, { maxPages: 1, timeoutMs: 60_000 })).numPages; if (n) { pages = n; checked = true; } } catch { /* keep the quick count */ }
+      // print PDFs: cut each page to its finished size (bleed and trim marks removed)
+      let trimmed = 0;
+      try { trimmed = await trimPdfFile(file.path, `${file.path}.trim`); if (trimmed) { fsx.renameSync(`${file.path}.trim`, file.path); file = { ...file, size: fsx.statSync(file.path).size }; } }
+      catch { fsx.rmSync(`${file.path}.trim`, { force: true }); }
       const { asset, reused } = await this.assets.ingest(file);
       await this.q.update(bookComponents).set({ bookAssetId: asset.id, pageCount: pages ?? c.pageCount, pagesChecked: checked })
         .where(eq(bookComponents.id, componentId));
       await this.touch(c.editionId);
-      await this.audit.log('publishing.component.book_pdf', 'book_component', componentId, `Attached the book PDF to "${c.title}" (${pages ?? '?'} pages${reused ? ', existing file reused' : ''})`);
-      return { ok: true, pages, reused };
+      await this.audit.log('publishing.component.book_pdf', 'book_component', componentId, `Attached the book PDF to "${c.title}" (${pages ?? '?'} pages${trimmed ? `, bleed and trim marks removed on ${trimmed} pages` : ''}${reused ? ', existing file reused' : ''})`);
+      return { ok: true, pages, reused, trimmed };
     } finally {
       require('fs').promises.rm(file.path, { force: true }).catch(() => undefined);
     }

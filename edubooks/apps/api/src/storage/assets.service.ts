@@ -11,7 +11,7 @@ import { protectionFor } from '../common/protection';
 import { createDriver } from './storage.driver';
 import { extOf, FILE_TYPES } from './file-types';
 import { scanFile } from './scanner';
-import { compressPdf, ghostscript } from './pdf-compress';
+import { ffmpeg, optimizeImage, optimizeOn, optimizePdf, optimizeVideo, sharp } from './media-optimize';
 import { appTmp } from '../common/tmp';
 
 export interface UploadedTemp { path: string; originalname: string; size: number }
@@ -63,23 +63,32 @@ export class AssetsService {
         publisherId: ctx.publisherId, sha256, storageKey, originalName: file.originalname.slice(0, 250), mimeType: kind.mime, ext,
         sizeBytes: file.size, scanStatus: scan, scannedAt: scan === 'CLEAN' ? new Date() : null, uploadedBy: ctx.userId,
       }).returning();
-      if (ext === 'pdf') this.compressLater(asset.id, storageKey, file.size);
+      this.compressLater(asset.id, storageKey, file.size, ext, kind.mime);
       return { asset, reused: false, kind };
     } finally {
       fs.promises.rm(file.path, { force: true }).catch(() => undefined);
     }
   }
 
-  private readonly log = new Logger('PdfCompress');
+  private readonly log = new Logger('Compress');
+  /** Which uploads are made smaller, and from what size on. */
+  private static plan(ext: string, size: number): 'pdf' | 'image' | 'video' | null {
+    if (!optimizeOn()) return null;
+    if (ext === 'pdf') return size >= 1048576 ? 'pdf' : null;
+    if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return size >= 200_000 && sharp() ? 'image' : null;
+    if (ext === 'mp4') return size >= 5 * 1048576 && ffmpeg() ? 'video' : null;
+    return null;
+  }
   /**
-   * After a PDF is uploaded it is made smaller in the background (Ghostscript), and the stored file is replaced
-   * when that saved at least 10%. Uploading stays as fast as before; the smaller file is what readers download.
+   * After a file is uploaded it is made smaller in the background (PDFs, photos, videos), and the stored file is
+   * replaced when that saved at least 10%. Uploading stays as fast as before; the smaller file is what people open.
    */
-  compressLater(assetId: string, storageKey: string, size: number) {
-    if (!ghostscript() || size < 1048576) return;
+  compressLater(assetId: string, storageKey: string, size: number, ext = 'pdf', mime = 'application/pdf') {
+    const what = AssetsService.plan(ext, size);
+    if (!what) return;
     const ctx = { ...this.db.ctx };
     setImmediate(async () => {
-      const id = randomBytes(8).toString('hex'); const src = path.join(appTmp(), `cmp-${id}.pdf`); const out = path.join(appTmp(), `cmp-${id}.out.pdf`);
+      const id = randomBytes(8).toString('hex'); const src = path.join(appTmp(), `cmp-${id}.${ext}`); const out = path.join(appTmp(), `cmp-${id}.out.${ext}`);
       try {
         // the upload's own transaction must have committed first
         let row: typeof digitalAssets.$inferSelect | undefined;
@@ -89,13 +98,17 @@ export class AssetsService {
         }
         if (!row) return;
         await pipeline(await this.driver.read(storageKey), fs.createWriteStream(src));
-        await compressPdf(src, out);
+        let how = '';
+        if (what === 'pdf') how = await optimizePdf(src, out);
+        else if (what === 'image') { await optimizeImage(src, out, ext); how = 'photo'; }
+        else { await optimizeVideo(src, out); how = 'video'; }
         const small = (await fs.promises.stat(out)).size;
-        const head = Buffer.alloc(5); const fd = await fs.promises.open(out, 'r'); await fd.read(head, 0, 5, 0); await fd.close();
-        if (head.toString() !== '%PDF-' || small > size * 0.9) { this.log.log(`${row.originalName}: kept (${size} → ${small} bytes)`); return; }
-        await this.driver.putFile(storageKey, out, 'application/pdf');
+        const head = Buffer.alloc(12); const fd = await fs.promises.open(out, 'r'); await fd.read(head, 0, 12, 0); await fd.close();
+        const looksRight = what === 'pdf' ? head.subarray(0, 5).toString() === '%PDF-' : what === 'video' ? head.subarray(4, 8).toString() === 'ftyp' : small > 0;
+        if (!looksRight || small > size * 0.9) { this.log.log(`${row.originalName}: kept (${size} → ${small} bytes)`); return; }
+        await this.driver.putFile(storageKey, out, mime);
         await this.db.detached(ctx, () => this.db.q.update(digitalAssets).set({ sizeBytes: small }).where(eq(digitalAssets.id, assetId)));
-        this.log.log(`${row.originalName}: ${(size / 1048576).toFixed(1)} MB → ${(small / 1048576).toFixed(1)} MB`);
+        this.log.log(`${row.originalName} (${how}): ${(size / 1048576).toFixed(1)} MB → ${(small / 1048576).toFixed(1)} MB`);
       } catch (e: any) { this.log.warn(`${assetId}: not compressed (${e.message})`); }
       finally { fs.rmSync(src, { force: true }); fs.rmSync(out, { force: true }); }
     });

@@ -1,3 +1,22 @@
+# What's new in Knowledge Gate 1.4.38
+
+## 🗜️ Smaller files, faster opening
+- **Photos** (JPG, PNG, WebP) are made smaller automatically after upload: at most 1920 px, 72 dpi, extra data removed.
+- **PDFs** are made smaller automatically — now also on servers without Ghostscript (cPanel, CyberPanel): pictures inside are re-saved at screen size; text and drawings stay sharp.
+- **Videos** (MP4) become 720p for the web. Super admin → **Updates → File compression → Turn on video compression** adds the free video tool with one click (no Terminal).
+- The original is kept when compression does not save at least 10%.
+
+## ✂️ Print PDFs: bleed and trim marks removed
+- When a book PDF is uploaded, every page is cut to its finished size, so the **bleed and trim (crop) marks disappear** in the reader and the flipbook. This works for PDFs exported for print with trim information (InDesign, Illustrator, Acrobat).
+- For books already uploaded: open the book → **✏️ Hotspots** → **✂️ Remove bleed**.
+
+## 🗑 Delete a page
+- In the element editor (open the book → **✏️ Hotspots**) the new **🗑 Delete page** button removes the current page from the PDF, for example an empty white page. Elements on later pages, lesson page numbers and the search text move up by one.
+
+## 📖 Page turning
+- **Back** works again: the back arrows, going back with the page number or the contents, in PDF books and flipbooks.
+- A **short pull is enough**: drag a page corner a little and let go — the page turns all the way.
+
 # What's new in Knowledge Gate 1.4.37
 
 ## 🔧 Small update file accepted more often

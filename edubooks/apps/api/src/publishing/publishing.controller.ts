@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query, Req, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
@@ -13,7 +13,7 @@ import { config } from '../config';
 import { PublishingService } from './publishing.service';
 import { IndexerService } from '../ai/indexer.service';
 import { ChunkedUploads } from '../storage/chunked.controller';
-import { ghostscript } from '../storage/pdf-compress';
+import { mediaStatus } from '../storage/media-optimize';
 import { Matches } from 'class-validator';
 import {
   CreateComponentDto, CreateEditionDto, CreateLessonDto, CreatePackageDto, CreateUnitDto, PackageQuery, ReorderDto, UpdateUnitDto,
@@ -83,14 +83,14 @@ export class PublishingController {
   bookPdf(@Param('id', Id()) id: string, @UploadedFiles() files: Express.Multer.File[], @Req() req: any) {
     if (!files?.[0]) throw new BadRequestException('Choose a PDF file');
     // Upload, then (re)build the AI text index of this part in the background.
-    return this.db.withContext(req.ctx, async () => ({ ...(await this.svc.setBookPdf(id, files[0])), indexing: (await this.indexer.start(id)).started, compressing: !!ghostscript() }));
+    return this.db.withContext(req.ctx, async () => ({ ...(await this.svc.setBookPdf(id, files[0])), indexing: (await this.indexer.start(id)).started, compressing: !!mediaStatus().pdf }));
   }
   /** Big files are sent in pieces first (see /uploads) — a dropped connection only re-sends one piece. */
   @ManualTx()
   @Post('components/:id/book-pdf-from-upload')
   bookPdfFromUpload(@Param('id', Id()) id: string, @Body() d: FromUploadDto, @Req() req: any) {
     const f = this.chunks.take(req.ctx.userId, d.uploadId);
-    return this.db.withContext(req.ctx, async () => ({ ...(await this.svc.setBookPdf(id, f)), indexing: (await this.indexer.start(id)).started, compressing: !!ghostscript() })).finally(() => f.done());
+    return this.db.withContext(req.ctx, async () => ({ ...(await this.svc.setBookPdf(id, f)), indexing: (await this.indexer.start(id)).started, compressing: !!mediaStatus().pdf })).finally(() => f.done());
   }
   /** The page-turn sound of the flipbooks: the publisher's own audio file, or the built-in sound. */
   @Get('flip-sound') flipSound() { return this.svc.flipSoundInfo(); }
@@ -115,6 +115,9 @@ export class PublishingController {
     const f = this.chunks.take(req.ctx.userId, d.uploadId); const { uploadId: _u, ...dto } = d;
     return this.db.withContext(req.ctx, () => this.svc.uploadResources(id, [f], dto)).finally(() => f.done());
   }
+  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Post('components/:id/pages/:page/delete') @HttpCode(200)
+  deletePage(@Param('id', Id()) id: string, @Param('page', ParseIntPipe) page: number) { return this.svc.deletePage(id, page); }
+  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Post('components/:id/trim') @HttpCode(200) trim(@Param('id', Id()) id: string) { return this.svc.trimBookPdf(id); }
   @Delete('components/:id/book-pdf') delBookPdf(@Param('id', Id()) id: string) { return this.svc.removeBookPdf(id); }
   @Patch('resources/:id') updRes(@Param('id', Id()) id: string, @Body() d: UpdateResourceDto) { return this.svc.updateResource(id, d); }
   @Delete('resources/:id') delRes(@Param('id', Id()) id: string) { return this.svc.deleteResource(id); }

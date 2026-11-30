@@ -45,7 +45,7 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
   useEffect(() => { if (window.innerWidth < 1024) setToc(false); }, []); // phones: show the page first, contents on demand
   const [full, setFull] = useState(false);
   const [speaking, setSpeaking] = useState(false);
-  const [editHot, setEditHot] = useState(false);
+  const [editHot, setEditHot] = useState(false); const [docRev, setDocRev] = useState(0); const [pageBusy, setPageBusy] = useState(false);
   const [owl, setOwl] = useState(false); const protection = useProtection(); const router = useRouter();
   const [saved, setSaved] = useState(false); const [saving, setSaving] = useState<string | null>(null);
   useEffect(() => { isSaved(editionId).then(setSaved).catch(() => undefined); }, [editionId]);
@@ -107,7 +107,7 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
     offlinePdf(comp.id).then((saved) => saved ? loadPdf(saved) : api.get<FileLink>(`/reader/components/${comp.id}/pdf`).then((link) => loadPdf(link, () => api.get<FileLink>(`/reader/components/${comp.id}/pdf`)))).then((d) => { loaded = d; if (!cancelled) setDoc(d); })
       .catch((e) => !cancelled && setDocError(e.message || 'Could not open the book')).finally(() => !cancelled && setLoadingDoc(false));
     return () => { cancelled = true; loaded?.destroy(); };
-  }, [comp?.id, comp?.hasPdf]);
+  }, [comp?.id, comp?.hasPdf, docRev]);
 
   // Render the current page, fitted to the available width × zoom.
   useEffect(() => {
@@ -246,6 +246,21 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
         <button className={btn} onClick={toggleBookmark} aria-label={mark ? 'Remove bookmark' : 'Bookmark this page'} aria-pressed={!!mark} disabled={!doc}>{mark ? <BookmarkCheck className="size-5 text-amber-500" /> : <Bookmark className="size-5" />}</button>
         {me?.roles?.includes('TEACHER') && comp?.hasPdf && <a href={`/teacher/whiteboard?new=1&editionId=${editionId}&componentId=${comp.id}&page=${page}`} className={btn} title="Teach this page live on the whiteboard" aria-label="Teach this page on the whiteboard"><Presentation className="size-5" /></a>}
         {canEditHot && <button className={cn(btn, 'w-auto px-2 text-sm font-medium', editHot && 'bg-sky-100 text-sky-800')} onClick={() => { setEditHot(!editHot); if (!editHot) toast('Drag on the page to draw a hotspot. Click one to edit it.'); }} aria-pressed={editHot}>✏️ Hotspots</button>}
+        {canEditHot && editHot && comp?.hasPdf && <>
+          <button className={cn(btn, 'w-auto px-2 text-sm font-medium text-red-700 hover:bg-red-50')} disabled={pageBusy || pages <= 1} title="Remove this page from the PDF (e.g. an empty white page)"
+            onClick={async () => {
+              if (!confirm(`Delete page ${page} from this book part? Elements on it are removed, later pages move up by one. This cannot be undone.`)) return;
+              setPageBusy(true);
+              try { const r = await api.post<any>(`/publishing/components/${comp.id}/pages/${page}/delete`); toast(`Page ${page} deleted — the part now has ${r.pages} pages`); qc.invalidateQueries({ queryKey: ['reader', editionId] }); qc.invalidateQueries({ queryKey: ['hotspots'] }); setDocRev((x) => x + 1); if (page > r.pages) go(r.pages); }
+              catch (e: any) { toast(e.message, 'err'); } finally { setPageBusy(false); }
+            }}>🗑 Delete page</button>
+          <button className={cn(btn, 'w-auto px-2 text-sm font-medium')} disabled={pageBusy} title="Cut every page to its finished size: bleed and trim marks are removed"
+            onClick={async () => {
+              setPageBusy(true);
+              try { const r = await api.post<any>(`/publishing/components/${comp.id}/trim`); if (r.trimmed) { toast(`Bleed and trim marks removed on ${r.trimmed} pages`); setDocRev((x) => x + 1); } else toast('This PDF has no bleed or trim marks to remove'); }
+              catch (e: any) { toast(e.message, 'err'); } finally { setPageBusy(false); }
+            }}>✂️ Remove bleed</button>
+        </>}
         <button className={btn} onClick={speak} aria-label={speaking ? 'Stop reading' : 'Read aloud'} disabled={!doc}>{speaking ? <VolumeX className="size-5 text-pink-600" /> : <Volume2 className="size-5" />}</button>
         </>}
         {offlineSupported() && !canEditHot && <button className={cn(btn, 'w-auto px-2 text-sm font-medium', saved && 'text-emerald-700')} onClick={toggleOffline} aria-pressed={saved}

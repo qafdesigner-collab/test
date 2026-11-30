@@ -31,7 +31,8 @@ export default function UpdatesPage() {
   if (q.isLoading && !waiting) return <PageLoader />;
   if (q.data && !q.data.supported) return (
     <div className="space-y-6"><PageHeader title="Updates" />
-      <Card className="p-6 text-slate-600">This server is updated by deploying a new version (Docker). Updating from the admin panel is available on cPanel installations.</Card></div>
+      <Card className="p-6 text-slate-600">This server is updated by deploying a new version (Docker). Updating from the admin panel is available on cPanel installations.</Card>
+      <MediaCard /></div>
   );
   const start = () => { atBefore.current = st?.at ?? null; setWaiting(true); };
   return (
@@ -43,6 +44,7 @@ export default function UpdatesPage() {
         <div className="min-w-0 flex-1"><div className="text-sm text-slate-600">Installed version</div><div className="font-semibold">{short(q.data?.current)}</div></div>
         {q.data?.previous && !busy && <RollbackButton previous={q.data.previous} onStarted={start} />}
       </Card>
+      <MediaCard />
 
       {busy ? <Progress state={st} offline={q.isError} />
         : st?.state === 'staged' ? <Review st={st} onStarted={start} onCancel={() => api.post('/system/updates/cancel').then(() => qc.invalidateQueries({ queryKey: ['updates'] }))} />
@@ -203,6 +205,33 @@ function SpaceCard() {
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={prev} onChange={(e) => setPrev(e.target.checked)} />Also delete the previous version (then Roll back is no longer possible)</label>
       {err ? <ErrorBox error={err} /> : null}{msg && <p className="text-sm text-emerald-700">{msg}</p>}
       <div className="flex justify-end"><Button variant="secondary" loading={busy} onClick={free}>Free up space</Button></div>
+    </Card>
+  );
+}
+
+/** File compression: which uploads this server makes smaller, and one-click video compression. */
+function MediaCard() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['mediaStatus'], queryFn: () => api.get<any>('/system/media') });
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState<unknown>(null);
+  const add = async () => { setBusy(true); setErr(null); try { qc.setQueryData(['mediaStatus'], await api.post('/system/media/ffmpeg')); } catch (e) { setErr(e); } finally { setBusy(false); } };
+  const d = q.data; if (!d) return null;
+  const row = (ok: boolean, label: string, detail: string) => (
+    <li className="flex items-start gap-2 text-sm">{ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />}<span><b>{label}</b> — {detail}</span></li>);
+  return (
+    <Card className="space-y-3 p-5">
+      <div className="font-semibold">File compression</div>
+      <p className="text-sm text-slate-600">Uploaded files are made smaller in the background so they open faster. The original is kept when compression does not save at least 10%.</p>
+      {!d.enabled ? <p className="text-sm text-amber-700">Switched off on this server (MEDIA_OPTIMIZE=0).</p> : (
+        <ul className="space-y-1.5">
+          {row(!!d.pdf, 'PDFs', d.pdf ? `pictures inside are reduced to screen quality; text stays sharp (${d.pdf})` : 'not available')}
+          {row(d.images, 'Photos (JPG, PNG, WebP)', d.images ? 'at most 1920 px, 72 dpi, extra data removed' : 'not available')}
+          {row(!!d.video, 'Videos (MP4)', d.video ? `720p for the web (${d.video})` : 'needs the free video tool ffmpeg')}
+        </ul>)}
+      {d.enabled && !d.video && d.canInstallVideo && <div className="flex flex-wrap items-center gap-3">
+        <Button onClick={add} loading={busy}>Turn on video compression</Button>
+        <span className="text-xs text-slate-500">The server downloads ffmpeg (about 30 MB) into the app folder. Nothing else changes.</span></div>}
+      {err ? <ErrorBox error={err} /> : null}
     </Card>
   );
 }
