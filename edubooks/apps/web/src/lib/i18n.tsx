@@ -59,7 +59,7 @@ const AR: Record<string, string> = {
   'Complete book packages, school licences, and a joyful digital classroom for teachers, children and parents.': 'كتب متكاملة وتراخيص مدرسية وفصل رقمي ممتع للمعلمين والأطفال وأولياء الأمور.',
   'Multi-school · secure · AI-assisted': 'لعدة مدارس · آمن · بمساعدة الذكاء الاصطناعي',
   // student shell
-  Home: 'الرئيسية', 'My Books': 'كتبي', Play: 'العب', Timetable: 'الجدول', 'My Stars': 'نجومي', 'My Book Work': 'أعمالي في الكتاب', '🖍️ My Book Work': '🖍️ أعمالي في الكتاب',
+  Home: 'الرئيسية', 'My Books': 'كتبي', Play: 'العب', Timetable: 'الجدول', 'My Stars': 'نجومي', '📝 My homework': '📝 واجباتي', 'To do': 'للقيام به', 'Done before': 'أنجزته من قبل', 'Nothing done yet.': 'لم تنجز شيئًا بعد.', 'Closed — not done': 'أُغلق — لم يُنجز', 'Sent — waiting for your teacher': 'أُرسل — بانتظار معلمك', Open: 'افتح', 'All my homework ▶': 'كل واجباتي ▶', 'My Book Work': 'أعمالي في الكتاب', '🖍️ My Book Work': '🖍️ أعمالي في الكتاب',
   'Your drawing, tracing and reading from your books. It stays saved on the page; open it to change it or do it again.': 'رسمك وكتابتك وقراءتك من كتبك. يبقى محفوظًا على الصفحة؛ افتحه لتغييره أو لإعادته.',
   'Your teacher asks you to do {n} again.': 'معلمك يطلب منك إعادة {n}.', 'Nothing yet. Draw or trace on a book page and press “Send to teacher”.': 'لا شيء بعد. ارسم أو اكتب على صفحة الكتاب واضغط «أرسل إلى المعلم».',
   Tracing: 'كتابة', 'Do it again': 'أعد المحاولة', 'Sent to your teacher': 'أُرسل إلى معلمك', 'Open the page': 'افتح الصفحة', '{n} tries': '{n} محاولات', 'Try {n}': 'محاولة {n}', Bye: 'وداعًا', 'Sign out': 'تسجيل الخروج', 'Days in a row': 'أيام متتالية',

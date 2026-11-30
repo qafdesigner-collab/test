@@ -88,7 +88,7 @@ export default function LearnHome() {
         <Shelf />
       </section>}
 
-      <section className="kid-rise" style={{ animationDelay: '.2s' }}><h2 className="mb-4 text-3xl font-black text-slate-800">{t("📝 Today's homework")}</h2>
+      <section className="kid-rise" style={{ animationDelay: '.2s' }}><div className="mb-4 flex flex-wrap items-end justify-between gap-2"><h2 className="text-3xl font-black text-slate-800">{t("📝 Today's homework")}</h2><Link href="/learn/homework" className="text-lg font-black text-pink-700">{t('All my homework ▶')}</Link></div>
         {!h.homework.length ? <p className="rounded-[2rem] bg-white/90 p-6 text-center text-xl font-bold text-emerald-700 shadow-sm">{t('All done! 🎉')}</p> : (
           <div className="grid gap-4 sm:grid-cols-2">{h.homework.map((w: any) => (
             <Link key={w.id} href={`/homework/${w.id}`} className="flex items-center gap-4 rounded-[2rem] bg-white p-5 shadow-sm ring-4 ring-white transition hover:-translate-y-1 hover:shadow-lg motion-reduce:transform-none">

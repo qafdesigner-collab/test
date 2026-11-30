@@ -1,3 +1,18 @@
+# What's new in Knowledge Gate 1.4.45
+
+## ✨ A cleaner top bar for students
+- The student top bar is one tidy white bar: the owl logo, then **one small chip** with the level and stars (🔥 days in a row on bigger screens), then small round buttons (getting started, messages, language, notifications), the photo and 👋.
+- On phones and tablets nothing overflows or overlaps any more; on the smallest phones the less important parts step aside.
+
+## 📱 Buttons fit phones and tablets
+- The student menu (Home, My Books, Play, Timetable, My Book Work, My Stars) is **one even row** of six buttons with the words **centred** on phones, tablets and computers.
+
+## 📝 Past homework
+- New **My homework** page for students (from **All my homework ▶** on the home page): **To do** and **Done before**. Done work shows the date, the score once marked, or “sent — waiting for your teacher”, and opens to see it again.
+
+## 🧭 The tour is always there
+- The welcome window now always offers the tour: **Start the tour** the first time, and **Take the tour again** after that (next to the training progress). It also shows when the training progress could not be loaded.
+
 # What's new in Knowledge Gate 1.4.44
 
 ## 🖍️ Book work stays saved on the book
