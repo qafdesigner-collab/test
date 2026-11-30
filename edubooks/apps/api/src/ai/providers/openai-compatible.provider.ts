@@ -1,4 +1,5 @@
 import { AiProvider, AiUnavailableError, GenerateRequest, GenerateResult } from './types';
+import { BANNED_RULE, cleanBanned } from '../../common/banned-content';
 
 /**
  * Self-hosted open-weight models through the OpenAI-compatible HTTP API that Ollama, vLLM, LM Studio,
@@ -39,10 +40,10 @@ export class OpenAiCompatibleProvider implements AiProvider {
     const j = await this.post('/chat/completions', {
       model: this.model, max_tokens: req.maxTokens, temperature: 0.4, stream: false,
       ...(req.json ? { response_format: { type: 'json_object' } } : {}),
-      messages: [{ role: 'system', content: req.system }, { role: 'user', content: req.user }],
+      messages: [{ role: 'system', content: `${req.system}\n${BANNED_RULE}` }, { role: 'user', content: req.user }],
     }, req.timeoutMs ?? this.timeoutMs);
     return {
-      text: j.choices?.[0]?.message?.content ?? '', model: j.model ?? this.model,
+      text: cleanBanned(j.choices?.[0]?.message?.content ?? ''), model: j.model ?? this.model,
       inputTokens: j.usage?.prompt_tokens ?? 0, outputTokens: j.usage?.completion_tokens ?? 0,
     };
   }

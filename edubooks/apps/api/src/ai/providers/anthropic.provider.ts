@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { AiProvider, AiUnavailableError, GenerateRequest, GenerateResult } from './types';
+import { BANNED_RULE, cleanBanned } from '../../common/banned-content';
 
 /**
  * Optional hosted provider: Claude via the official Anthropic SDK (AI_PROVIDER=anthropic).
@@ -21,11 +22,11 @@ export class AnthropicProvider implements AiProvider {
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default',
         output_config: { effort: 'medium' },
-        system: req.system,
+        system: `${req.system}\n${BANNED_RULE}`,
         messages: [{ role: 'user', content: req.user }],
       });
       const text = response.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text').map((b) => b.text).join('');
-      return { text, model: response.model, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens, refused: response.stop_reason === 'refusal' };
+      return { text: cleanBanned(text), model: response.model, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens, refused: response.stop_reason === 'refusal' };
     } catch (error) {
       if (error instanceof Anthropic.AuthenticationError) throw new AiUnavailableError('The Claude API key is missing or invalid (ANTHROPIC_API_KEY)');
       if (error instanceof Anthropic.RateLimitError) throw new AiUnavailableError('The AI service is busy (rate limited). Please try again in a minute.');

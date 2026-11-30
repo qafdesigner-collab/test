@@ -28,7 +28,7 @@ export const STARTER_GAMES: StarterGame[] = [
   { engine: 'RUNNING_RACE', title: 'Running Race: Animal sounds', instructions: 'Which animal says it? Run, run, run!', difficulty: 1, categories: ['SPORTS', 'GENERAL'],
     content: { seconds: 10, rival: '🐢', questions: [
       { prompt: 'Who says “Moo”?', options: ['🐮', '🐶', '🐱'], answer: 0 }, { prompt: 'Who says “Woof”?', options: ['🐔', '🐶', '🐑'], answer: 1 },
-      { prompt: 'Who says “Meow”?', options: ['🐷', '🐴', '🐱'], answer: 2 }, { prompt: 'Who says “Baa”?', options: ['🐑', '🐮', '🦆'], answer: 0 },
+      { prompt: 'Who says “Meow”?', options: ['🐔', '🐴', '🐱'], answer: 2 }, { prompt: 'Who says “Baa”?', options: ['🐑', '🐮', '🦆'], answer: 0 },
       { prompt: 'Who says “Quack”?', options: ['🐸', '🦆', '🐝'], answer: 1 }, { prompt: 'Who says “Roar”?', options: ['🦁', '🐭', '🐰'], answer: 0 } ] } },
   { engine: 'WHACK_A_MOLE', title: 'Whack-a-Mole: Even numbers', instructions: 'Bonk only the even numbers!', difficulty: 2, categories: ['SPORTS', 'GENERAL'],
     content: { task: 'Bonk the even numbers!', targets: ['2', '4', '6', '8', '10', '12'], others: ['1', '3', '5', '7', '9', '11'], goal: 10, seconds: 60 } },

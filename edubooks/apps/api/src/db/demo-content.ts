@@ -239,7 +239,7 @@ export async function demoContent(db: NodePgDatabase<typeof s>, P: string, admin
     const games: [string, (typeof s.gameEngineEnum.enumValues)[number], string, string, unknown][] = [
       ['KG English', 'ALPHABET_MATCH', 'Big and small letters', 'Match each capital letter with its small letter.', { pairs: 'ABCDEF'.split('').map((l) => ({ a: l, b: l.toLowerCase() })) }],
       ['KG English', 'PICTURE_WORD', 'Picture and word', 'Match the picture with its word.', { pairs: [['🍎', 'apple'], ['⚽', 'ball'], ['🐱', 'cat'], ['🐶', 'dog'], ['🥚', 'egg'], ['🐟', 'fish']].map(([a, b]) => ({ a, b })) }],
-      ['KG English', 'MEMORY', 'Animal memory', 'Turn two cards. Find the matching pairs!', { pairs: [['🐱', 'cat'], ['🐶', 'dog'], ['🐮', 'cow'], ['🐷', 'pig'], ['🦆', 'duck'], ['🐑', 'sheep']].map(([a, b]) => ({ a, b })) }],
+      ['KG English', 'MEMORY', 'Animal memory', 'Turn two cards. Find the matching pairs!', { pairs: [['🐱', 'cat'], ['🐶', 'dog'], ['🐮', 'cow'], ['🐔', 'hen'], ['🦆', 'duck'], ['🐑', 'sheep']].map(([a, b]) => ({ a, b })) }],
       ['KG English', 'WORD_BUILD', 'Build the word', 'Tap the letters in the right order.', { words: [['cat', '🐱'], ['dog', '🐶'], ['sun', '☀️'], ['hat', '🎩'], ['bus', '🚌']].map(([word, hint]) => ({ word, hint })) }],
       ['KG English', 'FILL_BLANK', 'Missing letter', 'Choose the missing letter.', { sentences: [
         { text: 'c___t 🐱', answer: 'a', options: ['a', 'o', 'u'] }, { text: 'd___g 🐶', answer: 'o', options: ['a', 'o', 'i'] }, { text: 's___n ☀️', answer: 'u', options: ['u', 'e', 'a'] }] }],

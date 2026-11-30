@@ -8,6 +8,9 @@
 - Backups **do not pile up**: the last 7 nights of the database are kept and older ones are removed automatically; the files are kept as **one copy** that is brought up to date each night (only new and changed files are copied).
 - New page **Super admin → Backups**: shows when the last backup ran and what it saved, when the next one runs, and lets you **back up now**, change the time, time zone and how many copies to keep, and **download** a database copy or one **full backup** file (your password is asked first). How to restore is explained on the page.
 
+## 🚫 No pigs anywhere
+- No pig word, picture, emoji or icon is used anywhere in Knowledge Gate. The sample games that had one now use a hen 🐔, games already saved on your server are corrected automatically during this update, and the AI is told never to use pigs — its answers are also cleaned, so a pig never appears in generated games, quizzes, lesson plans or Owl's answers.
+
 ## 🔔 Notifications on tablets and phones
 - On a tablet, a student's notifications opened behind the name banner and could not be seen. They now always open on top; on phones the list fits the screen.
 
