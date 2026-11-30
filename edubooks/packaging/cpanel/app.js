@@ -97,6 +97,8 @@ async function bootApp() {
   if (mine) setInterval(() => {
     let onDisk = '';
     try { onDisk = fs.readFileSync(path.join(ROOT, 'BUILD_ID'), 'utf8').trim(); } catch { return; }
+    // not while this very process is installing the update (it restarts by itself when it has finished)
+    try { if (require('./updater').busy()) return; } catch { /* older updater */ }
     if (onDisk && onDisk !== mine) { log('info', `A new version (${onDisk}) is installed; this process (${mine}) restarts`); setTimeout(() => process.exit(0), 1000).unref(); }
   }, 20_000).unref();
   console.log(JSON.stringify({ level: 'info', msg: 'Knowledge Gate started', node: process.version }));

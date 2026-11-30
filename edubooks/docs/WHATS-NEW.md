@@ -1,5 +1,8 @@
 # What's new in Knowledge Gate 1.4.45
 
+## 🔧 Updates finish reliably
+- With a bigger update, the app could restart itself while it was still installing: the new version ran, but **Super admin → Updates** kept showing “Installing the new version… taking longer than usual” and the history missed it. The app now never restarts in the middle of an install, writes down the result straight after the files are in place, and **an update that was cut short this way is completed automatically** the next time the Updates page is opened (it then shows the new version and adds it to the history).
+
 ## ✨ A cleaner top bar for students
 - The student top bar is one tidy white bar: the owl logo, then **one small chip** with the level and stars (🔥 days in a row on bigger screens), then small round buttons (getting started, messages, language, notifications), the photo and 👋.
 - On phones and tablets nothing overflows or overlaps any more; on the smallest phones the less important parts step aside.

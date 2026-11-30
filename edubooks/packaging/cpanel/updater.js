@@ -69,6 +69,15 @@ function heal(log = () => {}) {
     } else setState({ state: 'failed', error: `The update did not finish. The installed version is still ${now}. Please upload the update again.` });
     return;
   }
+  // The files were swapped but the process stopped before writing that down (older versions could restart
+  // themselves in that moment): the new version is running, so finish the bookkeeping now.
+  if (st.state === 'applying' && st.step === 'Installing the new version' && st.build && buildOf(ROOT) === st.build && (!running || running === st.build) && !applying && age > 1) {
+    try { keepPrevious(); } catch (e) { log('warn', `Could not tidy the old version folders: ${e.message}`); }
+    setState({ state: 'done', build: st.build, from: st.current, newDatabaseChanges: st.newDatabaseChanges });
+    if (!readJson(HISTORY, []).some((h) => h.to === st.build && h.result === 'ok')) addHistory({ action: 'update', from: st.current, to: st.build, result: 'ok', newDatabaseChanges: st.newDatabaseChanges });
+    log('info', `Update to ${st.build} completed (finished after a restart)`);
+    return;
+  }
   if (st.state === 'applying' && age > 45) setState({ state: 'failed', error: 'The update stopped while installing. Your site keeps the installed version. Please upload the update again.' });
 }
 
@@ -172,6 +181,7 @@ async function apply(log = () => {}) {
     catch (e) { setState({ ...st, state: 'failed', error: `Safety backup failed, nothing was changed: ${e.message}` }); throw e; }
   }
   setState({ ...st, state: 'applying', step: 'Installing the new version' });
+  applying = true;
   const next = `${PREVIOUS}-new`; rm(next); fs.mkdirSync(next);
   const swapped = [];
   try {
@@ -184,20 +194,34 @@ async function apply(log = () => {}) {
   } catch (e) {
     for (const part of swapped.reverse()) { rm(path.join(ROOT, part)); if (fs.existsSync(path.join(next, part))) fs.renameSync(path.join(next, part), path.join(ROOT, part)); }
     rm(next);
+    applying = false;
     setState({ ...st, state: 'failed', error: `Could not install the files, nothing was changed: ${e.message}` });
     throw e;
   }
   for (const d of [path.join(ROOT, 'runtime', 'bin'), path.join(ROOT, 'node_modules', '@embedded-postgres', 'linux-x64', 'native', 'bin')])
     if (fs.existsSync(d)) for (const f of fs.readdirSync(d)) fs.chmodSync(path.join(d, f), 0o755);
-  // Keep the version before this one until the new one has started, so a failed update leaves "Roll back" working.
-  const OLDER = `${PREVIOUS}-older`; rm(OLDER);
-  if (fs.existsSync(PREVIOUS)) fs.renameSync(PREVIOUS, OLDER);
-  fs.renameSync(next, PREVIOUS); rm(STAGING);
+  // Write down at once that the new version is in place (quick), so nothing is lost if the process stops now.
   writeJson(PENDING, { build: st.build, from: st.current, swapped, backupFile: backupFile && path.basename(backupFile), newDatabaseChanges: st.newDatabaseChanges });
   setState({ ...st, state: 'restarting', step: 'Restarting with the new version' });
+  // Keep the version before this one until the new one has started, so a failed update leaves "Roll back" working.
+  try { keepPrevious(); } catch (e) { log('warn', `Could not tidy the old version folders: ${e.message}`); }
+  applying = false;
   log('info', `Update ${st.current} → ${st.build} installed; restarting`);
   restart();
 }
+
+/** Moves the version just replaced to ".previous-version" (for Roll back); the one before goes to "-older". */
+function keepPrevious() {
+  const next = `${PREVIOUS}-new`; const OLDER = `${PREVIOUS}-older`;
+  if (!fs.existsSync(next)) return;
+  rm(OLDER);
+  if (fs.existsSync(PREVIOUS)) fs.renameSync(PREVIOUS, OLDER);
+  fs.renameSync(next, PREVIOUS); rm(STAGING);
+}
+
+/** True while this process is installing an update (the app must not restart itself in the middle of it). */
+let applying = false;
+function busy() { return applying; }
 
 /** Restarts under Passenger (restart.txt) and exits so the next request starts the new code. */
 function restart() {
@@ -271,4 +295,4 @@ function rollback(log = () => {}) {
 
 function cancel() { rm(STAGING); setState({ state: 'idle' }); }
 
-module.exports = { status, stage, apply, rollback, cancel, onBootSuccess, onBootFailure, DIR };
+module.exports = { status, stage, apply, rollback, cancel, onBootSuccess, onBootFailure, busy, DIR };
