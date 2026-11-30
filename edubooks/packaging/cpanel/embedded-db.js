@@ -191,20 +191,113 @@ async function restoreIfRequested(superPassForCheck) {
   return { restored: files[0], previous: path.basename(keepAs) };
 }
 
-/** Runs backup() once a day at BACKUP_HOUR (server time, default 2). */
-function scheduleBackups(superPass, log) {
-  if (process.env.BACKUP_HOUR === 'off') return;
-  const hour = Number(process.env.BACKUP_HOUR ?? 2);
-  const tick = async () => {
-    const now = new Date();
-    if (now.getHours() !== hour) return;
-    const today = path.join(BACKUPS, `.done-${now.toISOString().slice(0, 10)}`);
-    if (fs.existsSync(today)) return;
-    try {
-      const f = await backup(superPass);
-      if (f) { fs.writeFileSync(today, ''); log('info', `Backup written: backups/${path.basename(f)}`); }
-    } catch (e) { log('error', `Backup failed: ${e.message}`); }
+// ---------- nightly full backup ----------
+// Every night (default 12:00 midnight UAE time) everything is saved:
+//  - the database (all schools, users, classes, homework, results, messages …): one snapshot per night,
+//    the last few nights are kept (default 7) and older ones are removed, so backups never pile up;
+//  - all uploaded files (book PDFs, flipbooks, videos, audio, pictures, photos …): one copy in backups/files,
+//    brought up to date each night (only new and changed files are copied);
+//  - the settings file (.env, with the database passwords needed to restore): backups/settings.env.
+const SCHEDULE = path.join(BACKUPS, 'schedule.json');
+const LAST = path.join(BACKUPS, 'last.json');
+const FILES_COPY = path.join(BACKUPS, 'files');
+const DEFAULTS = { on: true, hour: 0, timeZone: 'Asia/Dubai', keep: 7 };
+const readJsonFile = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+function schedule() {
+  const s = { ...DEFAULTS, ...(readJsonFile(SCHEDULE) || {}) };
+  if (process.env.BACKUP_HOUR === 'off' && !fs.existsSync(SCHEDULE)) s.on = false;
+  try { new Intl.DateTimeFormat('en', { timeZone: s.timeZone }); } catch { s.timeZone = DEFAULTS.timeZone; }
+  s.hour = Math.min(23, Math.max(0, Math.floor(Number(s.hour) || 0))); s.keep = Math.min(30, Math.max(1, Math.floor(Number(s.keep) || 7)));
+  return s;
+}
+function setSchedule(v) {
+  const s = { ...schedule(), ...v };
+  fs.mkdirSync(BACKUPS, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(SCHEDULE, JSON.stringify({ on: !!s.on, hour: s.hour, timeZone: s.timeZone, keep: s.keep }, null, 2), { mode: 0o600 });
+  return schedule();
+}
+/** Date and hour in a time zone (e.g. Asia/Dubai), whatever the server's own clock zone is. */
+function zoned(date, timeZone) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(date).map((x) => [x.type, x.value]));
+  return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) };
+}
+/** When the next nightly backup will run (searching hour by hour; a time zone without DST changes keeps it simple). */
+function nextRun(now = new Date()) {
+  const s = schedule(); if (!s.on) return null;
+  const t = new Date(now); t.setUTCMinutes(0, 0, 0);
+  for (let i = 0; i < 49; i++) { t.setUTCHours(t.getUTCHours() + (i ? 1 : 0)); const z = zoned(t, s.timeZone); if (z.hour === s.hour && t > now && !fs.existsSync(path.join(BACKUPS, `.done-${z.day}`))) return t.toISOString(); }
+  return null;
+}
+
+/** Brings backups/files up to date with storage/: copies new and changed files, removes files that were deleted. */
+function syncFiles(src, dst) {
+  let copied = 0, files = 0, bytes = 0, removed = 0;
+  const walk = (a, b) => {
+    fs.mkdirSync(b, { recursive: true, mode: 0o700 });
+    const have = new Set();
+    for (const e of fs.readdirSync(a, { withFileTypes: true })) {
+      const from = path.join(a, e.name), to = path.join(b, e.name); have.add(e.name);
+      if (e.isDirectory()) { walk(from, to); continue; }
+      if (!e.isFile()) continue;
+      const st = fs.statSync(from); files++; bytes += st.size;
+      let same = false; try { const o = fs.statSync(to); same = o.size === st.size && Math.abs(o.mtimeMs - st.mtimeMs) < 1000; } catch { /* new */ }
+      if (same) continue;
+      fs.copyFileSync(from, to); fs.utimesSync(to, st.atime, st.mtime); copied++;
+    }
+    for (const name of fs.readdirSync(b)) if (!have.has(name)) { fs.rmSync(path.join(b, name), { recursive: true, force: true }); removed++; }
   };
+  if (fs.existsSync(src)) walk(src, dst); else fs.mkdirSync(dst, { recursive: true, mode: 0o700 });
+  return { files, bytes, copied, removed };
+}
+
+let fullRunning = false;
+/** The full backup: database snapshot + all uploaded files + settings. Writes backups/last.json with the result. */
+async function fullBackup(superPass, log = () => {}, why = 'nightly') {
+  if (fullRunning) return null;
+  fullRunning = true; const t0 = Date.now(); const s = schedule();
+  const result = { at: new Date().toISOString(), why, ok: false };
+  try {
+    const db = await backup(superPass, s.keep);
+    if (!db) throw new Error('Another backup is running right now');
+    result.database = { file: path.basename(db), bytes: fs.statSync(db).size };
+    const storage = process.env.STORAGE_DIR || path.join(ROOT, 'storage');
+    result.files = syncFiles(storage, FILES_COPY);
+    const env = path.join(ROOT, '.env');
+    if (fs.existsSync(env)) { fs.copyFileSync(env, path.join(BACKUPS, 'settings.env')); fs.chmodSync(path.join(BACKUPS, 'settings.env'), 0o600); }
+    result.ok = true;
+    log('info', `Full backup done: database ${result.database.file}, ${result.files.files} files (${result.files.copied} new or changed)`);
+  } catch (e) {
+    result.error = e.message; log('error', `Backup failed: ${e.message}`);
+  } finally {
+    result.seconds = Math.round((Date.now() - t0) / 1000);
+    try { fs.mkdirSync(BACKUPS, { recursive: true, mode: 0o700 }); fs.writeFileSync(LAST, JSON.stringify(result, null, 2), { mode: 0o600 }); } catch { /* ignore */ }
+    fullRunning = false;
+  }
+  return result;
+}
+
+/** What the super admin sees: the schedule, the last result, the database snapshots and the files copy. */
+function backupStatus() {
+  const snaps = fs.existsSync(BACKUPS) ? fs.readdirSync(BACKUPS).filter((f) => /^edubooks-db-.*\.tar\.gz$/.test(f)).sort().reverse()
+    .map((f) => { const st = fs.statSync(path.join(BACKUPS, f)); return { name: f, bytes: st.size, at: st.mtime.toISOString() }; }) : [];
+  return { schedule: schedule(), next: nextRun(), running: fullRunning, last: readJsonFile(LAST), snapshots: snaps, hasFiles: fs.existsSync(FILES_COPY), hasSettings: fs.existsSync(path.join(BACKUPS, 'settings.env')) };
+}
+
+/** Runs the full backup once a night at the chosen hour in the chosen time zone (default 12:00 midnight UAE time). */
+function scheduleBackups(superPass, log) {
+  const tick = async () => {
+    const s = schedule(); if (!s.on) return;
+    const z = zoned(new Date(), s.timeZone);
+    if (z.hour !== s.hour) return;
+    const today = path.join(BACKUPS, `.done-${z.day}`);
+    if (fs.existsSync(today)) return;
+    const r = await fullBackup(superPass, log, 'nightly');
+    if (r?.ok) {
+      fs.writeFileSync(today, '');
+      for (const f of fs.readdirSync(BACKUPS)) if (/^\.done-/.test(f) && f !== path.basename(today)) fs.rmSync(path.join(BACKUPS, f), { force: true });
+    }
+  };
+  setTimeout(tick, 60_000).unref();
   setInterval(tick, 5 * 60_000).unref();
 }
 
@@ -219,4 +312,4 @@ function watchdog(superPass, log) {
   }, 30_000).unref();
 }
 
-module.exports = { watchdog, url, check, create, ensureRunning, stop, backup, restoreIfRequested, scheduleBackups, DATA, BACKUPS, RESTORE, superUser };
+module.exports = { watchdog, url, check, create, ensureRunning, stop, backup, fullBackup, backupStatus, setSchedule, schedule, nextRun, syncFiles, zoned, restoreIfRequested, scheduleBackups, DATA, BACKUPS, RESTORE, superUser };

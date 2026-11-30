@@ -1,3 +1,13 @@
+# What's new in Knowledge Gate 1.4.46
+
+## 🗄️ Daily full backup (12:00 midnight UAE time)
+- Every night at **12:00 midnight UAE time** everything is saved on the server:
+  - the **database** — all schools, users, classes, homework, results, book work, messages and settings;
+  - **all uploaded files** — book PDFs, flipbooks, videos, audio, pictures and photos;
+  - the **settings file** (with the database passwords needed to restore).
+- Backups **do not pile up**: the last 7 nights of the database are kept and older ones are removed automatically; the files are kept as **one copy** that is brought up to date each night (only new and changed files are copied).
+- New page **Super admin → Backups**: shows when the last backup ran and what it saved, when the next one runs, and lets you **back up now**, change the time, time zone and how many copies to keep, and **download** a database copy or one **full backup** file (your password is asked first). How to restore is explained on the page.
+
 # What's new in Knowledge Gate 1.4.45
 
 ## 🔧 Updates finish reliably
