@@ -1,4 +1,9 @@
-# What's new in Knowledge Gate 1.4.40
+# What's new in Knowledge Gate 1.4.41
+
+## 📚 Flipbook looks like a real book
+- The edges of the pages show on both sides of the open book: the more pages on a side, the thicker the edge.
+- Big half-circle arrows at the left and right edge of the book turn the pages.
+
 
 ## 📖 Turning pages: one click on a small corner spot
 - Only a **small spot in each page corner** turns the page now (the big curled corner that covered buttons is gone).

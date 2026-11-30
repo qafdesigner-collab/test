@@ -66,6 +66,13 @@ function Thumb({ doc, n, active, onPick }: { doc: PDFDoc; n: number; active: boo
  * A FlipHTML5-style flipbook from the book's PDF: pages curl from the corner as you drag or click, with a dark stage
  * and a toolbar (thumbnails, zoom, page sound, previous / next, search, auto flip, full screen).
  */
+/** The edges of the pages on each side of the book (more pages, thicker edge), like a real book lying open. */
+function pageStack(left: number, right: number) {
+  const n = (k: number) => Math.min(7, Math.ceil(Math.max(0, k) / 6));
+  const side = (k: number, dir: -1 | 1) => Array.from({ length: n(k) }, (_, i) => `${dir * (i + 1) * 1.6}px ${(i + 1) * 0.4}px 0 ${i % 2 ? '#d4d4d8' : '#f4f4f5'}`);
+  return [...side(left, -1), ...side(right, 1)].join(', ') || undefined;
+}
+
 export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, componentId, kid, games, onZoom, rtl = false, soundUrl }: {
   doc: PDFDoc; page: number; pages: number; onPage: (n: number) => void; onWide?: (wide: boolean) => void; layout: FlipLayout; shape: Shape; rtl?: boolean; soundUrl?: string | null;
   componentId: string; kid: boolean; games: { id: string; title: string }[]; onZoom: () => void;
@@ -222,14 +229,14 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
   return (
     <div className="relative flex size-full flex-col bg-[radial-gradient(ellipse_at_center,#5b5b5b_0%,#3d3d3d_70%,#2f2f2f_100%)]">
       <div ref={stage} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-        <div ref={host} className="drop-shadow-2xl" />
+        <div ref={host} className="drop-shadow-2xl" style={{ boxShadow: pageStack(rtl ? pages - current : current - 1, rtl ? current - 1 : pages - current) }} />
         {els.map(({ el, n }) => createPortal(
           <div className="absolute inset-0">
             {near(n) && <PageImage doc={doc} n={n} w={pw} h={ph} />}
             {near(n) && <HotspotLayer componentId={componentId} page={n} editing={false} kid={kid} games={games} noFlip />}
           </div>, el, `p${n}`))}
-        <button className="absolute left-3 top-1/2 grid size-14 -translate-y-1/2 place-items-center rounded-full bg-white/20 text-white backdrop-blur hover:bg-white/35 disabled:opacity-0" disabled={rtl ? current >= pages : current <= 1} onClick={() => goSide('left')} aria-label={rtl ? 'Next page' : 'Previous page'}><ChevronLeft className="size-8" /></button>
-        <button className="absolute right-3 top-1/2 grid size-14 -translate-y-1/2 place-items-center rounded-full bg-white/20 text-white backdrop-blur hover:bg-white/35 disabled:opacity-0" disabled={rtl ? current <= 1 : current >= pages} onClick={() => goSide('right')} aria-label={rtl ? 'Previous page' : 'Next page'}><ChevronRight className="size-8" /></button>
+        <button className="absolute left-0 top-1/2 grid h-36 w-14 -translate-y-1/2 place-items-center rounded-r-full bg-white/25 text-white shadow-lg backdrop-blur transition hover:w-16 hover:bg-white/40 disabled:opacity-0 sm:h-44 sm:w-16" disabled={rtl ? current >= pages : current <= 1} onClick={() => goSide('left')} aria-label={rtl ? 'Next page' : 'Previous page'}><ChevronLeft className="size-8" /></button>
+        <button className="absolute right-0 top-1/2 grid h-36 w-14 -translate-y-1/2 place-items-center rounded-l-full bg-white/25 text-white shadow-lg backdrop-blur transition hover:w-16 hover:bg-white/40 disabled:opacity-0 sm:h-44 sm:w-16" disabled={rtl ? current <= 1 : current >= pages} onClick={() => goSide('right')} aria-label={rtl ? 'Previous page' : 'Next page'}><ChevronRight className="size-8" /></button>
       </div>
       {/* the toolbar, as in FlipHTML5 books */}
       <div className="mx-auto mb-3 flex max-w-[calc(100%-1rem)] items-center gap-0 rounded-xl bg-black/55 px-1 py-1 shadow-lg backdrop-blur sm:gap-0.5 sm:px-2" role="toolbar" aria-label="Book tools">
