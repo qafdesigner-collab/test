@@ -16,7 +16,7 @@ const SIZES: Record<Exclude<Tool, 'fill'>, { min: number; max: number; quick: nu
  * Colouring a line drawing: tap an area to fill it (the lines stop the colour), or use the crayon; eraser and undo.
  * The drawing's lines stay on top, so colours never cover them.
  */
-export function ColoringBoard({ image, onDone, say, doneLabel }: { image: string; onDone?: (png: string) => void; say?: (t: string) => void; doneLabel?: string }) {
+export function ColoringBoard({ image, onDone, say, doneLabel, fit: fitBox }: { image: string; onDone?: (png: string) => void; say?: (t: string) => void; doneLabel?: string; /** fill the height it is given (no scrolling) */ fit?: boolean }) {
   const { t } = useT();
   const wrap = useRef<HTMLDivElement>(null); const color = useRef<HTMLCanvasElement>(null); const lines = useRef<HTMLCanvasElement>(null);
   const wall = useRef<Uint8Array | null>(null); const [size, setSize] = useState({ w: 0, h: 0 }); const [img, setImg] = useState<HTMLImageElement | null>(null);
@@ -25,13 +25,17 @@ export function ColoringBoard({ image, onDone, say, doneLabel }: { image: string
   useEffect(() => { const i = new Image(); i.onload = () => setImg(i); i.src = image; }, [image]);
   useLayoutEffect(() => {
     const el = wrap.current; if (!el || !img) return;
-    const fit = () => { const w = Math.min(el.clientWidth, 1000); const h = Math.round(w * img.height / img.width); setSize({ w, h: Math.min(h, Math.round(window.innerHeight * 0.7)) }); };
+    // as big as fits: the width, and the height it is given (or 70% of the window)
+    const fit = () => { const cw = fitBox ? el.clientWidth : Math.min(el.clientWidth, 1000); const ch = fitBox ? el.clientHeight : window.innerHeight * 0.7; const k = Math.min(cw / img.width, ch / img.height); if (k > 0) setSize({ w: Math.floor(img.width * k), h: Math.floor(img.height * k) }); };
     const ro = new ResizeObserver(fit); ro.observe(el); fit(); return () => ro.disconnect();
-  }, [img]);
+  }, [img, fitBox]);
   const W = Math.round(size.h * ((img?.width ?? 1) / (img?.height ?? 1))), H = size.h;
   // the lines on top (white made see-through) and the walls the fill must not cross
   useEffect(() => {
     if (!img || !lines.current || !color.current || W < 10) return;
+    // keep what was already coloured when the board changes size (phone turned, window resized)
+    let before: HTMLCanvasElement | null = null;
+    if (color.current.width > 10 && undo.current.length) { before = document.createElement('canvas'); before.width = color.current.width; before.height = color.current.height; before.getContext('2d')!.drawImage(color.current, 0, 0); }
     for (const c of [lines.current, color.current]) { c.width = W; c.height = H; }
     const g = lines.current.getContext('2d', { willReadFrequently: true })!; g.drawImage(img, 0, 0, W, H);
     const d = g.getImageData(0, 0, W, H); const walls = new Uint8Array(W * H);
@@ -41,6 +45,7 @@ export function ColoringBoard({ image, onDone, say, doneLabel }: { image: string
     }
     g.putImageData(d, 0, 0); wall.current = walls;
     const cg = color.current.getContext('2d')!; cg.fillStyle = '#fff'; cg.fillRect(0, 0, W, H); undo.current = [];
+    if (before) { cg.drawImage(before, 0, 0, W, H); undo.current = [cg.getImageData(0, 0, W, H)]; }
   }, [img, W, H]);
 
   const save = () => { const c = color.current!; undo.current.push(c.getContext('2d')!.getImageData(0, 0, c.width, c.height)); if (undo.current.length > 20) undo.current.shift(); };
@@ -78,9 +83,9 @@ export function ColoringBoard({ image, onDone, say, doneLabel }: { image: string
     const out = document.createElement('canvas'); out.width = W; out.height = H; const g = out.getContext('2d')!; g.drawImage(color.current!, 0, 0); g.drawImage(lines.current!, 0, 0);
     crayon.stop(); if (!onDone) sfx.win(); say?.('Beautiful colours!'); onDone?.(out.toDataURL('image/jpeg', 0.8));
   };
-  const btn = (on: boolean) => cn('rounded-2xl px-3 py-2 text-base font-bold', on ? 'bg-violet-600 text-white shadow' : 'bg-slate-100 text-slate-700');
+  const btn = (on: boolean) => cn('rounded-2xl font-bold', fitBox ? 'px-2.5 py-1.5 text-sm sm:text-base' : 'px-3 py-2 text-base', on ? 'bg-violet-600 text-white shadow' : 'bg-slate-100 text-slate-700');
   return (
-    <div className="space-y-3">
+    <div className={fitBox ? 'flex h-full min-h-0 flex-col gap-2' : 'space-y-3'}>
       <div className="flex flex-wrap items-center justify-center gap-2">
         <button type="button" className={btn(tool === 'fill')} onClick={() => setTool('fill')}>🪣 {t('Fill')}</button>
         <button type="button" className={btn(tool === 'pencil')} onClick={() => setTool('pencil')}>✏️ {t('Pencil')}</button>
@@ -93,7 +98,7 @@ export function ColoringBoard({ image, onDone, say, doneLabel }: { image: string
           <span className="text-sm font-semibold text-slate-600">{t('Size')}</span>
           {SIZES[tool].quick.map((q) => (
             <button key={q} type="button" aria-label={`${t('Size')} ${q}`} aria-pressed={sizes[tool] === q} onClick={() => setSizes({ ...sizes, [tool]: q })}
-              className={cn('grid size-11 place-items-center rounded-2xl', sizes[tool] === q ? 'bg-violet-100 ring-2 ring-violet-600' : 'bg-slate-100')}>
+              className={cn('grid place-items-center rounded-2xl', fitBox ? 'size-9' : 'size-11', sizes[tool] === q ? 'bg-violet-100 ring-2 ring-violet-600' : 'bg-slate-100')}>
               <span className={cn('block rounded-full', tool === 'eraser' ? 'border-2 border-slate-400 bg-white' : '')} style={{ width: Math.min(34, Math.max(3, q * (tool === 'pencil' ? 2.4 : 0.9))), height: Math.min(34, Math.max(3, q * (tool === 'pencil' ? 2.4 : 0.9))), background: tool === 'eraser' ? undefined : ink }} />
             </button>))}
           <input aria-label={t('Size')} type="range" min={SIZES[tool].min} max={SIZES[tool].max} value={sizes[tool]} onChange={(e) => setSizes({ ...sizes, [tool]: Number(e.target.value) })} className="w-32 accent-violet-600" />
@@ -101,9 +106,9 @@ export function ColoringBoard({ image, onDone, say, doneLabel }: { image: string
       )}
       <div className="flex flex-wrap justify-center gap-1.5" role="radiogroup" aria-label={t('Colours')}>
         {PALETTE.map((c) => <button key={c} type="button" role="radio" aria-checked={ink === c} aria-label={c} onClick={() => { setInk(c); if (tool === 'eraser') setTool('brush'); }}
-          className={cn('size-9 rounded-full ring-2 ring-offset-2 transition', ink === c ? 'scale-110 ring-slate-800' : 'ring-slate-200')} style={{ background: c }} />)}
+          className={cn('rounded-full ring-2 ring-offset-2 transition', fitBox ? 'size-7 sm:size-9' : 'size-9', ink === c ? 'scale-110 ring-slate-800' : 'ring-slate-200')} style={{ background: c }} />)}
       </div>
-      <div ref={wrap} className="flex w-full justify-center">
+      <div ref={wrap} className={cn('flex w-full justify-center', fitBox && 'min-h-0 flex-1 items-center overflow-hidden')}>
         <div className="relative touch-none select-none rounded-xl bg-white shadow-lg ring-1 ring-slate-200" style={{ width: W, height: H }}>
           <canvas ref={color} className="absolute inset-0 size-full rounded-xl"
             onPointerDown={(e) => { const p = pos(e); if (tool === 'fill') { fill(p.x, p.y); return; } (e.target as HTMLElement).setPointerCapture(e.pointerId); save(); drawing.current = true; last.current = p; stroke(p, p); }}
@@ -112,7 +117,7 @@ export function ColoringBoard({ image, onDone, say, doneLabel }: { image: string
           <canvas ref={lines} className="pointer-events-none absolute inset-0 size-full rounded-xl" />
         </div>
       </div>
-      {onDone && <div className="flex justify-center"><button type="button" onClick={finish} className="rounded-2xl bg-emerald-500 px-8 py-3 text-xl font-black text-white shadow">{doneLabel ?? `✅ ${t('I finished!')}`}</button></div>}
+      {onDone && <div className="flex shrink-0 justify-center"><button type="button" onClick={finish} className="rounded-2xl bg-emerald-500 px-8 py-3 text-xl font-black text-white shadow">{doneLabel ?? `✅ ${t('I finished!')}`}</button></div>}
     </div>
   );
 }

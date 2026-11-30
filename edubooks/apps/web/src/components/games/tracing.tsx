@@ -51,18 +51,26 @@ export function scoreTrace(template: HTMLCanvasElement, ink: HTMLCanvasElement, 
  * A tracing pad. Either draws the letters itself (dotted / faded / outline, on four writing lines), or shows a part of a
  * book page (`backdrop`) and checks the tracing against the letters printed on it.
  */
-export function TracingPad({ text, guide = 'DOTTED', font = 'ROUND', lines = true, backdrop, paths, fade = 0, onChecked, onSend, say, height = 260 }: {
+export function TracingPad({ text, guide = 'DOTTED', font = 'ROUND', lines = true, backdrop, paths, fade = 0, onChecked, onSend, say, height = 260, fit = false }: {
   text?: string; guide?: TraceGuide; font?: TraceFont; lines?: boolean; backdrop?: HTMLCanvasElement | null; fade?: number;
   /** a writing path drawn by the publisher (0–1 inside the pad): shown dotted, and the tracing is checked against it */
   paths?: number[][][] | null;
   onChecked?: (r: { stars: number; coverage: number; precision: number }) => void; say?: (t: string) => void; height?: number;
   /** shows “Send to teacher”: gets the picture of the page part with the child's tracing (JPEG data URL) and the stars, if checked */
   onSend?: (image: string, stars: number | null) => Promise<unknown>;
+  /** fill the space it is given (no scrolling) */
+  fit?: boolean;
 }) {
   const { t } = useT();
   const wrap = useRef<HTMLDivElement>(null); const bg = useRef<HTMLCanvasElement>(null); const ink = useRef<HTMLCanvasElement>(null); const tpl = useRef<HTMLCanvasElement | null>(null);
-  const [w, setW] = useState(0); const [result, setResult] = useState<number | null>(null); const [sending, setSending] = useState<'' | 'busy' | 'sent'>(''); const drawing = useRef(false); const last = useRef<{ x: number; y: number } | null>(null);
-  const h = backdrop ? Math.round((w || 600) * (backdrop.height / backdrop.width)) : height;
+  const [wState, setW] = useState(0); const [result, setResult] = useState<number | null>(null); const [sending, setSending] = useState<'' | 'busy' | 'sent'>(''); const drawing = useRef(false); const last = useRef<{ x: number; y: number } | null>(null);
+  // fitting: the pad is as big as the free space allows, keeping the shape of the page part
+  const box = useRef<HTMLDivElement>(null); const [room, setRoom] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => { if (!fit) return; const el = box.current; if (!el) return; const m = () => setRoom({ w: el.clientWidth, h: el.clientHeight }); const ro = new ResizeObserver(m); ro.observe(el); m(); return () => ro.disconnect(); }, [fit]);
+  const ratio = backdrop ? backdrop.height / backdrop.width : 0;
+  const fitW = fit ? Math.max(40, Math.floor(backdrop ? Math.min(room.w, room.h / ratio) : room.w)) : 0;
+  const w = fit ? fitW : wState;
+  const h = fit ? (backdrop ? Math.round(fitW * ratio) : Math.max(120, Math.min(room.h, 420))) : backdrop ? Math.round((w || 600) * (backdrop.height / backdrop.width)) : height;
   useLayoutEffect(() => { const el = wrap.current; if (!el) return; const ro = new ResizeObserver(() => setW(el.clientWidth)); ro.observe(el); setW(el.clientWidth); return () => ro.disconnect(); }, []);
   const size = Math.round(h * 0.55); const base = Math.round(h * 0.72); const pen = Math.max(8, Math.round(size * 0.11));
 
@@ -103,7 +111,15 @@ export function TracingPad({ text, guide = 'DOTTED', font = 'ROUND', lines = tru
     }
     tg.fillStyle = '#000'; tg.fillText(text, x, base);
   }, [w, h, text, guide, font, lines, backdrop, paths, fade, size, base, pen]);
-  useEffect(() => { const c = ink.current; if (!c || w < 20) return; c.width = w; c.height = h; setResult(null); setSending(''); }, [w, h, text, backdrop, paths, fade]);
+  // a new task starts clean; a size change (phone turned) keeps the child's writing, scaled
+  const inkFor = useRef('');
+  useEffect(() => {
+    const c = ink.current; if (!c || w < 20) return;
+    const same = inkFor.current === `${text}|${fade}|${!!backdrop}|${paths?.length ?? 0}`; inkFor.current = `${text}|${fade}|${!!backdrop}|${paths?.length ?? 0}`;
+    let keep: HTMLCanvasElement | null = null;
+    if (same && c.width > 20) { keep = document.createElement('canvas'); keep.width = c.width; keep.height = c.height; keep.getContext('2d')!.drawImage(c, 0, 0); }
+    c.width = w; c.height = h; if (keep) c.getContext('2d')!.drawImage(keep, 0, 0, w, h); else { setResult(null); setSending(''); }
+  }, [w, h, text, backdrop, paths, fade]);
 
   const pos = (e: React.PointerEvent) => { const r = ink.current!.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * ink.current!.width, y: ((e.clientY - r.top) / r.height) * ink.current!.height }; };
   // the pen: colour, size and type (a round pen, or the Arabic calligraphy qalam with its broad, slanted nib)
@@ -143,9 +159,20 @@ export function TracingPad({ text, guide = 'DOTTED', font = 'ROUND', lines = tru
     try { await onSend(out.toDataURL('image/jpeg', 0.8), result); setSending('sent'); say?.('Sent to your teacher!'); } catch { setSending(''); }
   };
 
+  const pad = () => (
+    <div ref={wrap} className={cn('relative touch-none select-none overflow-hidden rounded-2xl bg-white shadow-inner ring-2 ring-sky-200', fit ? 'shrink-0' : 'mx-auto w-full')}
+      style={fit ? { width: fitW, height: h } : { height: h, maxWidth: backdrop ? `calc(62vh * ${backdrop.width / backdrop.height})` : undefined }}>
+        <canvas ref={bg} className="absolute inset-0 size-full" />
+        <canvas ref={ink} className="absolute inset-0 size-full cursor-crosshair" aria-label={t('Trace here')}
+          onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); remember(); setResult(null); drawing.current = true; pressure.current = e.pointerType === 'pen' && e.pressure > 0 ? 0.5 + e.pressure : 1; last.current = pos(e); line(last.current, last.current); }}
+          onPointerMove={(e) => { if (!drawing.current || !last.current) return; if (e.pointerType === 'pen' && e.pressure > 0) pressure.current = 0.5 + e.pressure; const p = pos(e); line(last.current, p); pencil.move(Math.hypot(p.x - last.current.x, p.y - last.current.y) / Math.max(1, w) * 20); last.current = p; }}
+          onPointerUp={() => { drawing.current = false; last.current = null; pencil.lift(); }} onPointerCancel={() => { drawing.current = false; pencil.lift(); }} />
+        {result !== null && <div className="pointer-events-none absolute right-3 top-2 text-3xl drop-shadow">{result ? '⭐'.repeat(result) : '🔁'}</div>}
+    </div>
+  );
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl bg-white/80 px-3 py-2 shadow-sm ring-1 ring-slate-200" role="toolbar" aria-label={t('Pen')}>
+    <div className={fit ? 'flex h-full min-h-0 flex-col gap-2' : 'space-y-3'}>
+      <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 rounded-2xl bg-white/80 px-3 py-2 shadow-sm ring-1 ring-slate-200" role="toolbar" aria-label={t('Pen')}>
         <div className="flex rounded-xl bg-slate-100 p-0.5" role="radiogroup" aria-label={t('Pen type')}>
           {([['ROUND', `✏️ ${t('Pen')}`], ['QALAM', `🖋️ ${t('Arabic qalam')}`]] as const).map(([k, l]) => (
             <button key={k} type="button" role="radio" aria-checked={tool.type === k} onClick={() => setTool({ type: k })}
@@ -160,15 +187,9 @@ export function TracingPad({ text, guide = 'DOTTED', font = 'ROUND', lines = tru
           <span className="grid size-8 place-items-center"><span className={cn(tool.type === 'QALAM' ? '-rotate-[20deg]' : 'rounded-full')} style={{ background: tool.color, width: tool.type === 'QALAM' ? Math.max(3, (0.35 + tool.size * 0.22) * 4) : (0.35 + tool.size * 0.22) * 12, height: (0.35 + tool.size * 0.22) * 12 }} /></span></label>
         <button type="button" onClick={() => { const u = undo.current.pop(); if (u) ink.current!.getContext('2d')!.putImageData(u, 0, 0); setResult(null); }} className="rounded-xl bg-slate-100 px-3 py-1.5 text-sm font-bold text-slate-700">↶ {t('Undo')}</button>
       </div>
-      <div ref={wrap} className="relative mx-auto w-full touch-none select-none overflow-hidden rounded-2xl bg-white shadow-inner ring-2 ring-sky-200" style={{ height: h, maxWidth: backdrop ? `calc(62vh * ${backdrop.width / backdrop.height})` : undefined }}>
-        <canvas ref={bg} className="absolute inset-0 size-full" />
-        <canvas ref={ink} className="absolute inset-0 size-full cursor-crosshair" aria-label={t('Trace here')}
-          onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); remember(); setResult(null); drawing.current = true; pressure.current = e.pointerType === 'pen' && e.pressure > 0 ? 0.5 + e.pressure : 1; last.current = pos(e); line(last.current, last.current); }}
-          onPointerMove={(e) => { if (!drawing.current || !last.current) return; if (e.pointerType === 'pen' && e.pressure > 0) pressure.current = 0.5 + e.pressure; const p = pos(e); line(last.current, p); pencil.move(Math.hypot(p.x - last.current.x, p.y - last.current.y) / Math.max(1, w) * 20); last.current = p; }}
-          onPointerUp={() => { drawing.current = false; last.current = null; pencil.lift(); }} onPointerCancel={() => { drawing.current = false; pencil.lift(); }} />
-        {result !== null && <div className="pointer-events-none absolute right-3 top-2 text-3xl drop-shadow">{result ? '⭐'.repeat(result) : '🔁'}</div>}
-      </div>
-      <div className="flex flex-wrap items-center justify-center gap-2">
+      {fit && <div ref={box} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">{room.w > 0 && pad()}</div>}
+      {!fit && pad()}
+      <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">
         {text && say && <button type="button" onClick={() => say(text)} className="rounded-2xl bg-amber-100 px-4 py-2 text-lg font-bold text-amber-900">🔊 {t('Listen')}</button>}
         <button type="button" onClick={clear} className="rounded-2xl bg-slate-100 px-4 py-2 text-lg font-bold text-slate-700">↺ {t('Again')}</button>
         <button type="button" onClick={check} className="rounded-2xl bg-emerald-500 px-6 py-2 text-lg font-black text-white shadow">✅ {t('Done')}</button>

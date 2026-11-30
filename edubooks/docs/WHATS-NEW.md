@@ -1,3 +1,13 @@
+# What's new in Knowledge Gate 1.4.43
+
+## 📱 Drawing and tracing fit the screen
+- A drawing area or tracing area on a book page now opens **full screen** and the drawing space is made as big as the screen allows — on a phone, a tablet and a computer — with all buttons visible. **No scrolling.**
+- Turning a phone or tablet keeps what the child already drew or traced.
+
+## ✋ Pick up the page by its corner
+- Press on a page corner and **pull**: the page follows the mouse like real paper. Let go after pulling a little way (about an eighth of the page) and it turns; let go sooner and it falls back.
+- Pointing at a corner still folds it up a little, and a plain click on the corner still turns the page at once. The left corner pulls the page back.
+
 # What's new in Knowledge Gate 1.4.42
 
 ## 📖 Page corner folds when you point at it

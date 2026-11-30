@@ -168,8 +168,34 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
         requestAnimationFrame(step);
       } catch { /* flat */ }
     };
-    const onClick = (e: MouseEvent) => { if ((e.target as HTMLElement)?.closest?.('[data-noflip],button,a,video,iframe')) return; const [x, y] = local(e.clientX, e.clientY); const c = corner(x, y); if (c) { folded = false; turn(c, y); } };
+    // Grab a corner and pull: the page follows the mouse; let go past about 1/8 of the page and it turns, otherwise
+    // it falls back. A click on the corner without pulling turns it at once.
+    let drag: { x: number; y: number; side: 'L' | 'R'; moved: boolean } | null = null; let skipClick = false;
+    const onDown = (e: MouseEvent) => {
+      if (e.button !== 0 || (e.target as HTMLElement)?.closest?.('[data-noflip],button,a,video,iframe')) return;
+      const [x, y] = local(e.clientX, e.clientY); const c = corner(x, y); if (!c) return;
+      e.preventDefault(); drag = { x, y, side: c, moved: false };
+      window.addEventListener('mousemove', onDrag); window.addEventListener('mouseup', onUp);
+    };
+    const onDrag = (e: MouseEvent) => {
+      if (!drag) return; const [x, y] = local(e.clientX, e.clientY);
+      if (!drag.moved && Math.hypot(x - drag.x, y - drag.y) < 5) return;
+      const fc = pfRef?.getFlipController?.(); if (!fc) return;
+      const st = fc.getState?.(); if (!drag.moved && st !== 'read' && st !== 'fold_corner') return;
+      drag.moved = true; folded = false; root.style.cursor = 'grabbing';
+      try { fc.fold({ x, y }); } catch { /* not now */ }
+    };
+    const onUp = (e: MouseEvent) => {
+      window.removeEventListener('mousemove', onDrag); window.removeEventListener('mouseup', onUp);
+      const d = drag; drag = null; if (!d) return;
+      skipClick = true; setTimeout(() => { skipClick = false; }, 0);
+      const [, y] = local(e.clientX, e.clientY);
+      if (d.moved) { root.style.cursor = ''; try { pfRef?.getFlipController?.()?.stopMove(); } catch { /* done */ } }
+      else { folded = false; turn(d.side, y); }
+    };
+    const onClick = (e: MouseEvent) => { if (skipClick) return; if ((e.target as HTMLElement)?.closest?.('[data-noflip],button,a,video,iframe')) return; const [x, y] = local(e.clientX, e.clientY); const c = corner(x, y); if (c) { folded = false; turn(c, y); } };
     const onMove = (e: MouseEvent) => {
+      if (drag) return;
       const [x, y] = local(e.clientX, e.clientY); const c = corner(x, y); root.style.cursor = c ? 'pointer' : '';
       const fc = pfRef?.getFlipController?.(); if (!fc) return;
       if (c && !(e.target as HTMLElement)?.closest?.('[data-noflip]')) {
@@ -202,7 +228,7 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
       if (swipeX.current === null) return; const dx = (e.changedTouches[0]?.clientX ?? swipeX.current) - swipeX.current; swipeX.current = null;
       if (Math.abs(dx) > 60) { const pf = pfRef; if (!pf) return; dx < 0 ? pf.flipNext('bottom') : pf.flipPrev('bottom'); }
     };
-    root.addEventListener('click', onClick); root.addEventListener('mousemove', onMove); root.addEventListener('mouseleave', onLeave); root.addEventListener('touchstart', onTouchStart, { passive: true }); root.addEventListener('touchend', endSwipe);
+    root.addEventListener('click', onClick); root.addEventListener('mousedown', onDown); root.addEventListener('mousemove', onMove); root.addEventListener('mouseleave', onLeave); root.addEventListener('touchstart', onTouchStart, { passive: true }); root.addEventListener('touchend', endSwipe);
     const startReal = Math.min(pages, Math.max(1, pageRef.current));
     import('page-flip/dist/js/page-flip.module.js').then(({ PageFlip }: any) => {
       if (cancelled) return;
@@ -234,7 +260,7 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
       flip.current = pf; setEls(made.filter((m) => m.n > 0)); setCurrent(startReal); setShownIdx(pairOf(Math.max(0, order.indexOf(startReal))));
     });
     return () => {
-      cancelled = true; root.removeEventListener('click', onClick); root.removeEventListener('mousemove', onMove); root.removeEventListener('mouseleave', onLeave); root.removeEventListener('touchstart', onTouchStart); root.removeEventListener('touchend', endSwipe);
+      cancelled = true; root.removeEventListener('click', onClick); root.removeEventListener('mousedown', onDown); window.removeEventListener('mousemove', onDrag); window.removeEventListener('mouseup', onUp); root.removeEventListener('mousemove', onMove); root.removeEventListener('mouseleave', onLeave); root.removeEventListener('touchstart', onTouchStart); root.removeEventListener('touchend', endSwipe);
       try { flip.current?.destroy(); } catch { /* gone */ } flip.current = null; setEls([]);
     };
   }, [doc, pages, pw, ph, wide, layout, order]); // eslint-disable-line react-hooks/exhaustive-deps

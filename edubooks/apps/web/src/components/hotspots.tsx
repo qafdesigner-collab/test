@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Trash2 } from 'lucide-react';
+import { ExternalLink, Trash2, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button, Dialog, ErrorBox, Field, Input, Select, Textarea, cn } from '@/components/ui';
 import { useToast } from '@/components/ui/toast';
@@ -98,6 +98,22 @@ function blank(w: number, h: number) { const c = document.createElement('canvas'
  * Tracing or drawing on a book page. Tracing: the letters printed in this part of the page, the letters the publisher typed,
  * or the writing path the publisher drew. Drawing: colour and draw on this part of the page. Students can send it to their teacher.
  */
+/** A full-screen work space for drawing and tracing: everything fits the screen (phone, tablet or computer) without scrolling. */
+function WorkScreen({ onOpenChange, title, children }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; wide?: boolean; children: React.ReactNode }) {
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onOpenChange(false); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onOpenChange]);
+  return createPortal(
+    <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="kg-fade-in absolute inset-0 bg-slate-900/60" onClick={() => onOpenChange(false)} />
+      <div className="kg-pop-in absolute inset-0 flex flex-col bg-white sm:inset-3 sm:rounded-2xl sm:shadow-2xl" style={{ maxHeight: '100dvh' }}>
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 sm:px-5">
+          <h2 className="truncate text-base font-semibold text-slate-900 sm:text-lg">{title}</h2>
+          <button onClick={() => onOpenChange(false)} aria-label="Close" className="focus-ring rounded-md p-1.5 text-slate-500 hover:bg-slate-100"><X className="size-5" /></button>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-2 p-2 sm:p-4">{children}</div>
+      </div>
+    </div>, document.body);
+}
+
 function WorkView({ h, onClose, page }: { h: Hotspot; onClose: () => void; page?: HTMLCanvasElement | null }) {
   const me = useMe(); const student = hasRole(me.data, 'STUDENT'); const toast = useToast(); const qc = useQueryClient();
   const paths = h.data?.paths?.length ? h.data.paths : null;
@@ -119,16 +135,17 @@ function WorkView({ h, onClose, page }: { h: Hotspot; onClose: () => void; page?
   };
   const last = mine.data;
   const title = h.title || (h.kind === 'DRAW' ? 'Draw and colour' : h.kind === 'READ' ? 'Read aloud' : 'Trace the letters');
+  const Shell = h.kind === 'READ' ? Dialog : WorkScreen;
   return (
-    <Dialog open onOpenChange={onClose} wide title={`${KINDS[h.kind].icon} ${title}`}>
-      {(h.kind === 'DRAW') && h.body?.trim() && <p className="mb-3 whitespace-pre-wrap text-lg text-slate-800">{h.body}</p>}
-      {last && <div className={cn('mb-3 rounded-xl p-3 text-sm', last.verdict === 'OK' ? 'bg-emerald-50 text-emerald-900' : last.verdict === 'REDO' ? 'bg-amber-50 text-amber-900' : 'bg-violet-50 text-violet-900')}>
+    <Shell open onOpenChange={onClose} wide title={`${KINDS[h.kind].icon} ${title}`}>
+      {(h.kind === 'DRAW') && h.body?.trim() && <p className="shrink-0 whitespace-pre-wrap text-base font-semibold text-slate-800 sm:text-lg">{h.body}</p>}
+      {last && <div className={cn('mb-3 shrink-0 rounded-xl p-3 text-sm', h.kind !== 'READ' && 'mb-0 p-2', last.verdict === 'OK' ? 'bg-emerald-50 text-emerald-900' : last.verdict === 'REDO' ? 'bg-amber-50 text-amber-900' : 'bg-violet-50 text-violet-900')}>
         📤 You sent this on {new Date(last.createdAt).toLocaleDateString()}.
         {last.verdict === 'OK' && <b> ✅ Your teacher says: well done!</b>}{last.verdict === 'REDO' && <b> 🔁 Your teacher asks you to do it again.</b>}
         {last.stars !== null && last.verdict && <span> {'⭐'.repeat(last.stars)}</span>}
         {last.comment ? <> <b>{last.verdict ? '' : 'Your teacher says:'}</b> “{last.comment}”</> : !last.verdict && ' Your teacher has not answered yet.'}</div>}
-      {last?.id && student && <div className="mb-3"><FeedbackView kind="page-work" targetId={last.id} playful /></div>}
-      {!student && <p className="mb-3 rounded-lg bg-sky-50 p-2 text-xs text-sky-900">👁 You see this as staff. Students also get <b>📤 Send to teacher</b>; what they send appears in <b>Teacher → Book work</b>, where the teacher listens or looks, gives stars and answers “well done” or “do it again”.</p>}
+      {last?.id && student && <div className="mb-3 shrink-0"><FeedbackView kind="page-work" targetId={last.id} playful /></div>}
+      {!student && <p className={cn('rounded-lg bg-sky-50 p-2 text-xs text-sky-900', h.kind === 'READ' ? 'mb-3' : 'shrink-0 max-sm:line-clamp-2')}>👁 You see this as staff. Students also get <b>📤 Send to teacher</b>; what they send appears in <b>Teacher → Book work</b>, where the teacher listens or looks, gives stars and answers “well done” or “do it again”.</p>}
       {h.kind === 'READ' ? (
         <div className="space-y-4">
           {readPic ? <img src={readPic} alt="What to read" className="mx-auto max-h-[45vh] rounded-xl bg-white object-contain shadow ring-1 ring-slate-200" />
@@ -139,10 +156,10 @@ function WorkView({ h, onClose, page }: { h: Hotspot; onClose: () => void; page?
           <div className="flex justify-center"><button type="button" disabled={(student && !clip) || sending} onClick={sendReading}
             className="rounded-2xl bg-violet-600 px-6 py-3 text-lg font-black text-white shadow disabled:opacity-50">{sending ? '⏳ Sending…' : '📤 Send to teacher'}</button></div>
         </div>
-      ) : h.kind === 'DRAW' ? <ColoringBoard image={drawing} say={(t) => void speakText(t)} doneLabel="📤 Send to teacher" onDone={(img) => void send(img, null).catch(() => undefined)} />
-        : crop || h.body?.trim() || paths ? <TracingPad backdrop={crop} paths={paths} text={crop ? undefined : h.body.trim()} lines={!crop} say={(t) => void speakText(t)} onSend={send} />
+      ) : h.kind === 'DRAW' ? <div className="min-h-0 flex-1"><ColoringBoard fit image={drawing} say={(t) => void speakText(t)} doneLabel="📤 Send to teacher" onDone={(img) => void send(img, null).catch(() => undefined)} /></div>
+        : crop || h.body?.trim() || paths ? <div className="min-h-0 flex-1"><TracingPad fit backdrop={crop} paths={paths} text={crop ? undefined : h.body.trim()} lines={!crop} say={(t) => void speakText(t)} onSend={send} /></div>
         : <p className="text-slate-600">This page is still loading — close and try again.</p>}
-    </Dialog>
+    </Shell>
   );
 }
 
