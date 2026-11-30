@@ -96,4 +96,24 @@ describe('Book page work: drawing areas, tracing paths and sending work to the t
     const d = (await teacher.get('/api/reader/work')).body.find((x: any) => x.kind === 'DRAW');
     expect((await teacher.patch(`/api/reader/work/${d.id}`).send({ verdict: 'OK' })).status).toBe(200);
   });
+
+  it('keeps the work saved on the book page: newest try per element, every try in the student\'s list, own pictures only', async () => {
+    const [trace] = made;
+    // a second try after the teacher's answer
+    expect((await student.post(`/api/reader/hotspots/${trace}/work`).send({ image: IMG })).status).toBe(201);
+    const onPage = (await student.get(`/api/reader/components/${part1}/my-work`)).body;
+    const t = onPage.find((w: any) => w.hotspotId === trace);
+    expect(t).toMatchObject({ kind: 'TRACE', hasImage: true, verdict: null }); expect(t.tries).toBeGreaterThanOrEqual(2);
+    expect(onPage.filter((w: any) => w.hotspotId === trace)).toHaveLength(1);
+    const all = (await student.get('/api/reader/my-work')).body.filter((w: any) => w.hotspotId === trace);
+    expect(all.length).toBe(t.tries); expect(all[0].try).toBe(t.tries); expect(all[all.length - 1].try).toBe(1);
+    expect(all[0]).toMatchObject({ book: 'KG English', page: 2 }); expect(all[0].editionId).toBeTruthy();
+    const pic = await student.get(`/api/reader/my-work/${t.id}/image`);
+    expect(pic.status).toBe(200); expect(pic.headers['content-type']).toMatch(/image\/jpeg/);
+    // the teacher sees which try it is; other people cannot open a student's own picture link
+    expect((await teacher.get('/api/reader/work')).body.find((w: any) => w.id === t.id).try).toBe(t.tries);
+    expect((await teacher.get(`/api/reader/my-work/${t.id}/image`)).status).toBe(403);
+    const other = await login(app, 'student2', 'Student@123', 'SUN01').catch(() => null);
+    if (other) expect((await other.get(`/api/reader/my-work/${t.id}/image`)).status).toBe(404);
+  });
 });

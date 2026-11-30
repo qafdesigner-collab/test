@@ -53,12 +53,18 @@ export function Field({ label, hint, children, className }: { label: string; hin
   );
 }
 
+/** Where pop-ups go: inside the part of the page shown full screen (else the browser hides them), otherwise the page. */
+export function popupRoot(): HTMLElement | undefined {
+  if (typeof document === 'undefined') return undefined;
+  return (document.fullscreenElement as HTMLElement | null) ?? document.body;
+}
+
 export function Dialog({ open, onOpenChange, title, description, children, wide }: {
   open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: string; children: React.ReactNode; wide?: boolean;
 }) {
   return (
     <RD.Root open={open} onOpenChange={onOpenChange}>
-      <RD.Portal>
+      <RD.Portal container={popupRoot()}>
         <RD.Overlay className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px]" />
         <RD.Content className={cn('fixed left-1/2 top-[8vh] z-50 w-[calc(100%-2rem)] -translate-x-1/2 rounded-2xl bg-white shadow-2xl max-h-[84vh] overflow-y-auto focus:outline-none', wide ? 'max-w-3xl' : 'max-w-lg')}>
           <div className="flex items-start justify-between border-b border-slate-100 px-6 py-4">

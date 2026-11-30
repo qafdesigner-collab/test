@@ -52,6 +52,11 @@ export class ReaderController {
   @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Delete('hotspots/:id') delHotspot(@Param('id', Id()) id: string) { return this.svc.removeHotspot(id); }
   @Roles('STUDENT') @Post('hotspots/:id/work') sendWork(@Param('id', Id()) id: string, @Body() d: WorkDto) { return this.svc.sendWork(id, d); }
   @Roles('STUDENT') @Get('hotspots/:id/my-work') myWork(@Param('id', Id()) id: string) { return this.svc.myWork(id); }
+  @Roles('STUDENT') @Get('components/:id/my-work') myPageWork(@Param('id', Id()) id: string) { return this.svc.myPageWork(id); }
+  @Roles('STUDENT') @Get('my-work') myWorkAll() { return this.svc.myWorkAll(); }
+  @Roles('STUDENT') @Get('my-work/:id/image') async myWorkImage(@Param('id', Id()) id: string, @Res() res: Response) {
+    const w = await this.svc.myWorkImage(id); res.setHeader('Content-Type', w.mime); res.setHeader('Cache-Control', 'private, max-age=86400'); res.end(w.bytes);
+  }
   @Roles('SCHOOL_ADMIN', 'TEACHER') @Get('work') work(@Query('classId') classId?: string) { return this.svc.workList(classId || undefined); }
   @Roles('SCHOOL_ADMIN', 'TEACHER') @Get('work/:id/image') async workImage(@Param('id', Id()) id: string, @Res() res: Response) {
     const w = await this.svc.workImage(id); res.setHeader('Content-Type', w.mime); res.setHeader('Cache-Control', 'private, max-age=3600'); res.end(w.bytes);

@@ -8,7 +8,7 @@ import { useToast } from '@/components/ui/toast';
 import { PageHeader } from '@/components/common';
 import { VoicePlayer } from '@/components/voice';
 
-type Work = { id: string; kind: 'TRACE' | 'DRAW' | 'READ'; page: number; stars: number | null; comment: string; verdict: 'OK' | 'REDO' | null; audioId: string | null; hasImage: boolean; seenAt: string | null; createdAt: string; student: string; part: string | null; book: string | null; element: string | null };
+type Work = { id: string; kind: 'TRACE' | 'DRAW' | 'READ'; page: number; stars: number | null; comment: string; verdict: 'OK' | 'REDO' | null; audioId: string | null; hasImage: boolean; seenAt: string | null; createdAt: string; try?: number; student: string; part: string | null; book: string | null; element: string | null };
 
 /** Tracing and drawing that students sent from book pages, with a comment and stars from the teacher. */
 export function BookWorkPage() {
@@ -32,7 +32,7 @@ export function BookWorkPage() {
               : <img src={`/api/reader/work/${w.id}/image`} alt={`${w.student}'s ${w.kind === 'DRAW' ? 'drawing' : 'tracing'}`} loading="lazy" className="h-36 w-full bg-slate-50 object-contain" />}
             <div className="space-y-1 p-3 text-sm">
               <div className="flex items-center gap-2"><b className="flex-1 truncate text-slate-900">{w.student}</b>{!w.seenAt && <Badge tone="info">New</Badge>}
-                {w.verdict === 'OK' && <Badge tone="PUBLISHED">✅ Good</Badge>}{w.verdict === 'REDO' && <Badge tone="DRAFT">🔁 Again</Badge>}</div>
+                {(w.try ?? 1) > 1 && <Badge tone="info">Try {w.try}</Badge>}{w.verdict === 'OK' && <Badge tone="PUBLISHED">✅ Good</Badge>}{w.verdict === 'REDO' && <Badge tone="DRAFT">🔁 Again</Badge>}</div>
               <p className="truncate text-slate-600">{w.kind === 'DRAW' ? '🖍️' : w.kind === 'READ' ? '🎤' : '✍️'} {w.element || (w.kind === 'DRAW' ? 'Drawing' : w.kind === 'READ' ? 'Read aloud' : 'Tracing')} · {w.book ?? ''} p.{w.page}</p>
               <p className="text-xs text-slate-500">{new Date(w.createdAt).toLocaleString()}{w.stars !== null ? ` · ${'⭐'.repeat(w.stars) || '0 ⭐'}` : ''}{w.comment ? ' · 💬' : ''}</p>
             </div>

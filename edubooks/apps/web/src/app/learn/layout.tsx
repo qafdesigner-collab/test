@@ -19,6 +19,7 @@ const NAV = [
   { href: '/learn/books', label: 'My Books', emoji: '📚', color: 'bg-gradient-to-br from-[#4f9fdc] to-[#2f7cbf]' },
   { href: '/learn/games', label: 'Play', emoji: '🎮', color: 'bg-gradient-to-br from-[#3fae86] to-[#24895f]' },
   { href: '/learn/timetable', label: 'Timetable', emoji: '🗓️', color: 'bg-gradient-to-br from-[#8f7fe3] to-[#6a58c9]' },
+  { href: '/learn/book-work', label: 'My Book Work', emoji: '🖍️', color: 'bg-gradient-to-br from-[#e46f5c] to-[#c24a3a]' },
   { href: '/learn/me', label: 'My Stars', emoji: '⭐', color: 'bg-gradient-to-br from-[#e3a24e] to-[#c27a22]' },
 ];
 

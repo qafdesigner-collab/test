@@ -29,6 +29,11 @@ export function TutorPanel({ editionId, componentId, page: openPage, toPage, fli
   const [turns, setTurns] = useState<Turn[]>([{ who: 'owl', text: t("Hi! I'm Owl 🦉 I can explain the page you have open, answer a question about it, give you a little quiz, or listen to you read it.") }]);
   const [q, setQ] = useState(''); const [busy, setBusy] = useState(false); const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [turns.length]);
+  // opening Owl loads the AI model in the background (own servers), so the first answer comes quicker
+  useEffect(() => { void api.post('/tutor/warm', {}).catch(() => undefined); }, []);
+  // how long Owl has been thinking (an AI on a server without a graphics card can take a while)
+  const [secs, setSecs] = useState(0);
+  useEffect(() => { if (!busy) { setSecs(0); return; } const t0 = Date.now(); const i = setInterval(() => setSecs(Math.round((Date.now() - t0) / 1000)), 1000); return () => clearInterval(i); }, [busy]);
   const ask = async (mode: 'EXPLAIN' | 'ASK' | 'QUIZ', question = '') => {
     if (busy || unknown) return;
     const label = mode === 'EXPLAIN' ? t('Explain this page') : mode === 'QUIZ' ? t('Quiz me') : question;
@@ -83,7 +88,8 @@ export function TutorPanel({ editionId, componentId, page: openPage, toPage, fli
               {x.quiz?.length ? <MiniQuiz quiz={x.quiz} /> : null}
               {x.reading?.words.length ? <ReadingResult score={x.reading.score} words={x.reading.words} /> : null}
             </div></div>))}
-        {busy && <div className="text-sm font-bold text-amber-800">🦉 {t('Owl is thinking…')}</div>}
+        {busy && <div className="text-sm font-bold text-amber-800">🦉 {t('Owl is thinking…')}{secs >= 3 && <span className="font-normal"> {secs}s</span>}
+          {secs >= 12 && <div className="mt-1 text-xs font-normal text-amber-700">{t('Owl is reading the page carefully. This can take up to a minute.')}</div>}</div>}
         <div ref={end} />
       </div>
       <div className="space-y-2 border-t border-amber-200 p-3">

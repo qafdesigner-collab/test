@@ -16,13 +16,15 @@ const SIZES: Record<Exclude<Tool, 'fill'>, { min: number; max: number; quick: nu
  * Colouring a line drawing: tap an area to fill it (the lines stop the colour), or use the crayon; eraser and undo.
  * The drawing's lines stay on top, so colours never cover them.
  */
-export function ColoringBoard({ image, onDone, say, doneLabel, fit: fitBox }: { image: string; onDone?: (png: string) => void; say?: (t: string) => void; doneLabel?: string; /** fill the height it is given (no scrolling) */ fit?: boolean }) {
+export function ColoringBoard({ image, onDone, say, doneLabel, fit: fitBox, start }: { image: string; /** earlier work to continue from (a saved picture) */ start?: string; onDone?: (png: string) => void; say?: (t: string) => void; doneLabel?: string; /** fill the height it is given (no scrolling) */ fit?: boolean }) {
   const { t } = useT();
   const wrap = useRef<HTMLDivElement>(null); const color = useRef<HTMLCanvasElement>(null); const lines = useRef<HTMLCanvasElement>(null);
   const wall = useRef<Uint8Array | null>(null); const [size, setSize] = useState({ w: 0, h: 0 }); const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [tool, setTool] = useState<Tool>('fill'); const [ink, setInk] = useState(PALETTE[0]); const [sizes, setSizes] = useState<Record<string, number>>({ pencil: 3, brush: 16, eraser: 26 });
   const undo = useRef<ImageData[]>([]); const drawing = useRef(false); const last = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => { const i = new Image(); i.onload = () => setImg(i); i.src = image; }, [image]);
+  const [startImg, setStartImg] = useState<HTMLImageElement | null>(null);
+  useEffect(() => { if (!start) return; const i = new Image(); i.onload = () => setStartImg(i); i.src = start; }, [start]);
   useLayoutEffect(() => {
     const el = wrap.current; if (!el || !img) return;
     // as big as fits: the width, and the height it is given (or 70% of the window)
@@ -46,7 +48,8 @@ export function ColoringBoard({ image, onDone, say, doneLabel, fit: fitBox }: { 
     g.putImageData(d, 0, 0); wall.current = walls;
     const cg = color.current.getContext('2d')!; cg.fillStyle = '#fff'; cg.fillRect(0, 0, W, H); undo.current = [];
     if (before) { cg.drawImage(before, 0, 0, W, H); undo.current = [cg.getImageData(0, 0, W, H)]; }
-  }, [img, W, H]);
+    else if (startImg) cg.drawImage(startImg, 0, 0, W, H); // continue the saved work
+  }, [img, W, H, startImg]);
 
   const save = () => { const c = color.current!; undo.current.push(c.getContext('2d')!.getImageData(0, 0, c.width, c.height)); if (undo.current.length > 20) undo.current.shift(); };
   const pos = (e: React.PointerEvent) => { const r = color.current!.getBoundingClientRect(); return { x: Math.floor(((e.clientX - r.left) / r.width) * W), y: Math.floor(((e.clientY - r.top) / r.height) * H) }; };

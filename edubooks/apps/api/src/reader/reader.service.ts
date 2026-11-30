@@ -160,10 +160,36 @@ export class ReaderService {
       VALUES (${this.db.ctx.publisherId}, ${this.db.ctx.schoolId}, ${this.db.ctx.userId}, ${h.id}, ${h.componentId}, ${h.page}, ${h.kind}, ${image}, ${audio}, ${d.stars ?? null}) RETURNING id, created_at AS "createdAt"`) as any;
     return w;
   }
-  /** The student's own last work on this element, with the teacher's comment. */
+  /** The student's own last work on this element, with the teacher's comment, and how many times it was sent. */
   async myWork(hotspotId: string) {
-    const { rows } = await this.q.execute(sql`SELECT id, stars, comment, verdict, audio_id AS "audioId", created_at AS "createdAt" FROM page_work WHERE hotspot_id = ${hotspotId} AND student_id = ${this.db.ctx.userId} ORDER BY created_at DESC LIMIT 1`);
+    const { rows } = await this.q.execute(sql`SELECT id, stars, comment, verdict, audio_id AS "audioId", image IS NOT NULL AS "hasImage", created_at AS "createdAt",
+        (SELECT count(*)::int FROM page_work x WHERE x.hotspot_id = w.hotspot_id AND x.student_id = w.student_id) AS tries
+      FROM page_work w WHERE hotspot_id = ${hotspotId} AND student_id = ${this.db.ctx.userId} ORDER BY created_at DESC LIMIT 1`);
     return rows[0] ?? null;
+  }
+  /** The student's saved work on the pages of one book part: the newest try for each element (shown on the book page). */
+  async myPageWork(componentId: string) {
+    const { rows } = await this.q.execute(sql`SELECT DISTINCT ON (w.hotspot_id) w.id, w.hotspot_id AS "hotspotId", w.page, w.kind, w.verdict, w.stars, w.comment, w.image IS NOT NULL AS "hasImage", w.created_at AS "createdAt",
+        (SELECT count(*)::int FROM page_work x WHERE x.hotspot_id = w.hotspot_id AND x.student_id = w.student_id) AS tries
+      FROM page_work w WHERE w.component_id = ${componentId} AND w.student_id = ${this.db.ctx.userId} AND w.hotspot_id IS NOT NULL ORDER BY w.hotspot_id, w.created_at DESC`);
+    return rows;
+  }
+  /** Everything the student has sent from their books, newest first, with each try (for "My book work"). */
+  async myWorkAll() {
+    const { rows } = await this.q.execute(sql`SELECT w.id, w.hotspot_id AS "hotspotId", w.kind, w.page, w.stars, w.comment, w.verdict, w.audio_id AS "audioId", w.image IS NOT NULL AS "hasImage", w.created_at AS "createdAt",
+        (SELECT count(*)::int FROM page_work x WHERE x.hotspot_id = w.hotspot_id AND x.student_id = w.student_id AND x.created_at <= w.created_at) AS try,
+        c.title AS part, c.id AS "componentId", e.id AS "editionId", b.title AS book, h.title AS element
+      FROM page_work w LEFT JOIN book_components c ON c.id = w.component_id LEFT JOIN book_editions e ON e.id = c.edition_id
+      LEFT JOIN book_packages b ON b.id = e.package_id LEFT JOIN page_hotspots h ON h.id = w.hotspot_id
+      WHERE w.student_id = ${this.db.ctx.userId} ORDER BY w.created_at DESC LIMIT 500`);
+    return rows;
+  }
+  /** The picture of one of the student's own pieces of work. */
+  async myWorkImage(id: string) {
+    const { rows: [w] } = await this.q.execute(sql`SELECT image FROM page_work WHERE id = ${id} AND student_id = ${this.db.ctx.userId}`) as any;
+    if (!w?.image) throw new NotFoundException('Not found');
+    const m = /^data:(image\/(?:jpeg|png));base64,(.*)$/.exec(w.image)!;
+    return { mime: m[1], bytes: Buffer.from(m[2], 'base64') };
   }
   private async workScope(classId?: string) {
     if (classId) { await this.access.assertTeaches(classId); return sql`w.student_id IN (SELECT student_id FROM enrolments WHERE class_id = ${classId})`; }
@@ -174,6 +200,7 @@ export class ReaderService {
   /** Book work sent by students of the teacher's classes (newest first). */
   async workList(classId?: string) {
     const { rows } = await this.q.execute(sql`SELECT w.id, w.kind, w.page, w.stars, w.comment, w.verdict, w.audio_id AS "audioId", w.image IS NOT NULL AS "hasImage", w.seen_at AS "seenAt", w.created_at AS "createdAt", u.display_name AS student,
+        (SELECT count(*)::int FROM page_work x WHERE x.hotspot_id = w.hotspot_id AND x.student_id = w.student_id AND x.created_at <= w.created_at) AS try,
         c.title AS part, b.title AS book, h.title AS element
       FROM page_work w JOIN users u ON u.id = w.student_id LEFT JOIN book_components c ON c.id = w.component_id LEFT JOIN book_editions e ON e.id = c.edition_id
       LEFT JOIN book_packages b ON b.id = e.package_id LEFT JOIN page_hotspots h ON h.id = w.hotspot_id

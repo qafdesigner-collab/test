@@ -1,3 +1,21 @@
+# What's new in Knowledge Gate 1.4.44
+
+## 🖍️ Book work stays saved on the book
+- When a student sends a drawing or tracing to the teacher, it is also **saved on that page of their book**: next time they open the page they see their work there, with a badge — 📤 sent, ✅ well done or 🔁 do it again.
+- Opening a drawing again **continues from the saved one**, so it can be changed and sent again. If the teacher asks to do it again, it starts fresh. Every send is kept as a **try** (Try 1, Try 2 …); the teacher sees which try it is.
+- New **🖍️ My Book Work** page for students: all their work by book and page, the teacher's answer and comment, every try, and a button that opens the page.
+
+## 🦉 Owl answers faster on your own AI server
+- Opening Owl now loads the AI model in the background, Owl reads a shorter part of the page and writes shorter answers, and shows how long it has been thinking.
+- If the AI takes more than about 70 seconds, Owl answers from the book's own words instead of thinking for minutes. On a server without a graphics card, a small model (for example `qwen2.5:3b` or `llama3.2:3b`) answers much faster than a 7B model.
+
+## 📄 Thicker paper in the flipbook
+- A turning page now looks like **thick paper**, not see-through: its back shows the next page solid and white, with a clear edge at the fold, soft shading and a deeper shadow on the page underneath.
+
+## ⛶ Page elements work in full screen
+- In full screen, tapping a page element (video, note, picture, drawing, tracing, reading) now opens it **inside the full-screen book**. Before, the browser hid it, so it looked as if it was skipped.
+- Videos have a **⛶ Full screen** button, so a video can fill the whole screen; leaving it returns to the book.
+
 # What's new in Knowledge Gate 1.4.43
 
 ## 📱 Drawing and tracing fit the screen

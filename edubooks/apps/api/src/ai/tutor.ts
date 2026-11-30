@@ -76,6 +76,7 @@ const tidy = (s: string) => s.replace(/https?:\/\/\S+/g, '').replace(/\s+\n/g, '
 @Injectable()
 export class TutorService {
   constructor(private readonly db: DbService, private readonly access: AccessService, private readonly providers: AiProviderService, private readonly retrieval: RetrievalService, private readonly indexer: IndexerService) {}
+  provider() { return this.providers.current(); }
   private get ctx() { return this.db.ctx; }
   private async rows(s: ReturnType<typeof sql>) { return (await this.db.q.execute(s)).rows as any[]; }
   private async one(s: ReturnType<typeof sql>) { return (await this.rows(s))[0]; }
@@ -147,7 +148,8 @@ export class TutorService {
       const r = await this.indexer.ensurePageText(d.componentId, open).catch(() => null);
       if (r?.read) near = await this.pageText(d.componentId, open);
     }
-    const sources = near.map((p) => ({ page: p.page, text: String(p.text).slice(0, 3500) }));
+    // shorter page text and answers: on a server without a graphics card every word costs time while a child waits
+    const sources = near.map((p) => ({ page: p.page, text: String(p.text).slice(0, Number(process.env.OWL_PAGE_CHARS || 2200)) }));
     if (!sources.length) return save({ answer: "I can't read the words on this page yet, so I can't help with it. Please ask your teacher! 🦉" });
 
     const provider = await this.providers.current();
@@ -170,7 +172,8 @@ export class TutorService {
     const task = d.mode === 'EXPLAIN' ? `Explain ${here} simply, as if to a young child.` : d.mode === 'QUIZ' ? `Make a tiny quiz about ${here} only.` : `The child asks: "${question.replace(/"/g, "'")}"`;
     const user = `BOOK PAGES:\n${sources.map((x: any) => `[page ${x.page}${x.part ? `, ${x.part}` : ''}]\n${x.text}`).join('\n\n')}\n\nTASK: ${task}\n\nReply as JSON: ${shape}`;
     try {
-      const res = await provider.generate({ system, user, maxTokens: 700, json: true });
+      // a child is waiting: if the AI is too slow, Owl answers from the book's own words instead of thinking for minutes
+      const res = await provider.generate({ system, user, maxTokens: d.mode === 'QUIZ' ? 500 : 350, json: true, timeoutMs: Number(process.env.OWL_TIMEOUT_MS || 70_000) });
       if (res.refused) return save({ answer: SAFE_REPLY, flagged: true, live: true, inTok: res.inputTokens, outTok: res.outputTokens });
       const j = parseJson(res.text) as any;
       let answer = tidy(String(j.answer ?? ''));
@@ -252,6 +255,8 @@ export class TutorController {
   constructor(private readonly svc: TutorService) {}
   @Roles('STUDENT') @Get('status') status() { return this.svc.status(); }
   @Roles('STUDENT') @Post('ask') ask(@Body() d: AskDto) { return this.svc.ask(d); }
+  /** Opening Owl loads the AI model in the background (own servers), so the first answer comes quicker. */
+  @Roles('STUDENT') @Post('warm') async warm() { const p = await this.svc.provider(); if (p.live && p.warm) void p.warm().catch(() => undefined); return { ok: true }; }
   @Roles('STUDENT') @Post('read') read(@Body() d: ReadDto) { return this.svc.read(d); }
   @Roles('SCHOOL_ADMIN', 'TEACHER') @Get('settings') settings() { return this.svc.settings(); }
   @Roles('SCHOOL_ADMIN') @Put('settings') save(@Body() d: SettingsDto) { return this.svc.saveSettings(d); }

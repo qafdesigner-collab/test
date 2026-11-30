@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Trash2, X } from 'lucide-react';
 import { api } from '@/lib/api';
-import { Button, Dialog, ErrorBox, Field, Input, Select, Textarea, cn } from '@/components/ui';
+import { Button, Dialog, ErrorBox, Field, Input, Select, Textarea, cn, popupRoot } from '@/components/ui';
 import { useToast } from '@/components/ui/toast';
 import { embedUrl } from '@/components/training';
 import { uploadBig } from '@/lib/big-upload';
@@ -47,7 +47,11 @@ const speak = (t: string) => { void speakText(t); };
 /** Tappable areas drawn over a book page. Publisher staff can draw new ones in edit mode. */
 export function HotspotLayer({ componentId, page, editing, kid, games, noFlip }: { componentId: string; page: number; editing: boolean; kid: boolean; games: { id: string; title: string }[]; noFlip?: boolean }) {
   const q = useQuery({ queryKey: ['hotspots', componentId], queryFn: () => api.get<Hotspot[]>(`/reader/components/${componentId}/hotspots`) });
-  const [open, setOpen] = useState<Hotspot | null>(null); const [stage, setStage] = useState<DOMRect | null>(null); const [form, setForm] = useState<Partial<Hotspot> | null>(null);
+  const [open, setOpen] = useState<Hotspot | null>(null); const [stage, setStage] = useState<DOMRect | null>(null);
+  // a student's own drawing and tracing stay on the book page (the newest try), with the teacher's answer
+  const me = useMe(); const isStudent = hasRole(me.data, 'STUDENT');
+  const saved = useQuery({ queryKey: ['my-page-work', componentId], queryFn: () => api.get<SavedWork[]>(`/reader/components/${componentId}/my-work`), enabled: isStudent && !editing, staleTime: 60_000 });
+  const savedFor = (id: string) => (saved.data ?? []).find((w) => w.hotspotId === id && w.hasImage); const [form, setForm] = useState<Partial<Hotspot> | null>(null);
   const [draw, setDraw] = useState<{ x0: number; y0: number; x: number; y: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const here = (q.data ?? []).filter((h) => h.page === page);
@@ -76,6 +80,12 @@ export function HotspotLayer({ componentId, page, editing, kid, games, noFlip }:
             <span className="truncate">{buttonLabel(h).replace(/^(▶|🔊|🔗)\s*/, '')}</span>
           </span>
         </button>))}
+      {!editing && here.filter((h) => (h.kind === 'DRAW' || h.kind === 'TRACE') && savedFor(h.id)).map((h) => { const w = savedFor(h.id)!; return (
+        <div key={`saved-${h.id}`} className="pointer-events-none absolute overflow-hidden rounded-lg" style={{ left: `${h.x * 100}%`, top: `${h.y * 100}%`, width: `${h.w * 100}%`, height: `${h.h * 100}%` }}>
+          <img src={`/api/reader/my-work/${w.id}/image?v=${encodeURIComponent(w.createdAt)}`} alt="" className="size-full object-fill" draggable={false} />
+          <span className={cn('absolute bottom-1 left-1 rounded-full px-2 py-0.5 text-[11px] font-bold shadow', w.verdict === 'OK' ? 'bg-emerald-500 text-white' : w.verdict === 'REDO' ? 'bg-amber-400 text-amber-950' : 'bg-white/90 text-violet-800')}>
+            {w.verdict === 'OK' ? '✅ Well done' : w.verdict === 'REDO' ? '🔁 Do it again' : '📤 Sent'}{w.tries > 1 ? ` · ${w.tries}×` : ''}</span>
+        </div>); })}
       {!editing && here.filter((h) => !h.inline && !h.data?.button).map((h) => (
         <button key={h.id} data-noflip={noFlip ? '' : undefined} onClick={() => activate(h)} aria-label={`${KINDS[h.kind].label}${h.title ? `: ${h.title}` : ''}`} title={h.title || KINDS[h.kind].label}
           className="focus-ring group absolute rounded-lg border-2 border-amber-400/70 bg-amber-300/10 transition hover:bg-amber-300/30 motion-safe:animate-[pulse_2.5s_ease-in-out_3]"
@@ -102,7 +112,7 @@ function blank(w: number, h: number) { const c = document.createElement('canvas'
 function WorkScreen({ onOpenChange, title, children }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; wide?: boolean; children: React.ReactNode }) {
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onOpenChange(false); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onOpenChange]);
   return createPortal(
-    <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={title} {...KEEP_EVENTS}>
       <div className="kg-fade-in absolute inset-0 bg-slate-900/60" onClick={() => onOpenChange(false)} />
       <div className="kg-pop-in absolute inset-0 flex flex-col bg-white sm:inset-3 sm:rounded-2xl sm:shadow-2xl" style={{ maxHeight: '100dvh' }}>
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 sm:px-5">
@@ -111,7 +121,7 @@ function WorkScreen({ onOpenChange, title, children }: { open: boolean; onOpenCh
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-2 p-2 sm:p-4">{children}</div>
       </div>
-    </div>, document.body);
+    </div>, popupRoot() ?? document.body);
 }
 
 function WorkView({ h, onClose, page }: { h: Hotspot; onClose: () => void; page?: HTMLCanvasElement | null }) {
@@ -121,10 +131,10 @@ function WorkView({ h, onClose, page }: { h: Hotspot; onClose: () => void; page?
   const [drawing] = useState(() => (h.kind === 'DRAW' ? (crop ?? blank(h.w, h.h)).toDataURL('image/png') : ''));
   const [readPic] = useState(() => (h.kind === 'READ' && crop ? crop.toDataURL('image/png') : ''));
   const [clip, setClip] = useState<Clip | null>(null); const [sending, setSending] = useState(false);
-  const mine = useQuery({ queryKey: ['my-work', h.id], queryFn: () => api.get<{ id: string; stars: number | null; comment: string; verdict: 'OK' | 'REDO' | null; createdAt: string } | null>(`/reader/hotspots/${h.id}/my-work`), enabled: student });
+  const mine = useQuery({ queryKey: ['my-work', h.id], queryFn: () => api.get<{ id: string; stars: number | null; comment: string; verdict: 'OK' | 'REDO' | null; createdAt: string; hasImage?: boolean; tries?: number } | null>(`/reader/hotspots/${h.id}/my-work`), enabled: student });
   const send = async (image: string, stars: number | null) => {
     if (!student) { toast('Students see “Send to teacher” here — their work goes to the teacher’s Book work page.'); return; }
-    try { await api.post(`/reader/hotspots/${h.id}/work`, { image, ...(stars !== null ? { stars } : {}) }); toast('Sent to your teacher 📤'); qc.invalidateQueries({ queryKey: ['my-work', h.id] }); }
+    try { await api.post(`/reader/hotspots/${h.id}/work`, { image, ...(stars !== null ? { stars } : {}) }); toast('Saved on your book and sent to your teacher 📤'); qc.invalidateQueries({ queryKey: ['my-work', h.id] }); qc.invalidateQueries({ queryKey: ['my-page-work'] }); qc.invalidateQueries({ queryKey: ['my-book-work'] }); }
     catch (e: any) { toast(e.message, 'err'); throw e; }
   };
   const sendReading = async () => {
@@ -140,7 +150,7 @@ function WorkView({ h, onClose, page }: { h: Hotspot; onClose: () => void; page?
     <Shell open onOpenChange={onClose} wide title={`${KINDS[h.kind].icon} ${title}`}>
       {(h.kind === 'DRAW') && h.body?.trim() && <p className="shrink-0 whitespace-pre-wrap text-base font-semibold text-slate-800 sm:text-lg">{h.body}</p>}
       {last && <div className={cn('mb-3 shrink-0 rounded-xl p-3 text-sm', h.kind !== 'READ' && 'mb-0 p-2', last.verdict === 'OK' ? 'bg-emerald-50 text-emerald-900' : last.verdict === 'REDO' ? 'bg-amber-50 text-amber-900' : 'bg-violet-50 text-violet-900')}>
-        📤 You sent this on {new Date(last.createdAt).toLocaleDateString()}.
+        📤 You sent this on {new Date(last.createdAt).toLocaleDateString()}{(last.tries ?? 1) > 1 ? ` (try ${last.tries})` : ''}. It is saved on your book.
         {last.verdict === 'OK' && <b> ✅ Your teacher says: well done!</b>}{last.verdict === 'REDO' && <b> 🔁 Your teacher asks you to do it again.</b>}
         {last.stars !== null && last.verdict && <span> {'⭐'.repeat(last.stars)}</span>}
         {last.comment ? <> <b>{last.verdict ? '' : 'Your teacher says:'}</b> “{last.comment}”</> : !last.verdict && ' Your teacher has not answered yet.'}</div>}
@@ -156,7 +166,7 @@ function WorkView({ h, onClose, page }: { h: Hotspot; onClose: () => void; page?
           <div className="flex justify-center"><button type="button" disabled={(student && !clip) || sending} onClick={sendReading}
             className="rounded-2xl bg-violet-600 px-6 py-3 text-lg font-black text-white shadow disabled:opacity-50">{sending ? '⏳ Sending…' : '📤 Send to teacher'}</button></div>
         </div>
-      ) : h.kind === 'DRAW' ? <div className="min-h-0 flex-1"><ColoringBoard fit image={drawing} say={(t) => void speakText(t)} doneLabel="📤 Send to teacher" onDone={(img) => void send(img, null).catch(() => undefined)} /></div>
+      ) : h.kind === 'DRAW' ? (student && mine.isLoading ? <p className="text-slate-500">Loading…</p> : <div className="min-h-0 flex-1"><ColoringBoard key={last?.id ?? 'new'} fit start={last?.hasImage && last.verdict !== 'REDO' ? `/api/reader/my-work/${last.id}/image?v=${encodeURIComponent(last.createdAt)}` : undefined} image={drawing} say={(t) => void speakText(t)} doneLabel="📤 Send to teacher" onDone={(img) => void send(img, null).catch(() => undefined)} /></div>)
         : crop || h.body?.trim() || paths ? <div className="min-h-0 flex-1"><TracingPad fit backdrop={crop} paths={paths} text={crop ? undefined : h.body.trim()} lines={!crop} say={(t) => void speakText(t)} onSend={send} /></div>
         : <p className="text-slate-600">This page is still loading — close and try again.</p>}
     </Shell>
@@ -190,6 +200,7 @@ function PathDrawer({ page, box, value, onChange }: { page?: HTMLCanvasElement |
   );
 }
 
+type SavedWork = { id: string; hotspotId: string; page: number; kind: string; verdict: 'OK' | 'REDO' | null; stars: number | null; comment: string; hasImage: boolean; createdAt: string; tries: number };
 const buttonLabel = (h: Hotspot) => h.data?.label || (h.kind === 'VIDEO' ? '▶ Play video' : h.kind === 'AUDIO' ? '🔊 Play sound' : '🔗 Open link');
 
 /**
@@ -241,11 +252,18 @@ function EditFrame({ h, layer, componentId, onOpen }: { h: Hotspot; layer: React
   );
 }
 
+/**
+ * A pop-up is drawn on top of everything, but in React it still sits inside the book page, so its pointer and touch
+ * events would also reach the page (swiping, page turning, zooming), which then takes over the pointer and drawing stops.
+ */
+const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+const KEEP_EVENTS = { onPointerDown: stop, onPointerMove: stop, onPointerUp: stop, onMouseDown: stop, onMouseMove: stop, onMouseUp: stop, onTouchStart: stop, onTouchMove: stop, onTouchEnd: stop, onClick: stop, onWheel: stop, onKeyDown: stop };
+
 /** A video played over the book: centred on the book and as big as it, the page behind it dimmed. */
 function VideoStage({ h, rect, onClose }: { h: Hotspot; rect: DOMRect | null; onClose: () => void }) {
   const file = useMedia(h.assetId);
-  const embed = !h.assetId ? embedUrl(h.url) : null;
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
+  const embed = !h.assetId ? embedUrl(h.url) : null; const player = useRef<HTMLDivElement>(null);
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.fullscreenElement?.contains(player.current)) onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
   // the book's place on screen, kept inside the window and never too small to watch
   const vw = window.innerWidth; const vh = window.innerHeight; const m = 12;
   let w = Math.min(vw - 2 * m, Math.max(rect?.width ?? vw * 0.85, Math.min(560, vw - 2 * m)));
@@ -254,21 +272,24 @@ function VideoStage({ h, rect, onClose }: { h: Hotspot; rect: DOMRect | null; on
   const cx = rect ? rect.left + rect.width / 2 : vw / 2; const cy = rect ? rect.top + rect.height / 2 : vh / 2;
   const left = Math.min(vw - m - w, Math.max(m, cx - w / 2)); const top = Math.min(vh - m - hh, Math.max(m, cy - hh / 2));
   return createPortal(
-    <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={h.title || 'Video'}>
+    <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={h.title || 'Video'} {...KEEP_EVENTS}>
       <div className="kg-fade-in absolute inset-0 bg-slate-950/85 backdrop-blur-md" onClick={onClose} />
       <div className="kg-pop-in absolute flex flex-col overflow-hidden rounded-xl bg-black shadow-[0_20px_80px_rgba(0,0,0,.7)] ring-1 ring-white/15" style={{ left, top, width: w, height: hh }}>
         <div className="flex items-center justify-between gap-2 bg-black/70 px-3 py-1.5 text-sm text-white">
           <span className="truncate font-semibold">🎬 {h.title || 'Video'}</span>
+          <span className="flex-1" />
+          <button onClick={() => { const v = player.current; if (!v) return; if (document.fullscreenElement === v) void document.exitFullscreen().catch(() => undefined); else void v.requestFullscreen?.().catch(() => undefined); }}
+            aria-label="Full screen" title="Full screen" className="focus-ring rounded-full bg-white/15 px-2.5 py-0.5 text-sm hover:bg-white/30">⛶ Full screen</button>
           <button onClick={onClose} aria-label="Close" className="focus-ring rounded-full bg-white/15 px-2.5 py-0.5 text-base hover:bg-white/30">✕</button>
         </div>
-        <div className="relative min-h-0 flex-1">
+        <div ref={player} className="relative min-h-0 flex-1 bg-black">
           {h.assetId ? (file ? <video src={file} controls autoPlay playsInline controlsList="nodownload" onContextMenu={(e) => e.preventDefault()} className="absolute inset-0 size-full bg-black object-contain" /> : <p className="p-6 text-white/70">Loading…</p>)
             : embed ? <iframe src={`${embed}${embed.includes('?') ? '&' : '?'}autoplay=1`} title={h.title || 'Video'} className="absolute inset-0 size-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
               : <a href={h.url!} target="_blank" rel="noopener noreferrer" className="m-6 inline-block text-sky-300 underline">Open the video</a>}
         </div>
         {h.body && <p className="max-h-24 overflow-y-auto bg-black/70 px-3 py-2 text-sm text-white/90">{h.body}</p>}
       </div>
-    </div>, document.body);
+    </div>, popupRoot() ?? document.body);
 }
 
 function HotspotView({ h, kid, onClose }: { h: Hotspot; kid: boolean; onClose: () => void; page?: HTMLCanvasElement | null }) {

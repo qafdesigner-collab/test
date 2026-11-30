@@ -233,11 +233,24 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
     import('page-flip/dist/js/page-flip.module.js').then(({ PageFlip }: any) => {
       if (cancelled) return;
       const pf = new PageFlip(root, {
-        width: pw, height: ph, size: 'fixed', showCover: layout === 'COVER', usePortrait: true, drawShadow: true, maxShadowOpacity: 0.55,
+        width: pw, height: ph, size: 'fixed', showCover: layout === 'COVER', usePortrait: true, drawShadow: true, maxShadowOpacity: 0.75,
         flippingTime: 520, mobileScrollSupport: false, clickEventForward: true, showPageCorners: false, disableFlipByClick: true, useMouseEvents: false,
         startPage: Math.max(0, order.indexOf(startReal)), autoSize: false, minWidth: pw, maxWidth: pw, minHeight: ph, maxHeight: ph,
       });
       pf.loadFromHTML(made.map((m) => m.el)); pfRef = pf;
+      // Thick paper: the turning page is shaded like card (a clear edge at the fold, soft shading, no shiny
+      // see-through stripes), and it throws a deeper shadow on the page below.
+      const rd = pf.getRender?.();
+      if (rd?.drawInnerShadow) {
+        const inner = rd.drawInnerShadow.bind(rd);
+        rd.drawInnerShadow = () => {
+          inner();
+          const el = rd.innerShadow as HTMLElement | undefined; if (!el || el.style.display === 'none') return;
+          const dir = rd.getDirection?.() === 0 ? 'to left' : 'to right';
+          const o = Math.max(0, Math.min(1, Number(rd.shadow?.opacity ?? 0.5)));
+          el.style.background = `linear-gradient(${dir}, rgba(70,60,50,${(0.5 + o * 0.3).toFixed(2)}) 0%, rgba(0,0,0,${(0.22 * o + 0.08).toFixed(2)}) 1.4%, rgba(255,255,255,0.28) 3.2%, rgba(0,0,0,${(0.16 * o).toFixed(2)}) 10%, rgba(0,0,0,${(0.07 * o).toFixed(2)}) 40%, rgba(0,0,0,0) 100%)`;
+        };
+      }
       const fc = pf.getFlipController?.(); const settings = pf.getSettings?.();
       if (fc && settings) {
         // Back: the library's “previous page” presses a point it then rejects as “not a corner” (only corners turn
