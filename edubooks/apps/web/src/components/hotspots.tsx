@@ -1,7 +1,8 @@
 'use client';
 import { FeedbackView } from '@/components/classroom';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -46,12 +47,15 @@ const speak = (t: string) => { void speakText(t); };
 /** Tappable areas drawn over a book page. Publisher staff can draw new ones in edit mode. */
 export function HotspotLayer({ componentId, page, editing, kid, games, noFlip }: { componentId: string; page: number; editing: boolean; kid: boolean; games: { id: string; title: string }[]; noFlip?: boolean }) {
   const q = useQuery({ queryKey: ['hotspots', componentId], queryFn: () => api.get<Hotspot[]>(`/reader/components/${componentId}/hotspots`) });
-  const [open, setOpen] = useState<Hotspot | null>(null); const [form, setForm] = useState<Partial<Hotspot> | null>(null);
+  const [open, setOpen] = useState<Hotspot | null>(null); const [stage, setStage] = useState<DOMRect | null>(null); const [form, setForm] = useState<Partial<Hotspot> | null>(null);
   const [draw, setDraw] = useState<{ x0: number; y0: number; x: number; y: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const here = (q.data ?? []).filter((h) => h.page === page);
   const pos = (e: React.PointerEvent) => { const r = box.current!.getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
-  const activate = (h: Hotspot) => { if (editing) return setForm(h); if (h.kind === 'AUDIO') return h.assetId ? void playFile(h.assetId) : speak(h.body); setOpen(h); };
+  const activate = (h: Hotspot) => { if (editing) return setForm(h); if (h.kind === 'AUDIO') return h.assetId ? void playFile(h.assetId) : speak(h.body);
+    // a video opens over the book, as big as the book, with everything behind it dimmed
+    if (h.kind === 'VIDEO') { const b = box.current; setStage((b?.closest('[data-kg-book]') ?? b)?.getBoundingClientRect() ?? null); }
+    setOpen(h); };
   const pageCanvas = () => box.current?.parentElement?.querySelector('canvas') ?? null;
   const rect = draw && { x: Math.min(draw.x0, draw.x), y: Math.min(draw.y0, draw.y), w: Math.abs(draw.x - draw.x0), h: Math.abs(draw.y - draw.y0) };
   return (
@@ -80,7 +84,8 @@ export function HotspotLayer({ componentId, page, editing, kid, games, noFlip }:
         </button>))}
       {rect && <div className="pointer-events-none absolute rounded-lg border-2 border-dashed border-sky-600 bg-sky-400/20" style={{ left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.w * 100}%`, height: `${rect.h * 100}%` }} />}
       {open && (open.kind === 'TRACE' || open.kind === 'DRAW' || open.kind === 'READ' ? <WorkView h={open} onClose={() => setOpen(null)} page={pageCanvas()} />
-        : <HotspotView h={open} kid={kid} onClose={() => setOpen(null)} />)}
+        : open.kind === 'VIDEO' ? <VideoStage h={open} rect={stage} onClose={() => setOpen(null)} />
+          : <HotspotView h={open} kid={kid} onClose={() => setOpen(null)} />)}
       {form && <HotspotForm componentId={componentId} value={form} games={games} page={pageCanvas()} onClose={() => setForm(null)} />}
     </div>
   );
@@ -217,6 +222,36 @@ function EditFrame({ h, layer, componentId, onOpen }: { h: Hotspot; layer: React
       {handle('n', '-top-1.5 left-1/2 -translate-x-1/2')}{handle('s', '-bottom-1.5 left-1/2 -translate-x-1/2')}{handle('w', '-left-1.5 top-1/2 -translate-y-1/2')}{handle('e', '-right-1.5 top-1/2 -translate-y-1/2')}
     </div>
   );
+}
+
+/** A video played over the book: centred on the book and as big as it, the page behind it dimmed. */
+function VideoStage({ h, rect, onClose }: { h: Hotspot; rect: DOMRect | null; onClose: () => void }) {
+  const file = useMedia(h.assetId);
+  const embed = !h.assetId ? embedUrl(h.url) : null;
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
+  // the book's place on screen, kept inside the window and never too small to watch
+  const vw = window.innerWidth; const vh = window.innerHeight; const m = 12;
+  let w = Math.min(vw - 2 * m, Math.max(rect?.width ?? vw * 0.85, Math.min(560, vw - 2 * m)));
+  let hh = Math.min(vh - 2 * m, Math.max(rect?.height ?? vh * 0.8, Math.min(340, vh - 2 * m)));
+  if (!rect) { w = Math.min(w, vw * 0.9); hh = Math.min(hh, vh * 0.85); }
+  const cx = rect ? rect.left + rect.width / 2 : vw / 2; const cy = rect ? rect.top + rect.height / 2 : vh / 2;
+  const left = Math.min(vw - m - w, Math.max(m, cx - w / 2)); const top = Math.min(vh - m - hh, Math.max(m, cy - hh / 2));
+  return createPortal(
+    <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={h.title || 'Video'}>
+      <div className="kg-fade-in absolute inset-0 bg-slate-950/85 backdrop-blur-md" onClick={onClose} />
+      <div className="kg-pop-in absolute flex flex-col overflow-hidden rounded-xl bg-black shadow-[0_20px_80px_rgba(0,0,0,.7)] ring-1 ring-white/15" style={{ left, top, width: w, height: hh }}>
+        <div className="flex items-center justify-between gap-2 bg-black/70 px-3 py-1.5 text-sm text-white">
+          <span className="truncate font-semibold">🎬 {h.title || 'Video'}</span>
+          <button onClick={onClose} aria-label="Close" className="focus-ring rounded-full bg-white/15 px-2.5 py-0.5 text-base hover:bg-white/30">✕</button>
+        </div>
+        <div className="relative min-h-0 flex-1">
+          {h.assetId ? (file ? <video src={file} controls autoPlay playsInline controlsList="nodownload" onContextMenu={(e) => e.preventDefault()} className="absolute inset-0 size-full bg-black object-contain" /> : <p className="p-6 text-white/70">Loading…</p>)
+            : embed ? <iframe src={`${embed}${embed.includes('?') ? '&' : '?'}autoplay=1`} title={h.title || 'Video'} className="absolute inset-0 size-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
+              : <a href={h.url!} target="_blank" rel="noopener noreferrer" className="m-6 inline-block text-sky-300 underline">Open the video</a>}
+        </div>
+        {h.body && <p className="max-h-24 overflow-y-auto bg-black/70 px-3 py-2 text-sm text-white/90">{h.body}</p>}
+      </div>
+    </div>, document.body);
 }
 
 function HotspotView({ h, kid, onClose }: { h: Hotspot; kid: boolean; onClose: () => void; page?: HTMLCanvasElement | null }) {

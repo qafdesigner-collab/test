@@ -133,7 +133,7 @@ export function PdfFlipbook({ doc, page, pages, onPage, onWide, layout, shape, c
       onPointerDown={editing ? undefined : (e) => { swipe.current = e.clientX; }}
       onPointerUp={editing ? undefined : (e) => { if (swipe.current === null) return; const dx = e.clientX - swipe.current; swipe.current = null; if (Math.abs(dx) > 60) go(dx < 0 ? 1 : -1); }}>
       {box.w > 0 && (slots(shown) || turn ? (
-        <div className="relative flex" style={{ width: pw * 2, height: ph }}>
+        <div data-kg-book="" className="relative flex" style={{ width: pw * 2, height: ph }}>
           <div className={cn(under[0] && 'shadow-2xl')} style={{ width: pw, height: ph }}>{under[0] ? <PageCanvas doc={doc} n={under[0]} w={pw} h={ph} overlay={!turn && layer(under[0])} /> : null}</div>
           <div className={cn(under[1] && 'shadow-2xl')} style={{ width: pw, height: ph }}>{under[1] ? <PageCanvas doc={doc} n={under[1]} w={pw} h={ph} overlay={!turn && layer(under[1])} /> : null}</div>
           {/* the spine: a soft shadow where the inner margins meet */}

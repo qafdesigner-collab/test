@@ -1,3 +1,21 @@
+# What's new in Knowledge Gate 1.4.42
+
+## 📖 Page corner folds when you point at it
+- Move the mouse to a page corner and the corner **folds up a little**, showing a peek of the next page. Move away and it lies flat again. **Click** and the page turns.
+
+## 🎬 Videos open over the book
+- A page video now opens **in the middle of the book, as big as the book**. Everything behind it is dimmed so only the video stands out. Close with ✕, Esc or a click outside.
+
+## 🗜 Photo and PDF compression now work on cPanel and CyberPanel
+- The image library that compresses photos and PDFs was missing from the server package, so the card said "not available". It now comes with the update.
+
+## ✏️ Drawing on book pages: pencil, sizes and eraser
+- The drawing area on a book page now has a **✏️ Pencil** (thin lines) next to the **🖍️ Crayon** (waxy, grainy strokes), the **🪣 Fill** and the **🧽 Eraser**.
+- Each of these tools has its own **size**: three quick sizes (small, medium, big) plus a slider.
+
+## 📑 Units and lessons as a dropdown
+- In the book's left-hand contents, the units and lessons are now in one **"Units & lessons" dropdown**. Open it, open a unit, and pick a lesson to go to its page.
+
 # What's new in Knowledge Gate 1.4.41
 
 ## 📚 Flipbook looks like a real book

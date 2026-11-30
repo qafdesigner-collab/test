@@ -149,14 +149,23 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
       const pf = pfRef; if (!pf) return; const r = pf.getBoundsRect?.(); const at = r && y - r.top < r.height / 2 ? 'top' : 'bottom';
       side === 'R' ? pf.flipNext(at) : pf.flipPrev(at);
     };
-    const onClick = (e: MouseEvent) => { if ((e.target as HTMLElement)?.closest?.('[data-noflip],button,a,video,iframe')) return; const [x, y] = local(e.clientX, e.clientY); const c = corner(x, y); if (c) turn(c, y); };
-    const onMove = (e: MouseEvent) => { const [x, y] = local(e.clientX, e.clientY); root.style.cursor = corner(x, y) ? 'pointer' : ''; };
+    // Pointing at a corner folds that corner a little (a peek of the next page); moving away lays it flat again.
+    let folded = false;
+    const unfold = () => { if (!folded) return; folded = false; try { pfRef?.getFlipController?.()?.showCorner({ x: -1e5, y: -1e5 }); } catch { /* flat */ } };
+    const onClick = (e: MouseEvent) => { if ((e.target as HTMLElement)?.closest?.('[data-noflip],button,a,video,iframe')) return; const [x, y] = local(e.clientX, e.clientY); const c = corner(x, y); if (c) { folded = false; turn(c, y); } };
+    const onMove = (e: MouseEvent) => {
+      const [x, y] = local(e.clientX, e.clientY); const c = corner(x, y); root.style.cursor = c ? 'pointer' : '';
+      const fc = pfRef?.getFlipController?.(); if (!fc) return;
+      if (c && !(e.target as HTMLElement)?.closest?.('[data-noflip]')) { const st = fc.getState?.(); if (st === 'read' || st === 'fold_corner') { folded = true; try { fc.showCorner({ x, y }); } catch { /* not now */ } } }
+      else unfold();
+    };
+    const onLeave = () => { root.style.cursor = ''; unfold(); };
     const onTouchStart = (e: TouchEvent) => { swipeX.current = e.touches[0]?.clientX ?? null; };
     const endSwipe = (e: TouchEvent) => {
       if (swipeX.current === null) return; const dx = (e.changedTouches[0]?.clientX ?? swipeX.current) - swipeX.current; swipeX.current = null;
       if (Math.abs(dx) > 60) { const pf = pfRef; if (!pf) return; dx < 0 ? pf.flipNext('bottom') : pf.flipPrev('bottom'); }
     };
-    root.addEventListener('click', onClick); root.addEventListener('mousemove', onMove); root.addEventListener('touchstart', onTouchStart, { passive: true }); root.addEventListener('touchend', endSwipe);
+    root.addEventListener('click', onClick); root.addEventListener('mousemove', onMove); root.addEventListener('mouseleave', onLeave); root.addEventListener('touchstart', onTouchStart, { passive: true }); root.addEventListener('touchend', endSwipe);
     const startReal = Math.min(pages, Math.max(1, pageRef.current));
     import('page-flip/dist/js/page-flip.module.js').then(({ PageFlip }: any) => {
       if (cancelled) return;
@@ -175,6 +184,9 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
         // A short pull is enough: let go after dragging a page a little (about 1/8 of the page) and it turns all the way.
         fc.stopMove = function (this: any) {
           if (this.calc === null) return;
+          const t0 = this.calc.getPosition(); const r0 = this.getBoundsRect();
+          // a corner that was only folded by pointing at it goes back flat
+          if (this.state === 'read' || this.state === 'fold_corner') { this.animateFlippingTo(t0, { x: r0.pageWidth, y: this.calc.getCorner() === 'bottom' ? r0.height : 0 }, false); return; }
           const t = this.calc.getPosition(); const r = this.getBoundsRect(); const y = this.calc.getCorner() === 'bottom' ? r.height : 0;
           const pulled = r.pageWidth - t.x;
           if (t.x <= 0 || pulled > r.pageWidth * 0.12) this.animateFlippingTo(t, { x: -r.pageWidth, y }, true);
@@ -185,7 +197,7 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
       flip.current = pf; setEls(made.filter((m) => m.n > 0)); setCurrent(startReal); setShownIdx(pairOf(Math.max(0, order.indexOf(startReal))));
     });
     return () => {
-      cancelled = true; root.removeEventListener('click', onClick); root.removeEventListener('mousemove', onMove); root.removeEventListener('touchstart', onTouchStart); root.removeEventListener('touchend', endSwipe);
+      cancelled = true; root.removeEventListener('click', onClick); root.removeEventListener('mousemove', onMove); root.removeEventListener('mouseleave', onLeave); root.removeEventListener('touchstart', onTouchStart); root.removeEventListener('touchend', endSwipe);
       try { flip.current?.destroy(); } catch { /* gone */ } flip.current = null; setEls([]);
     };
   }, [doc, pages, pw, ph, wide, layout, order]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -229,7 +241,7 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
   return (
     <div className="relative flex size-full flex-col bg-[radial-gradient(ellipse_at_center,#5b5b5b_0%,#3d3d3d_70%,#2f2f2f_100%)]">
       <div ref={stage} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-        <div ref={host} className="drop-shadow-2xl" style={{ boxShadow: pageStack(rtl ? pages - current : current - 1, rtl ? current - 1 : pages - current) }} />
+        <div ref={host} data-kg-book="" className="drop-shadow-2xl" style={{ boxShadow: pageStack(rtl ? pages - current : current - 1, rtl ? current - 1 : pages - current) }} />
         {els.map(({ el, n }) => createPortal(
           <div className="absolute inset-0">
             {near(n) && <PageImage doc={doc} n={n} w={pw} h={ph} />}

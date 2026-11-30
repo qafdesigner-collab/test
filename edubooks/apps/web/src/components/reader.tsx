@@ -278,16 +278,7 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
                   className={cn('flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left font-medium', c.id === compId ? 'bg-brand-50 text-brand-800' : 'hover:bg-slate-50')}>
                   <span className="truncate">{c.title}</span>{c.progress && c.pageCount ? <span className="text-xs text-slate-600">{Math.round((c.progress.maxPage / c.pageCount) * 100)}%</span> : c.type === 'MOBILE_APP' ? <span className="text-xs" title="Mobile app">📱</span> : c.flipbook ? <span className="text-xs" title={c.type === 'CD' ? 'CD' : 'Flipbook'}>{c.type === 'CD' ? '💿' : '📖'}</span> : !c.hasPdf ? <span className="text-xs" title="Resources only">📎</span> : null}
                 </button>
-                {c.id === compId && c.units.map((u: any) => (
-                  <div key={u.id} className="ml-2 mt-1">
-                    <p className="px-2 py-1 text-xs font-semibold text-slate-500">Unit {u.number}: {u.title}</p>
-                    {u.lessons.map((l: any) => (
-                      <button key={l.id} disabled={!l.pageStart} onClick={() => l.pageStart && go(l.pageStart)}
-                        className={cn('flex w-full justify-between rounded-md px-2 py-1 text-left', lessonHere?.id === l.id ? 'bg-amber-50 font-medium text-amber-900' : 'hover:bg-slate-50')}>
-                        <span className="truncate">{l.number}. {l.title}</span>{l.pageStart && <span className="text-xs text-slate-600">p.{l.pageStart}</span>}</button>
-                    ))}
-                  </div>
-                ))}
+                {c.id === compId && c.units.length > 0 && <UnitPicker units={c.units} current={lessonHere?.id} go={go} />}
                 {c.id === compId && c.bookmarks?.length > 0 && (
                   <div className="ml-2 mt-2"><p className="px-2 text-xs font-semibold text-slate-500">Bookmarks</p>
                     {c.bookmarks.map((m: any) => <button key={m.id} onClick={() => go(m.page)} className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-slate-50"><Bookmark className="size-3 text-amber-500" />Page {m.page}{m.note && <span className="truncate text-xs text-slate-600">{m.note}</span>}</button>)}</div>
@@ -328,6 +319,46 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
           </aside>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Units and lessons of a book part as a dropdown: one click opens it, a unit opens its lessons, a lesson goes to its page. */
+function UnitPicker({ units, current, go }: { units: any[]; current?: string; go: (page: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const here = units.find((u) => u.lessons.some((l: any) => l.id === current));
+  const lesson = here?.lessons.find((l: any) => l.id === current);
+  const [unit, setUnit] = useState<string | null>(here?.id ?? null);
+  useEffect(() => { if (here) setUnit(here.id); }, [here?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="ml-2 mt-1">
+      <button onClick={() => setOpen(!open)} aria-expanded={open}
+        className={cn('flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left', open ? 'border-brand-300 bg-brand-50' : 'border-slate-200 hover:bg-slate-50')}>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">Units & lessons</span>
+          <span className="block truncate text-slate-800">{lesson ? `Unit ${here.number} · ${lesson.number}. ${lesson.title}` : 'Choose a unit or lesson'}</span>
+        </span>
+        <span className={cn('text-slate-500 transition-transform', open && 'rotate-180')}>▾</span>
+      </button>
+      {open && (
+        <div className="mt-1 rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
+          {units.map((u) => (
+            <div key={u.id}>
+              <button onClick={() => setUnit(unit === u.id ? null : u.id)} aria-expanded={unit === u.id}
+                className={cn('flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs font-semibold', unit === u.id ? 'text-brand-800' : 'text-slate-600 hover:bg-slate-50')}>
+                <span className={cn('inline-block transition-transform', unit === u.id && 'rotate-90')}>▸</span>
+                <span className="truncate">Unit {u.number}: {u.title}</span>
+                <span className="ml-auto shrink-0 font-normal text-slate-400">{u.lessons.length}</span>
+              </button>
+              {unit === u.id && u.lessons.map((l: any) => (
+                <button key={l.id} disabled={!l.pageStart} onClick={() => { if (l.pageStart) { go(l.pageStart); setOpen(false); } }}
+                  className={cn('ml-4 flex w-[calc(100%-1rem)] justify-between rounded-md px-2 py-1 text-left disabled:opacity-50', current === l.id ? 'bg-amber-50 font-medium text-amber-900' : 'hover:bg-slate-50')}>
+                  <span className="truncate">{l.number}. {l.title}</span>{l.pageStart && <span className="text-xs text-slate-600">p.{l.pageStart}</span>}</button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

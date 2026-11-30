@@ -22,10 +22,31 @@ fs.mkdirSync(STAGE, { recursive: true });
 fs.cpSync(path.join(OUT, 'edubooks-lms'), APP, { recursive: true });
 sh('npm ci --omit=dev --no-audit --no-fund', APP);
 // Not needed at runtime: the website is pre-built (no compiler), no image optimisation, no CLI shims.
-for (const p of ['node_modules/.bin', 'node_modules/@next/swc-linux-x64-gnu', 'node_modules/@next/swc-linux-x64-musl', 'node_modules/@img', 'node_modules/sharp', 'node_modules/typescript',
+for (const p of ['node_modules/.bin', 'node_modules/@next/swc-linux-x64-gnu', 'node_modules/@next/swc-linux-x64-musl', 'node_modules/typescript',
   // Bundled into the pre-built website or only optional (pdf.js rendering canvas is not used on the server):
   'node_modules/@napi-rs', 'node_modules/lucide-react', 'node_modules/@radix-ui', 'node_modules/@tanstack', 'node_modules/clsx'])
   fs.rmSync(path.join(APP, p), { recursive: true, force: true });
+
+// Photo and PDF compression use sharp. It is kept beside the API (not in node_modules) so that the small update
+// zip carries it too and servers installed earlier get it without a full reinstall. Linux x64 (glibc) only.
+console.log('▶ Adding the image library (photo and PDF compression)');
+{
+  const IMG = path.join(APP, 'api', 'vendor', 'img', 'node_modules');
+  fs.rmSync(path.join(APP, 'api', 'vendor', 'img'), { recursive: true, force: true });
+  const seen = new Set();
+  const add = (name, fromDir) => {
+    let dir = fromDir;
+    for (;;) { const c = path.join(dir, 'node_modules', name); if (fs.existsSync(path.join(c, 'package.json'))) { dir = c; break; } const up = path.dirname(dir); if (up === dir) throw new Error(`${name} not found`); dir = up; }
+    if (seen.has(name)) return; seen.add(name);
+    fs.cpSync(dir, path.join(IMG, name), { recursive: true, filter: (f) => !f.includes(`${path.sep}node_modules${path.sep}`, dir.length) });
+    const pj = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    for (const d of Object.keys(pj.dependencies || {})) add(d, dir);
+    for (const d of Object.keys(pj.optionalDependencies || {})) if (d === '@img/sharp-linux-x64' || d === '@img/sharp-libvips-linux-x64') add(d, dir);
+  };
+  add('sharp', APP);
+  console.log('  ' + [...seen].join(', '));
+}
+for (const p of ['node_modules/@img', 'node_modules/sharp']) fs.rmSync(path.join(APP, p), { recursive: true, force: true });
 
 console.log('▶ Adding the Node.js runtime');
 const tmp = fs.mkdtempSync(path.join(OUT, 'node-'));

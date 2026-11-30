@@ -1,6 +1,6 @@
 {
   "name": "@edubooks/api",
-  "version": "1.4.41",
+  "version": "1.4.42",
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

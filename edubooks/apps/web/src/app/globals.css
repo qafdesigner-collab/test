@@ -42,3 +42,10 @@ body { @apply bg-slate-50 text-slate-800 antialiased; }
   .kg-hot-shine { background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent); width: 40%; animation: kg-hot-shine 3.2s ease-in-out infinite }
   .kg-hot-icon { display: inline-block; animation: kg-hot-icon 1.1s ease-in-out infinite }
 }
+
+/* video over the book */
+@keyframes kg-fade-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes kg-pop-in { from { opacity: 0; transform: scale(.94) } to { opacity: 1; transform: scale(1) } }
+.kg-fade-in { animation: kg-fade-in .2s ease-out both }
+.kg-pop-in { animation: kg-pop-in .22s ease-out both }
+@media (prefers-reduced-motion: reduce) { .kg-fade-in, .kg-pop-in { animation: none } }

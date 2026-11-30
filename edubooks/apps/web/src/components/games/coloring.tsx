@@ -6,7 +6,11 @@ import type { EngineProps } from './engines';
 import { crayon, sfx } from '@/lib/sfx';
 
 const PALETTE = ['#ef4444', '#f97316', '#facc15', '#84cc16', '#22c55e', '#06b6d4', '#3b82f6', '#6366f1', '#a855f7', '#ec4899', '#a16207', '#f5d0a9', '#94a3b8', '#111827', '#ffffff'];
-type Tool = 'fill' | 'brush' | 'eraser';
+type Tool = 'fill' | 'pencil' | 'brush' | 'eraser';
+/** size range and three quick sizes for each drawing tool */
+const SIZES: Record<Exclude<Tool, 'fill'>, { min: number; max: number; quick: number[] }> = {
+  pencil: { min: 1, max: 14, quick: [2, 4, 8] }, brush: { min: 4, max: 50, quick: [8, 16, 30] }, eraser: { min: 6, max: 80, quick: [12, 26, 50] },
+};
 
 /**
  * Colouring a line drawing: tap an area to fill it (the lines stop the colour), or use the crayon; eraser and undo.
@@ -16,7 +20,7 @@ export function ColoringBoard({ image, onDone, say, doneLabel }: { image: string
   const { t } = useT();
   const wrap = useRef<HTMLDivElement>(null); const color = useRef<HTMLCanvasElement>(null); const lines = useRef<HTMLCanvasElement>(null);
   const wall = useRef<Uint8Array | null>(null); const [size, setSize] = useState({ w: 0, h: 0 }); const [img, setImg] = useState<HTMLImageElement | null>(null);
-  const [tool, setTool] = useState<Tool>('fill'); const [ink, setInk] = useState(PALETTE[0]); const [brush, setBrush] = useState(14);
+  const [tool, setTool] = useState<Tool>('fill'); const [ink, setInk] = useState(PALETTE[0]); const [sizes, setSizes] = useState<Record<string, number>>({ pencil: 3, brush: 16, eraser: 26 });
   const undo = useRef<ImageData[]>([]); const drawing = useRef(false); const last = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => { const i = new Image(); i.onload = () => setImg(i); i.src = image; }, [image]);
   useLayoutEffect(() => {
@@ -56,8 +60,19 @@ export function ColoringBoard({ image, onDone, say, doneLabel }: { image: string
     g.putImageData(img, 0, 0);
   };
   const stroke = (a: { x: number; y: number }, b: { x: number; y: number }) => {
-    const g = color.current!.getContext('2d')!; g.strokeStyle = tool === 'eraser' ? '#ffffff' : ink; g.lineWidth = tool === 'eraser' ? brush * 1.6 : brush; g.lineCap = 'round'; g.lineJoin = 'round';
+    const g = color.current!.getContext('2d')!; const w = sizes[tool] ?? 10;
+    g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = tool === 'eraser' ? '#ffffff' : ink; g.lineWidth = w;
+    if (tool === 'pencil') g.globalAlpha = 0.92;
     g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+    if (tool === 'brush') {
+      // crayon: a waxy, grainy edge
+      g.fillStyle = ink; const len = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)); const n = Math.ceil(len / 2);
+      for (let i = 0; i <= n; i++) {
+        const t = i / n; const cx = a.x + (b.x - a.x) * t; const cy = a.y + (b.y - a.y) * t;
+        for (let k = 0; k < 3; k++) { const ang = Math.random() * Math.PI * 2; const r = w * (0.45 + Math.random() * 0.2); g.globalAlpha = 0.25 + Math.random() * 0.35; g.fillRect(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r, 1.4, 1.4); }
+      }
+    }
+    g.restore();
   };
   const finish = () => {
     const out = document.createElement('canvas'); out.width = W; out.height = H; const g = out.getContext('2d')!; g.drawImage(color.current!, 0, 0); g.drawImage(lines.current!, 0, 0);
@@ -68,13 +83,24 @@ export function ColoringBoard({ image, onDone, say, doneLabel }: { image: string
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-center gap-2">
         <button type="button" className={btn(tool === 'fill')} onClick={() => setTool('fill')}>🪣 {t('Fill')}</button>
+        <button type="button" className={btn(tool === 'pencil')} onClick={() => setTool('pencil')}>✏️ {t('Pencil')}</button>
         <button type="button" className={btn(tool === 'brush')} onClick={() => setTool('brush')}>🖍️ {t('Crayon')}</button>
         <button type="button" className={btn(tool === 'eraser')} onClick={() => setTool('eraser')}>🧽 {t('Eraser')}</button>
-        {tool !== 'fill' && <input aria-label={t('Size')} type="range" min={4} max={40} value={brush} onChange={(e) => setBrush(Number(e.target.value))} className="w-28" />}
         <button type="button" className={btn(false)} onClick={() => { const u = undo.current.pop(); if (u) color.current!.getContext('2d')!.putImageData(u, 0, 0); }}>↶ {t('Undo')}</button>
       </div>
+      {tool !== 'fill' && (
+        <div className="flex flex-wrap items-center justify-center gap-2" role="group" aria-label={t('Size')}>
+          <span className="text-sm font-semibold text-slate-600">{t('Size')}</span>
+          {SIZES[tool].quick.map((q) => (
+            <button key={q} type="button" aria-label={`${t('Size')} ${q}`} aria-pressed={sizes[tool] === q} onClick={() => setSizes({ ...sizes, [tool]: q })}
+              className={cn('grid size-11 place-items-center rounded-2xl', sizes[tool] === q ? 'bg-violet-100 ring-2 ring-violet-600' : 'bg-slate-100')}>
+              <span className={cn('block rounded-full', tool === 'eraser' ? 'border-2 border-slate-400 bg-white' : '')} style={{ width: Math.min(34, Math.max(3, q * (tool === 'pencil' ? 2.4 : 0.9))), height: Math.min(34, Math.max(3, q * (tool === 'pencil' ? 2.4 : 0.9))), background: tool === 'eraser' ? undefined : ink }} />
+            </button>))}
+          <input aria-label={t('Size')} type="range" min={SIZES[tool].min} max={SIZES[tool].max} value={sizes[tool]} onChange={(e) => setSizes({ ...sizes, [tool]: Number(e.target.value) })} className="w-32 accent-violet-600" />
+        </div>
+      )}
       <div className="flex flex-wrap justify-center gap-1.5" role="radiogroup" aria-label={t('Colours')}>
-        {PALETTE.map((c) => <button key={c} type="button" role="radio" aria-checked={ink === c} aria-label={c} onClick={() => { setInk(c); if (tool === 'eraser') setTool('fill'); }}
+        {PALETTE.map((c) => <button key={c} type="button" role="radio" aria-checked={ink === c} aria-label={c} onClick={() => { setInk(c); if (tool === 'eraser') setTool('brush'); }}
           className={cn('size-9 rounded-full ring-2 ring-offset-2 transition', ink === c ? 'scale-110 ring-slate-800' : 'ring-slate-200')} style={{ background: c }} />)}
       </div>
       <div ref={wrap} className="flex w-full justify-center">

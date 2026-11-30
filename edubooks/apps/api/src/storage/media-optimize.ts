@@ -22,7 +22,15 @@ export const optimizeOn = () => process.env.MEDIA_OPTIMIZE !== '0';
 let sharpMod: any | null | undefined;
 /** sharp (image library) ships with the web app; without it photos are simply kept as they are. */
 export function sharp(): any | null {
-  if (sharpMod === undefined) { try { sharpMod = require('sharp'); sharpMod.cache(false); sharpMod.concurrency(1); } catch { sharpMod = null; } }
+  if (sharpMod === undefined) {
+    sharpMod = null;
+    // the app's own copy (packages for cPanel / CyberPanel carry it beside the API), then the usual place
+    const candidates = [path.join(__dirname, '..', '..', 'vendor', 'img', 'node_modules', 'sharp'), path.join(process.cwd(), 'vendor', 'img', 'node_modules', 'sharp'), 'sharp'];
+    for (const c of candidates) {
+      if (c !== 'sharp' && !fs.existsSync(c)) continue;
+      try { sharpMod = require(c); sharpMod.cache(false); sharpMod.concurrency(1); break; } catch { sharpMod = null; }
+    }
+  }
   return sharpMod;
 }
 
