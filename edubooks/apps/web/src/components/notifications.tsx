@@ -28,7 +28,7 @@ export function NotificationBell({ playful }: { playful?: boolean }) {
         {n > 0 && <span className="absolute -right-0.5 -top-0.5 grid min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">{n > 99 ? '99+' : n}</span>}
       </button>
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+        <div className="absolute right-0 z-50 mt-2 w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl max-sm:fixed max-sm:inset-x-3 max-sm:top-16 max-sm:mt-0 max-sm:w-auto max-sm:max-w-none">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5">
             <span className="font-semibold text-slate-900">Notifications</span>
             {n > 0 && <button className="flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline" onClick={async () => { await api.post('/notifications/read-all'); refresh(); }}><CheckCheck className="size-3.5" />Mark all read</button>}

@@ -146,9 +146,14 @@ async function backup(superPass, keep = Number(process.env.BACKUP_KEEP || 7)) {
   const lock = path.join(BACKUPS, '.running');
   let fd;
   try { fd = fs.openSync(lock, 'wx'); } catch {
-    if (Date.now() - fs.statSync(lock).mtimeMs < 30 * 60_000) return null; // another app process is doing it
+    // another app process is doing it — unless that process is gone (e.g. it restarted during an update)
+    let pid = 0; try { pid = Number(fs.readFileSync(lock, 'utf8').trim()) || 0; } catch { /* unreadable */ }
+    let alive = false; if (pid) { try { process.kill(pid, 0); alive = true; } catch (e) { alive = e.code === 'EPERM'; } }
+    const young = Date.now() - fs.statSync(lock).mtimeMs < 30 * 60_000;
+    if (young && (alive || (!pid && Date.now() - fs.statSync(lock).mtimeMs < 5 * 60_000))) return null;
     fs.rmSync(lock, { force: true }); fd = fs.openSync(lock, 'wx');
   }
+  fs.writeSync(fd, String(process.pid));
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, 'Z');
   const file = path.join(BACKUPS, `edubooks-db-${stamp}.tar.gz`);
   try {

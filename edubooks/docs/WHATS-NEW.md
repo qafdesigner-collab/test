@@ -8,6 +8,9 @@
 - Backups **do not pile up**: the last 7 nights of the database are kept and older ones are removed automatically; the files are kept as **one copy** that is brought up to date each night (only new and changed files are copied).
 - New page **Super admin → Backups**: shows when the last backup ran and what it saved, when the next one runs, and lets you **back up now**, change the time, time zone and how many copies to keep, and **download** a database copy or one **full backup** file (your password is asked first). How to restore is explained on the page.
 
+## 🔔 Notifications on tablets and phones
+- On a tablet, a student's notifications opened behind the name banner and could not be seen. They now always open on top; on phones the list fits the screen.
+
 # What's new in Knowledge Gate 1.4.45
 
 ## 🔧 Updates finish reliably

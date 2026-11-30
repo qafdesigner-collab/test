@@ -37,7 +37,7 @@ function LearnShell({ children }: { children: React.ReactNode }) {
       style={{ fontFamily: '"Nunito", "Baloo 2", system-ui, sans-serif' }}>
       <KidSky />
       {/* One clean bar: the logo on the left, the child's stars in one chip, small round buttons on the right */}
-      <header className="mx-auto max-w-5xl px-3 pt-3 sm:px-6 sm:pt-4">
+      <header className="relative z-40 mx-auto max-w-5xl px-3 pt-3 sm:px-6 sm:pt-4">
         <div className="flex items-center gap-1 rounded-[1.75rem] bg-white/85 p-1.5 shadow-[0_8px_30px_rgba(91,33,182,0.10)] ring-1 ring-white backdrop-blur-md sm:gap-2 sm:p-2">
           <BackButton playful className="h-9 shrink-0 bg-violet-50 !px-2.5 shadow-none sm:h-10 sm:!px-4" />
           <Link href="/learn" className={cn('items-center gap-2 rounded-2xl pe-2', path === '/learn' ? 'flex max-[359px]:hidden' : 'hidden sm:flex')} aria-label="Knowledge Gate">
