@@ -63,9 +63,14 @@ export function HotspotLayer({ componentId, page, editing, kid, games, noFlip }:
       {editing && here.map((h) => <EditFrame key={`f-${h.id}`} h={h} layer={box} componentId={componentId} onOpen={() => setForm(h)} />)}
       {!editing && here.filter((h) => !h.inline && h.data?.button).map((h) => (
         <button key={h.id} data-noflip={noFlip ? '' : undefined} onClick={() => (h.kind === 'LINK' && h.url ? void window.open(h.url, '_blank', 'noopener') : activate(h))}
-          className={cn('focus-ring absolute flex items-center gap-1.5 whitespace-nowrap rounded-full bg-brand-600 font-bold text-white shadow-lg ring-2 ring-white hover:bg-brand-700', kid ? 'px-4 py-2 text-base' : 'px-3 py-1.5 text-sm')}
-          style={{ left: `${h.x * 100}%`, top: `${h.y * 100}%` }}>
-          {buttonLabel(h)}
+          className={cn('kg-hot-btn focus-ring absolute flex items-center justify-center gap-1.5 overflow-hidden rounded-2xl px-2 font-extrabold text-white shadow-lg ring-2 ring-white/90 transition hover:brightness-110 active:scale-95',
+            h.kind === 'VIDEO' ? 'bg-gradient-to-br from-rose-500 to-orange-500' : h.kind === 'AUDIO' ? 'bg-gradient-to-br from-violet-500 to-sky-500' : 'bg-gradient-to-br from-emerald-500 to-teal-500')}
+          style={{ left: `${h.x * 100}%`, top: `${h.y * 100}%`, width: `${h.w * 100}%`, height: `${h.h * 100}%`, containerType: 'size' } as React.CSSProperties}>
+          <span className="kg-hot-shine pointer-events-none absolute inset-0" />
+          <span className="relative flex min-w-0 items-center gap-1.5" style={{ fontSize: 'clamp(11px, 22cqh, 26px)' }}>
+            <span className="kg-hot-icon shrink-0">{h.kind === 'VIDEO' ? '▶' : h.kind === 'AUDIO' ? '🔊' : '🔗'}</span>
+            <span className="truncate">{buttonLabel(h).replace(/^(▶|🔊|🔗)\s*/, '')}</span>
+          </span>
         </button>))}
       {!editing && here.filter((h) => !h.inline && !h.data?.button).map((h) => (
         <button key={h.id} data-noflip={noFlip ? '' : undefined} onClick={() => activate(h)} aria-label={`${KINDS[h.kind].label}${h.title ? `: ${h.title}` : ''}`} title={h.title || KINDS[h.kind].label}
@@ -283,7 +288,7 @@ function HotspotForm({ componentId, value, games, page, onClose }: { componentId
           <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={!!f.button} onChange={(e) => setF({ ...f, button: e.target.checked, inline: e.target.checked ? false : f.inline })} />
             Show as a button on the page ({f.kind === 'VIDEO' ? '▶ Play video' : f.kind === 'AUDIO' ? '🔊 Play sound' : '🔗 Open link'})</label>
           {f.button && <Field label="Button text (optional)" className="mt-2"><Input maxLength={40} placeholder={f.kind === 'VIDEO' ? '▶ Play video' : f.kind === 'AUDIO' ? '🔊 Play sound' : '🔗 Open link'} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} /></Field>}
-          <p className="mt-1 text-xs text-slate-500">One tap {f.kind === 'VIDEO' ? 'plays the video' : f.kind === 'AUDIO' ? 'plays the sound' : 'opens the link'}. The button sits at the top-left corner of the area you drew.</p>
+          <p className="mt-1 text-xs text-slate-500">One tap {f.kind === 'VIDEO' ? 'plays the video' : f.kind === 'AUDIO' ? 'plays the sound' : 'opens the link'}. The button fills the area you drew.</p>
         </div>}
         {((f.kind === 'VIDEO' && !f.assetId) || f.kind === 'LINK') && <Field label={f.kind === 'VIDEO' ? 'YouTube or Vimeo link' : 'Link (https://…)'}><Input required value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} /></Field>}
         {f.kind === 'GAME' && <Field label="Game"><Select required value={f.gameId} onChange={(e) => setF({ ...f, gameId: e.target.value })}><option value="">Choose a game…</option>{games.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}</Select></Field>}

@@ -1,3 +1,12 @@
+# What's new in Knowledge Gate 1.4.40
+
+## 📖 Turning pages: one click on a small corner spot
+- Only a **small spot in each page corner** turns the page now (the big curled corner that covered buttons is gone).
+- **One click** on that spot turns the page **straight away** — no dragging. Right corner: next page; left corner: back. On phones a swipe still works; the arrows and the toolbar work as before.
+
+## ▶ Page buttons fill the area you draw
+- A video, audio or link element shown **as a button** now fills the whole rectangle you drew, with a colour for each kind (video, sound, link) and a gentle animation: a slow pulse, a passing shine and a bouncing icon.
+
 # What's new in Knowledge Gate 1.4.39
 
 ## ✏️ Page elements: move, resize, and buttons

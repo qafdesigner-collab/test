@@ -126,32 +126,36 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
     const root = document.createElement('div'); root.style.width = `${wide ? pw * 2 : pw}px`; root.style.height = `${ph}px`;
     host.current.innerHTML = ''; host.current.appendChild(root);
     let pfRef: any = null;
-    // Only a small area at the outer corners of the page turns it (click or drag), so buttons and pictures
-    // near the corners can be used. Elsewhere, a clear swipe on a phone still turns the page.
-    const corner = (x: number, y: number) => {
-      if (!pfRef) return false;
-      const r = pfRef.getBoundsRect?.(); if (!r) return false;
+    // Only a small spot at the outer corners of the page turns it, with one click (no dragging), so buttons and
+    // pictures near the corners stay usable. On phones a clear swipe anywhere also turns the page.
+    const corner = (x: number, y: number): 'L' | 'R' | null => {
+      if (!pfRef) return null;
+      const r = pfRef.getBoundsRect?.(); if (!r) return null;
       const portrait = pfRef.getOrientation?.() === 'portrait';
       const L = r.left + (portrait ? r.pageWidth : 0); const R = r.left + r.width; const T = r.top; const B = r.top + r.height;
-      const z = Math.min(60, r.pageWidth * 0.14);
-      return (x - L < z || R - x < z) && (y - T < z || B - y < z) && x >= L && x <= R && y >= T && y <= B;
+      const z = Math.max(26, Math.min(44, r.pageWidth * 0.09));
+      if (x < L || x > R || y < T || y > B || !(y - T < z || B - y < z)) return null;
+      return R - x < z ? 'R' : x - L < z ? 'L' : null;
     };
-    const guard = (e: MouseEvent | TouchEvent) => {
-      const t = 'touches' in e ? e.touches[0] : e; if (!t) return;
-      const b = root.getBoundingClientRect(); const x = t.clientX - b.left, y = t.clientY - b.top;
-      if (!corner(x, y)) { e.stopPropagation(); if ('touches' in e) swipeX.current = t.clientX; }
+    const local = (cx: number, cy: number) => { const b = root.getBoundingClientRect(); return [cx - b.left, cy - b.top] as const; };
+    const turn = (side: 'L' | 'R', y: number) => {
+      const pf = pfRef; if (!pf) return; const r = pf.getBoundsRect?.(); const at = r && y - r.top < r.height / 2 ? 'top' : 'bottom';
+      side === 'R' ? pf.flipNext(at) : pf.flipPrev(at);
     };
+    const onClick = (e: MouseEvent) => { if ((e.target as HTMLElement)?.closest?.('[data-noflip],button,a,video,iframe')) return; const [x, y] = local(e.clientX, e.clientY); const c = corner(x, y); if (c) turn(c, y); };
+    const onMove = (e: MouseEvent) => { const [x, y] = local(e.clientX, e.clientY); root.style.cursor = corner(x, y) ? 'pointer' : ''; };
+    const onTouchStart = (e: TouchEvent) => { swipeX.current = e.touches[0]?.clientX ?? null; };
     const endSwipe = (e: TouchEvent) => {
       if (swipeX.current === null) return; const dx = (e.changedTouches[0]?.clientX ?? swipeX.current) - swipeX.current; swipeX.current = null;
       if (Math.abs(dx) > 60) { const pf = pfRef; if (!pf) return; dx < 0 ? pf.flipNext('bottom') : pf.flipPrev('bottom'); }
     };
-    root.addEventListener('mousedown', guard, true); root.addEventListener('touchstart', guard, true); root.addEventListener('touchend', endSwipe);
+    root.addEventListener('click', onClick); root.addEventListener('mousemove', onMove); root.addEventListener('touchstart', onTouchStart, { passive: true }); root.addEventListener('touchend', endSwipe);
     const startReal = Math.min(pages, Math.max(1, pageRef.current));
     import('page-flip/dist/js/page-flip.module.js').then(({ PageFlip }: any) => {
       if (cancelled) return;
       const pf = new PageFlip(root, {
         width: pw, height: ph, size: 'fixed', showCover: layout === 'COVER', usePortrait: true, drawShadow: true, maxShadowOpacity: 0.55,
-        flippingTime: 650, mobileScrollSupport: false, clickEventForward: true, showPageCorners: true, disableFlipByClick: true,
+        flippingTime: 520, mobileScrollSupport: false, clickEventForward: true, showPageCorners: false, disableFlipByClick: true, useMouseEvents: false,
         startPage: Math.max(0, order.indexOf(startReal)), autoSize: false, minWidth: pw, maxWidth: pw, minHeight: ph, maxHeight: ph,
       });
       pf.loadFromHTML(made.map((m) => m.el)); pfRef = pf;
@@ -174,7 +178,7 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
       flip.current = pf; setEls(made.filter((m) => m.n > 0)); setCurrent(startReal); setShownIdx(pairOf(Math.max(0, order.indexOf(startReal))));
     });
     return () => {
-      cancelled = true; root.removeEventListener('mousedown', guard, true); root.removeEventListener('touchstart', guard, true); root.removeEventListener('touchend', endSwipe);
+      cancelled = true; root.removeEventListener('click', onClick); root.removeEventListener('mousemove', onMove); root.removeEventListener('touchstart', onTouchStart); root.removeEventListener('touchend', endSwipe);
       try { flip.current?.destroy(); } catch { /* gone */ } flip.current = null; setEls([]);
     };
   }, [doc, pages, pw, ph, wide, layout, order]); // eslint-disable-line react-hooks/exhaustive-deps
