@@ -9,6 +9,7 @@ import { useMe } from '@/lib/session';
 import { useT } from '@/lib/i18n';
 import { cn } from '@/components/ui';
 import { TourHost, useGuide, useStartMainTour } from '@/components/tour';
+import { PasskeySection } from '@/components/passkeys';
 import { GUIDES, guideRoleOf } from '@/lib/guides';
 
 const initials = (n?: string) => (n ?? '').split(/\s+/).filter((w) => /^\p{L}/u.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '🙂';
@@ -96,6 +97,7 @@ export function MyPhoto({ size = 40, className, style }: { size?: number; classN
                   <img src={`/avatars/${a}.webp`} alt="" className="size-full object-contain" loading="lazy" /></button>))}</div>
             </div>)}
           </div>
+          {!me.impersonatedBy && <PasskeySection />}
           {me.impersonatedBy && <p className="mt-3 text-xs text-amber-700">{t('Only this person can change their photo.')}</p>}
           {err && <p role="alert" className="mt-3 text-sm text-red-700">{err}</p>}
           <p className="mt-4 text-xs text-slate-500">{t('Your photo is seen only by people in your school (and the publisher’s team).')}</p>

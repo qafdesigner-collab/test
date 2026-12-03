@@ -12,7 +12,7 @@ import { hashToken, STAFF_ROLES } from './auth.guard';
 export class AuthService {
   constructor(private readonly db: DbService, private readonly audit: AuditService) {}
 
-  async login(schoolCode: string | undefined, username: string, password: string, ip?: string, userAgent?: string) {
+  async login(schoolCode: string | undefined, username: string, password: string, ip?: string, userAgent?: string, remember = false) {
     const { rows } = await this.db.root.execute(sql`SELECT * FROM auth_find_login(${schoolCode?.trim() || ''}, ${username.trim()})`);
     const u = rows.length === 1 ? (rows[0] as any) : null;
     const lockedFor = (until: Date) => new HttpException(`Too many wrong passwords. This account is locked — try again in ${Math.max(1, Math.ceil((until.getTime() - Date.now()) / 60_000))} minute(s), or ask your school admin to reset the password.`, HttpStatus.TOO_MANY_REQUESTS);
@@ -31,9 +31,27 @@ export class AuthService {
       throw new ForbiddenException('This school account is suspended. Please contact the publisher.');
     }
     if (u.user_status !== 'ACTIVE') throw new ForbiddenException('This account is not active.');
+    return this.startSession(u, ip, userAgent, remember, 'Signed in');
+  }
 
+  /** Accounts of suspended or not yet approved schools cannot sign in (also with face / fingerprint). */
+  async checkSchool(u: { school_id: string | null; school_status: string | null; user_status: string }) {
+    if (u.school_id && u.school_status !== 'ACTIVE') {
+      const { rows: [r] } = await this.db.root.execute(sql`SELECT school_registration_status(${u.school_id}) AS s`) as any;
+      if (r?.s === 'PENDING') throw new ForbiddenException('Your school registration has been received and is waiting for approval by the publisher. You will be able to sign in once it is approved.');
+      if (r?.s === 'REJECTED') throw new ForbiddenException('Your school registration was not approved. Please contact the publisher.');
+      throw new ForbiddenException('This school account is suspended. Please contact the publisher.');
+    }
+    if (u.user_status !== 'ACTIVE') throw new ForbiddenException('This account is not active.');
+  }
+
+  /**
+   * A new session. Remember me: it lasts REMEMBER_DAYS (default 90) and survives closing the browser;
+   * otherwise it lasts the usual time and ends when the browser is closed.
+   */
+  async startSession(u: { user_id: string; publisher_id: string; school_id: string | null }, ip: string | undefined, userAgent: string | undefined, remember: boolean, what: string) {
     const token = randomBytes(32).toString('base64url');
-    const expiresAt = new Date(Date.now() + config.sessionTtlHours * 3600_000);
+    const expiresAt = new Date(Date.now() + (remember ? Number(process.env.REMEMBER_DAYS || 90) * 24 : config.sessionTtlHours) * 3600_000);
     const base: TenantCtx = { userId: u.user_id, publisherId: u.publisher_id, schoolId: u.school_id, roles: [], staff: false, ip };
     await this.db.withContext(base, async () => {
       const roles = (await this.db.q.select({ role: userRoles.role }).from(userRoles).where(eq(userRoles.userId, u.user_id))).map((r) => r.role);
@@ -42,9 +60,9 @@ export class AuthService {
       await this.db.refreshContext();
       await this.db.q.insert(sessions).values({ userId: u.user_id, tokenHash: hashToken(token), expiresAt, ip, userAgent: userAgent?.slice(0, 300) });
       await this.db.q.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, u.user_id));
-      await this.audit.log('auth.login', 'user', u.user_id, 'Signed in');
+      await this.audit.log('auth.login', 'user', u.user_id, remember ? `${what} (remember me)` : what);
     });
-    return { token, expiresAt };
+    return { token, expiresAt, remember };
   }
 
   async logout(ctx: TenantCtx & { sessionId?: string }) {

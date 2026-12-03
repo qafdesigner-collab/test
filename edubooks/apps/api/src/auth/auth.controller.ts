@@ -12,6 +12,11 @@ import { ChangePasswordDto, LoginDto } from './auth.dto';
 import { SESSION_COOKIE } from './auth.guard';
 import { RETURN_COOKIE } from './login-as.controller';
 
+/** Remember me: the cookie stays after the browser is closed; otherwise it ends with the browser. */
+export function setSessionCookie(res: Response, token: string, expiresAt: Date, remember: boolean) {
+  res.cookie(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: config.cookieSecure, path: '/', ...(remember ? { expires: expiresAt } : {}) });
+}
+
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
@@ -21,8 +26,8 @@ export class AuthController {
   @Throttle({ default: { limit: Number(process.env.LOGIN_RATE_LIMIT || 60), ttl: 60_000 } })
   @Post('login') @HttpCode(200)
   async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const { token, expiresAt } = await this.auth.login(dto.schoolCode, dto.username, dto.password, req.ip, req.headers['user-agent']);
-    res.cookie(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: config.cookieSecure, path: '/', expires: expiresAt });
+    const { token, expiresAt } = await this.auth.login(dto.schoolCode, dto.username, dto.password, req.ip, req.headers['user-agent'], !!dto.remember);
+    setSessionCookie(res, token, expiresAt, !!dto.remember);
     return { ok: true };
   }
 

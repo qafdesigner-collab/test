@@ -1,3 +1,11 @@
+# What's new in Knowledge Gate 1.4.51
+
+## 🔐 Remember me + face / fingerprint sign-in
+- **Remember me on this device** (on by default) on the sign-in form: children stay signed in for **90 days** on their own tablet or phone and don't have to type the password again and again. Untick it on a shared computer — then sign-in ends when the browser closes. The school code and login ID are filled in next time.
+- **Sign in with face / fingerprint**: after one normal sign-in on a phone, tablet or laptop that has Face ID, a fingerprint reader, Windows Hello or a screen lock, the app asks **"Sign in faster next time?"**. Tap **Turn on** — from then on a big **Sign in with face / fingerprint** button appears on the sign-in page.
+- The face or fingerprint **never leaves the device**; the LMS only keeps a secure key (passkey). It works only on the real website address with **https://**.
+- Every user can see and **turn off** their devices in their **photo / profile window → Face / fingerprint sign-in**. Locked or blocked accounts and suspended schools cannot sign in this way either.
+
 # What's new in Knowledge Gate 1.4.50
 
 ## 📱 Separate sign-in page design for phones (Branding → Design the login page)
