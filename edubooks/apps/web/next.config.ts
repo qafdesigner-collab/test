@@ -4,7 +4,10 @@ import path from 'path';
 // In development (and simple deployments) Next proxies /api/* to the NestJS API so the session cookie
 // stays same-origin. In production, a reverse proxy (nginx/Caddy) can route /api directly to the API.
 const API = process.env.API_URL || 'http://localhost:4000';
+// An id for this build, served at /app-version: open apps (phone, tablet, computer) see it change after an update.
+const BUILD = process.env.KG_BUILD_ID || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const config: NextConfig = {
+  env: { KG_SERVER_BUILD: BUILD },
   poweredByHeader: false,
   // Self-contained server bundle for the Docker image (monorepo root for dependency tracing).
   output: 'standalone',

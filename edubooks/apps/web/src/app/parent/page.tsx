@@ -34,14 +34,14 @@ export default function ParentHome() {
       <CompetitionPeek href="/parent/competitions" />
       <FamePeek href="/parent/fame" />
       <Announcements limit={5} />
-      <div role="tablist" aria-label={t('Children')} className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label={t('Children')} className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
         {kids.data.children.map((k: any) => (
           <button key={k.id} role="tab" aria-selected={sel === k.id} onClick={() => setSel(k.id)}
-            className={cn('focus-ring rounded-2xl border px-4 py-2 text-left', sel === k.id ? 'border-sky-600 bg-sky-600 text-white shadow' : 'border-slate-200 bg-white hover:bg-slate-50')}>
+            className={cn('focus-ring shrink-0 rounded-2xl border px-4 py-2 text-start', sel === k.id ? 'border-sky-600 bg-sky-600 text-white shadow' : 'border-slate-200 bg-white hover:bg-slate-50')}>
             <span className="block font-semibold">{k.displayName}</span><span className={cn('block text-xs', sel === k.id ? 'text-sky-50' : 'text-slate-600')}>{k.className ?? t('No class yet')}</span>
           </button>))}
       </div>
-      {sel && <a href={`/parent/week?student=${sel}`} className="flex items-center gap-3 rounded-3xl bg-gradient-to-r from-sky-500 via-violet-500 to-pink-500 p-4 text-white shadow hover:opacity-95">
+      {sel && <a href={`/parent/week?student=${sel}`} className="flex items-center gap-3 rounded-3xl bg-gradient-to-r from-sky-500 via-violet-500 to-pink-500 p-3.5 text-white sm:p-4 shadow hover:opacity-95">
         <span className="text-3xl">📅</span><span className="flex-1"><b className="block text-lg">{t('This week')}</b><span className="text-sm opacity-90">{t('Stars, homework, stickers and what is coming next week')}</span></span><span className="text-xl">▶</span></a>}
       {sel && <FeedbackWall studentId={sel} />}
       {sel && <Child id={sel} />}
@@ -66,7 +66,7 @@ function Child({ id }: { id: string }) {
     <div className="space-y-6">
       <div className="flex justify-end"><button onClick={() => printReportCards([d], brand, { term: '' })}
         className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"><Printer className="size-4" />{t('Print report card')}</button></div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Tile emoji="📝" label={t('Homework to do')} value={todo.length} tone={todo.length ? 'amber' : 'green'} />
         <Tile emoji="✅" label={t('Marked work')} value={marked.length} sub={d.bySubject.length ? t('{n}% average', { n: Math.round(d.bySubject.reduce((n: number, s: any) => n + (s.percent ?? 0), 0) / d.bySubject.length) }) : undefined} />
         <Tile emoji="⭐" label={t('Stars from games')} value={d.stars} sub={t('{n} games played', { n: d.gamesPlayed })} />
@@ -74,12 +74,12 @@ function Child({ id }: { id: string }) {
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="overflow-hidden">
-          <div className="border-b border-slate-100 px-5 py-3 font-semibold">{t('📝 Homework & tests')}</div>
+          <div className="border-b border-slate-100 px-4 py-3 font-semibold sm:px-5">{t('📝 Homework & tests')}</div>
           {!d.work.length ? <p className="p-5 text-sm text-slate-600">{t('No homework yet.')}</p> : (
             <ul className="divide-y divide-slate-100">{d.work.slice(0, 12).map((w: any) => {
               const p = pct(w.score, w.maxScore);
               return (
-                <li key={w.id} className="flex items-center gap-3 px-5 py-3 text-sm">
+                <li key={w.id} className="flex items-center gap-3 px-4 py-3 text-sm sm:px-5">
                   <span className="min-w-0 flex-1"><span className="block font-medium text-slate-900">{w.title}</span>
                     <span className="block text-xs text-slate-600">{[w.subject, w.lesson && t('Lesson {n}: {title}', { n: w.lessonNumber, title: w.lesson }), w.dueAt && t('due {date}', { date: fmtDate(w.dueAt) })].filter(Boolean).join(' · ')}</span></span>
                   {['GRADED', 'RETURNED'].includes(w.status) ? <Badge tone={p !== null && p >= 50 ? 'PUBLISHED' : 'danger'}>{w.score} / {w.maxScore}</Badge>
@@ -107,7 +107,7 @@ function Child({ id }: { id: string }) {
         <Card className="p-5"><div className="mb-3 font-semibold">{t('📖 Reading')}</div>
           {!d.reading.length ? <p className="text-sm text-slate-600">{t('No reading recorded yet.')}</p> : (
             <ul className="space-y-3">{d.reading.slice(0, 6).map((r: any, i: number) => { const p = r.pageCount ? Math.min(100, Math.round((r.pagesRead / r.pageCount) * 100)) : null; return (
-              <li key={i} className="text-sm"><div className="flex justify-between"><span className="font-medium">{r.book} · {r.part}</span><span className="text-slate-600">{p !== null ? `${p}%` : t('{n} pages', { n: r.pagesRead })}</span></div>
+              <li key={i} className="text-sm"><div className="flex justify-between gap-3"><span className="min-w-0 font-medium">{r.book} · {r.part}</span><span className="text-slate-600">{p !== null ? `${p}%` : t('{n} pages', { n: r.pagesRead })}</span></div>
                 {p !== null && <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-sky-600" style={{ width: `${p}%` }} /></div>}</li>); })}</ul>)}</Card>
       </div>
       {d.exams?.length > 0 && <Card className="overflow-hidden"><div className="border-b border-slate-100 px-5 py-3 font-semibold">{t('📝 Exam results')}</div>
@@ -123,9 +123,9 @@ function Child({ id }: { id: string }) {
 
 function Tile({ emoji, label, value, sub, tone }: { emoji: string; label: string; value: React.ReactNode; sub?: string; tone?: 'amber' | 'green' }) {
   return (
-    <Card className={cn('p-4', tone === 'amber' && 'border-amber-200 bg-amber-50', tone === 'green' && 'border-emerald-200 bg-emerald-50')}>
-      <div className="flex items-center gap-3"><span className="text-3xl" aria-hidden>{emoji}</span>
-        <div><div className="text-2xl font-bold text-slate-900">{value}</div><div className="text-sm text-slate-700">{label}</div>{sub && <div className="text-xs text-slate-600">{sub}</div>}</div></div>
+    <Card className={cn('p-3 sm:p-4', tone === 'amber' && 'border-amber-200 bg-amber-50', tone === 'green' && 'border-emerald-200 bg-emerald-50')}>
+      <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-3"><span className="text-2xl sm:text-3xl" aria-hidden>{emoji}</span>
+        <div className="min-w-0"><div className="text-xl font-bold text-slate-900 sm:text-2xl">{value}</div><div className="text-[13px] leading-snug text-slate-700 sm:text-sm">{label}</div>{sub && <div className="text-xs text-slate-600">{sub}</div>}</div></div>
     </Card>
   );
 }

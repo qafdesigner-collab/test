@@ -51,7 +51,7 @@ export function AppMeta() {
 }
 
 /** "Install app" button: shown until the app is installed. `variant` matches the portal's header style. */
-export function InstallAppButton({ variant = 'plain', className, canSaveBooks }: { variant?: 'plain' | 'playful' | 'hero'; className?: string; canSaveBooks?: boolean }) {
+export function InstallAppButton({ variant = 'plain', className, canSaveBooks, label }: { variant?: 'plain' | 'playful' | 'hero'; className?: string; canSaveBooks?: boolean; label?: boolean }) {
   const { t } = useT(); const ins = useInstall(); const [open, setOpen] = useState(false);
   if (!ins.ready || ins.standalone) return null;
   const cls = variant === 'playful' ? 'rounded-full bg-white px-3 py-2 text-sm font-bold text-violet-700 shadow'
@@ -60,7 +60,7 @@ export function InstallAppButton({ variant = 'plain', className, canSaveBooks }:
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={cn('focus-ring inline-flex items-center gap-1.5', cls, className)} title={t('Install the app on this device')}>
-        <Smartphone className="size-4" /><span className="hidden sm:inline">{t('Install app')}</span>
+        <Smartphone className="size-4" /><span className={label ? '' : 'hidden sm:inline'}>{t('Install app')}</span>
       </button>
       {/* drawn on <body>: headers with a blur effect would otherwise trap the window inside the header */}
       {open && createPortal(<InstallDialog onClose={() => setOpen(false)} canSaveBooks={canSaveBooks} />, document.body)}

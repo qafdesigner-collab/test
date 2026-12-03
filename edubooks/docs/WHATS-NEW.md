@@ -1,3 +1,16 @@
+# What's new in Knowledge Gate 1.4.52
+
+## 🔄 "New update available" on every phone, tablet and computer
+- When you install a new update (Super admin → Updates), everyone who has the LMS open — in the browser or as the installed app on a phone or tablet — sees a note **"New update available"** with an **Update** button. One tap loads the newest version; ✕ hides the note for an hour.
+- The app checks every 5 minutes and whenever it is opened again from the background. Apps opened fresh always load the newest version by themselves.
+- This starts working **from the next update** on (devices first need this version once).
+
+## 👪 Parent pages fit phones and tablets
+- **New tidy top bar**: the school name, the bell, the parent's photo and a **⋯ menu** (Help & tour, Hall of Fame, العربية, Install app, Sign out). Nothing runs off the screen any more, and the page no longer slides sideways on a phone.
+- **Main menu**: Home · This week · Messages · Mail · Timeline · Contests. On a **phone** it sits at the **bottom of the screen** like an app; on a **tablet or computer** it is a row of buttons under the top bar. Unread messages and mail show a red number.
+- **Home page on a phone**: the four numbers (homework, marked work, stars, attendance) sit **two in a row**; children's names scroll sideways when there are many; tighter spacing everywhere.
+- Works the same in **Arabic** (right to left).
+
 # What's new in Knowledge Gate 1.4.51
 
 ## 🔐 Remember me + face / fingerprint sign-in
