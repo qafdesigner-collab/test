@@ -1,3 +1,14 @@
+# What's new in Knowledge Gate 1.4.48
+
+## 🎨 Login page designer (Super admin → Branding → Design the login page)
+- Design your sign-in page yourself, by **drag and drop**, with a **live preview** for computer and phone.
+- **Layouts**: picture panel on the left or on the right, a card in the middle, or a full-screen picture with the form on top.
+- **Parts** to drag onto the page: logo, heading, text, picture, bullet points, link button, contact details, install-app button, register-school link and empty space. Drag them into the side panel or the form column, drag them up and down to change the order, click one to change it (text, size, colour, alignment, picture) or remove it. The sign-in form always stays and can be moved.
+- **Backgrounds**: your brand colour, one colour, two colours, or your own **picture** (with darkening so text stays readable) — for the page and for the side panel.
+- **The form**: no card, a white card or a frosted-glass card, its width, corner roundness and button colour.
+- In texts, {name} and {tagline} become your name and tagline. **Save and publish** puts it live at once; **Standard design** brings back the usual page.
+- The page stays safe: only known parts, checked colours and links, and your own uploaded pictures are allowed. Without a design, the sign-in page looks exactly as before.
+
 # What's new in Knowledge Gate 1.4.47
 
 ## 📖 A flipbook that looks like a real book

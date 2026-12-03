@@ -1,16 +1,15 @@
 'use client';
-import Link from 'next/link';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BookOpen, Building2, KeyRound, School } from 'lucide-react';
+import { ArrowLeft, KeyRound, School } from 'lucide-react';
 import { api } from '@/lib/api';
 import { homeFor, Me } from '@/lib/session';
-import { BrandMark, useBranding } from '@/lib/branding';
-import { InstallAppButton } from '@/components/install-app';
+import { useBranding } from '@/lib/branding';
 import { Button, ErrorBox, Field, Input } from '@/components/ui';
 import { LangScope, LangSwitch, useT } from '@/lib/i18n';
-import { LoginContact } from '@/components/company-card';
+import { LoginLayout, useNarrow } from '@/components/login-layout';
+import { DEFAULT_DESIGN } from '@/lib/login-design';
 
 function LoginForm() {
   const { t } = useT();
@@ -57,47 +56,11 @@ function LoginForm() {
 export default function LoginPage() { return <LangScope><LoginScreen /></LangScope>; }
 
 function LoginScreen() {
-  const { t } = useT();
+  const b = useBranding(); const narrow = useNarrow();
+  // the page the super admin designed (Branding → Login page), or the standard one
+  const design = b.loginDesign ?? DEFAULT_DESIGN;
   return (
-    <main className="relative grid min-h-screen lg:grid-cols-2">
-      <LangSwitch className="absolute end-4 top-4 z-10 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50" />
-      <BrandPanel />
-      <div className="flex items-center justify-center p-6">
-        <div className="w-full max-w-sm">
-          <Suspense><LoginForm /></Suspense>
-          <RegisterLink />
-          <div className="mt-5 flex justify-center"><InstallAppButton className="ring-1 ring-slate-200" /></div>
-          <div className="mt-8 lg:hidden"><LoginContact /></div>
-        </div>
-      </div>
-    </main>
-  );
-}
-
-function BrandPanel() {
-  const b = useBranding(); const { t } = useT();
-  return (
-    <div className="hidden lg:flex flex-col justify-between bg-gradient-to-br from-brand-800 via-brand-700 to-brand-600 p-12 text-white">
-      <BrandMark className="text-lg font-semibold" iconClass="size-6" logoClass="h-12 w-auto max-w-[14rem] rounded-xl bg-white/95 object-contain p-1.5" />
-      <div>
-        <h1 className="text-4xl font-bold leading-tight">{b.tagline}</h1>
-        <p className="mt-4 max-w-md text-white/85">{t('Complete book packages, school licences, and a joyful digital classroom for teachers, children and parents.')}</p>
-      </div>
-      <div className="space-y-3"><LoginContact dark /><p className="flex items-center gap-2 text-sm text-white/85"><Building2 className="size-4" /> {t('Multi-school · secure · AI-assisted')}</p></div>
-    </div>
-  );
-}
-
-
-/** “Register your school” — shown when the publisher has school registration open. */
-function RegisterLink() {
-  const { t } = useT(); const [on, setOn] = useState(false);
-  useEffect(() => { api.get<any>('/public/school-registration').then((r) => setOn(!!r.enabled)).catch(() => undefined); }, []);
-  if (!on) return null;
-  return (
-    <div className="mt-5 rounded-xl border border-slate-200 p-4 text-center">
-      <p className="text-sm text-slate-600">{t('New school?')}</p>
-      <Link href="/register" className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-brand-600 px-4 py-2 font-medium text-brand-700 hover:bg-brand-50"><Building2 className="size-4" />{t('Register your school')}</Link>
-    </div>
+    <LoginLayout design={design} narrow={narrow} form={<Suspense><LoginForm /></Suspense>}
+      corner={<LangSwitch className="absolute end-4 top-4 z-10 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50" />} />
   );
 }

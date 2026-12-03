@@ -1,8 +1,9 @@
-import { BadRequestException, Body, Controller, Delete, Get, Injectable, Module, NotFoundException, Param, Patch, Post, Req, Res, UploadedFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Injectable, Module, NotFoundException, Param, Patch, Post, Put, Req, Res, UploadedFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { FileFieldsInterceptor, FileInterceptor } from '@nestjs/platform-express';
 import { SkipThrottle } from '@nestjs/throttler';
 import { IsHexColor, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Allow } from 'class-validator';
 import { diskStorage } from 'multer';
 import { Response } from 'express';
 import { createHash, randomBytes } from 'crypto';
@@ -13,6 +14,7 @@ import { appTmp } from '../common/tmp';
 import { DbService } from '../db/db.service';
 import { AuditService } from '../audit/audit.service';
 import { AssetsService } from '../storage/assets.service';
+import { imagesOf, sanitizeLoginDesign } from './login-design';
 import { StorageModule } from '../storage/storage.module';
 
 class BrandingDto {
@@ -20,6 +22,8 @@ class BrandingDto {
   @IsOptional() @IsString() @MaxLength(140) tagline?: string;
   @IsOptional() @IsHexColor() primaryColor?: string;
 }
+/** The design is checked field by field in sanitizeLoginDesign (null = back to the standard page). */
+class LoginDesignDto { @Allow() design?: unknown }
 const DEFAULTS = { name: 'Knowledge Gate', tagline: 'Books, licences and learning — in one place.', primaryColor: '#4f46e5' };
 export const LOGO_TYPES: Record<string, { mime: string; magic: (b: Buffer) => boolean }> = {
   png: { mime: 'image/png', magic: (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
@@ -41,6 +45,8 @@ export class BrandingService {
       name: b.name || DEFAULTS.name, tagline: b.tagline || DEFAULTS.tagline,
       primaryColor: b.primaryColor || DEFAULTS.primaryColor, logoUrl: b.logo ? `/api/branding/logo?v=${b.logo.v}` : null, publisher: r?.name ?? null,
       appIcon: b.appIcons ? `/api/branding/app-icon/192?v=${b.appIcons.v}` : null,
+      // the designed sign-in page (null = the standard one); pictures are served from /api/branding/login-image/:id
+      loginDesign: b.loginDesign ?? null,
     };
   }
 
@@ -84,6 +90,38 @@ export class BrandingService {
     const before = await this.current(); const { appIcons, ...rest } = before;
     await this.save(rest, 'Back to the default app icon', before);
     return this.publicBranding(true);
+  }
+  /** Saves the sign-in page design (checked and cleaned); null goes back to the standard page. */
+  async setLoginDesign(design: unknown) {
+    const before = await this.current();
+    if (design === null) { const { loginDesign, ...rest } = before; await this.save(rest, 'Sign-in page back to the standard design', before); return this.publicBranding(true); }
+    const d = sanitizeLoginDesign(design);
+    const used = imagesOf(d); const images = Object.fromEntries(Object.entries(before.loginImages ?? {}).filter(([k]) => used.has(k)));
+    for (const id of used) if (!images[id]) throw new BadRequestException('A picture in the design is missing — upload it again.');
+    await this.save({ ...before, loginDesign: d, loginImages: images }, 'Designed the sign-in page', before);
+    return this.publicBranding(true);
+  }
+  /** A picture for the sign-in page (PNG, JPG or WebP); returns its id for the design. */
+  async addLoginImage(file: Express.Multer.File) {
+    try {
+      const buf = fs.readFileSync(file.path);
+      const ext = Object.keys(LOGO_TYPES).find((k) => LOGO_TYPES[k].magic(buf));
+      if (!ext) throw new BadRequestException('The picture must be a PNG, JPG or WebP image.');
+      const id = createHash('sha256').update(buf).digest('hex').slice(0, 16);
+      const key = `${this.db.ctx.publisherId}/branding/login-${id}.${ext}`;
+      await this.assets.driver.putFile(key, file.path, LOGO_TYPES[ext].mime);
+      const before = await this.current(); const images = { ...(before.loginImages ?? {}) };
+      if (Object.keys(images).length >= 40) throw new BadRequestException('Too many pictures — save the design first (unused pictures are then removed).');
+      images[id] = { key, mime: LOGO_TYPES[ext].mime };
+      await this.save({ ...before, loginImages: images }, 'Uploaded a picture for the sign-in page', before);
+      return { id, url: `/api/branding/login-image/${id}` };
+    } finally { fs.rmSync(file.path, { force: true }); }
+  }
+  async loginImage(id: string) {
+    const { rows } = await this.db.root.execute(sql`SELECT * FROM public_branding(${process.env.BRANDING_PUBLISHER_SLUG ?? ''})`);
+    const i = (rows[0] as any)?.branding?.loginImages?.[id];
+    if (!i) throw new NotFoundException();
+    return { stream: await this.assets.driver.read(i.key), mime: i.mime };
   }
   async logo() {
     const { rows } = await this.db.root.execute(sql`SELECT * FROM public_branding(${process.env.BRANDING_PUBLISHER_SLUG ?? ''})`);
@@ -148,6 +186,22 @@ export class BrandingController {
     return this.db.withContext(req.ctx, () => this.svc.setLogo(file));
   }
   @Roles('PUBLISHER_ADMIN') @Delete('logo') remove() { return this.svc.removeLogo(); }
+
+  // ---- the designed sign-in page
+  @Roles('PUBLISHER_ADMIN') @Put('login-design') loginDesign(@Body() d: LoginDesignDto) { return this.svc.setLoginDesign(d.design ?? null); }
+  @Roles('PUBLISHER_ADMIN') @ManualTx() @Post('login-image')
+  @UseInterceptors(FileInterceptor('file', { storage: diskStorage({ destination: appTmp('uploads'), filename: (_r: any, _f: any, cb: any) => cb(null, randomBytes(16).toString('hex')) }), limits: { fileSize: 4 * 1048576, files: 1 } }))
+  loginImageUpload(@UploadedFile() file: Express.Multer.File, @Req() req: any) {
+    if (!file) throw new BadRequestException('Choose a picture');
+    return this.db.withContext(req.ctx, () => this.svc.addLoginImage(file));
+  }
+  @Public() @SkipThrottle() @ManualTx() @Get('login-image/:id')
+  async loginImage(@Param('id') id: string, @Res() res: Response) {
+    if (!/^[a-z0-9]{8,32}$/.test(id)) throw new NotFoundException();
+    const l = await this.svc.loginImage(id);
+    res.setHeader('Content-Type', l.mime); res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+    l.stream.on('error', () => res.destroy()).pipe(res);
+  }
 
   @Public() @SkipThrottle() @ManualTx() @Get('manifest')
   async manifest(@Res() res: Response) {

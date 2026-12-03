@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ImagePlus, Trash2 } from 'lucide-react';
@@ -75,6 +76,12 @@ export default function BrandingPage() {
               <span className="rounded-lg border px-4 py-2 text-sm font-medium" style={{ borderColor: p[500], color: p[700] }}>Link</span>
             </div>
           </div>
+        </Card>
+        <Card className="flex flex-wrap items-center gap-4 border-fuchsia-200 bg-gradient-to-r from-fuchsia-50 to-violet-50 p-5 lg:col-span-2">
+          <span className="grid size-12 place-items-center rounded-2xl bg-white text-2xl shadow-sm">🎨</span>
+          <div className="min-w-0 flex-1"><p className="font-semibold text-slate-800">Login page designer</p>
+            <p className="text-sm text-slate-600">Design your sign-in page by drag and drop: layout, pictures, colours, headings, text, bullet points, buttons — with a live preview for computer and phone.</p></div>
+          <Link href="/admin/branding/login" className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700">Design the login page</Link>
         </Card>
         <Card className="space-y-4 p-5 lg:col-span-2">
           <div><p className="font-semibold text-slate-800">📲 App icon (home screen)</p>
