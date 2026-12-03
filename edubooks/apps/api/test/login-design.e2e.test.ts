@@ -45,6 +45,29 @@ describe('Login page designer: the super admin designs the sign-in page; everyon
     expect((await admin.post('/api/branding/login-image').attach('file', Buffer.from('not an image'), 'x.png')).status).toBe(400);
   });
 
+  it('videos: sent in pieces (MP4 / WebM only), streamed in parts, used as a background or a video part', async () => {
+    const fs = require('fs'); const os = require('os'); const path = require('path'); const { execFileSync } = require('child_process');
+    const f = path.join(os.tmpdir(), `kg-clip-${Date.now()}.mp4`);
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=10', '-t', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', f]);
+    const buf = fs.readFileSync(f); fs.rmSync(f, { force: true });
+    const send = async (data: Buffer) => {
+      const st = (await admin.post('/api/uploads').send({ name: 'clip.mp4', size: data.length, key: `clip|${data.length}|${Math.random()}` })).body;
+      for (let i = 0; i < st.pieces; i++) await admin.put(`/api/uploads/${st.id}/${i}`).set('Content-Type', 'application/octet-stream').send(data.subarray(i * st.chunkSize, (i + 1) * st.chunkSize));
+      return admin.post('/api/branding/login-video-from-upload').send({ uploadId: st.id });
+    };
+    expect((await send(Buffer.from('this is not a video at all, just text'))).status).toBe(400);
+    const up = await send(buf); expect(up.status).toBe(201); expect(up.body.id).toMatch(/^[a-z0-9]{16}$/);
+    const part = await request(app.getHttpServer()).get(`/api/branding/login-video/${up.body.id}`).set('Range', 'bytes=0-99');
+    expect(part.status).toBe(206); expect(part.headers['content-range']).toMatch(/^bytes 0-99\//); expect(part.body.length).toBe(100);
+    const d = await admin.put('/api/branding/login-design').send({ design: { layout: 'split-left', side: { type: 'video', video: up.body.id, dim: 40 },
+      blocks: [{ id: 'v', type: 'video', zone: 'side', props: { video: up.body.id } }, { id: 'yt', type: 'video', zone: 'side', props: { url: 'https://www.youtube.com/watch?v=abcdefghijk' } }, { id: 'bad', type: 'video', zone: 'side', props: { url: 'https://evil.example/x' } }] } });
+    expect(d.status).toBe(200);
+    expect(d.body.loginDesign.side).toMatchObject({ type: 'video', video: up.body.id, dim: 40 });
+    const vb = (id: string) => d.body.loginDesign.blocks.find((b: any) => b.id === id).props;
+    expect(vb('v').video).toBe(up.body.id); expect(vb('yt').url).toMatch(/youtube/); expect(vb('bad').url).toBeUndefined(); // only YouTube / Vimeo links
+    expect((await admin.put('/api/branding/login-design').send({ design: { side: { type: 'video', video: 'abcdef0123456789' }, blocks: [] } })).status).toBe(400);
+  });
+
   it('only the super admin can change it, and it can go back to the standard page', async () => {
     expect((await editor.put('/api/branding/login-design').send({ design: { layout: 'center', blocks: [] } })).status).toBe(403);
     const r = await admin.put('/api/branding/login-design').send({ design: null });

@@ -3,10 +3,10 @@
  * a list of blocks placed by drag and drop in the side panel or the form column. Everything is checked here, so the
  * public page only ever receives known blocks, safe colours, safe links and the publisher's own uploaded pictures.
  */
-export const BLOCK_TYPES = ['logo', 'heading', 'text', 'image', 'highlights', 'button', 'contact', 'install', 'register', 'spacer', 'form'] as const;
+export const BLOCK_TYPES = ['logo', 'heading', 'text', 'image', 'video', 'highlights', 'button', 'contact', 'install', 'register', 'spacer', 'form'] as const;
 type BlockType = (typeof BLOCK_TYPES)[number];
 const LAYOUTS = ['split-left', 'split-right', 'center', 'full'] as const;
-const BG = ['brand', 'color', 'gradient', 'image', 'white'] as const;
+const BG = ['brand', 'color', 'gradient', 'image', 'video', 'white'] as const;
 const COLOR = /^#[0-9a-f]{6}$/i;
 const IMG = /^[a-z0-9]{8,32}$/;
 
@@ -16,10 +16,13 @@ const color = (v: unknown) => (typeof v === 'string' && COLOR.test(v) ? v.toLowe
 const num = (v: unknown, lo: number, hi: number, d: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : d; };
 const link = (v: unknown) => { const s = str(v, 300)?.trim(); return s && (/^https:\/\/[^\s"'<>]+$/i.test(s) || /^\/(?!\/)[^\s"'<>]*$/.test(s)) ? s : undefined; };
 const img = (v: unknown) => (typeof v === 'string' && IMG.test(v) ? v : undefined);
+const vid = img;
+/** A video page on YouTube or Vimeo (shown in their player). */
+const videoLink = (v: unknown) => { const s = link(v); return s && /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com|vimeo\.com|player\.vimeo\.com)\//i.test(s) ? s : undefined; };
 
 function background(v: any, d: { type: (typeof BG)[number] }) {
   const o = v && typeof v === 'object' ? v : {};
-  return { type: pick(o.type, BG, d.type), color: color(o.color), color2: color(o.color2), image: img(o.image), dim: num(o.dim, 0, 80, 30), angle: num(o.angle, 0, 360, 135) };
+  return { type: pick(o.type, BG, d.type), color: color(o.color), color2: color(o.color2), image: img(o.image), video: vid(o.video), dim: num(o.dim, 0, 80, 30), angle: num(o.angle, 0, 360, 135) };
 }
 
 function props(type: BlockType, p: any) {
@@ -30,6 +33,7 @@ function props(type: BlockType, p: any) {
     case 'text': return { ...base, text: str(o.text, 600) ?? '', size: pick(o.size, ['sm', 'md', 'lg'] as const, 'md') };
     case 'logo': return { ...base, size: pick(o.size, ['sm', 'md', 'lg'] as const, 'md'), showName: o.showName !== false, plate: o.plate !== false };
     case 'image': return { ...base, image: img(o.image), height: num(o.height, 40, 600, 220), fit: pick(o.fit, ['cover', 'contain'] as const, 'cover'), rounded: o.rounded !== false, alt: str(o.alt, 120) ?? '' };
+    case 'video': return { ...base, video: vid(o.video), url: videoLink(o.url), height: num(o.height, 80, 600, 240), rounded: o.rounded !== false, autoplay: o.autoplay !== false, controls: !!o.controls, loop: o.loop !== false };
     case 'highlights': return { ...base, items: (Array.isArray(o.items) ? o.items : []).slice(0, 6).map((x: unknown) => str(x, 80) ?? '').filter(Boolean), icon: str(o.icon, 4) ?? '✓' };
     case 'button': return { ...base, label: str(o.label, 60) ?? '', url: link(o.url), style: pick(o.style, ['solid', 'outline', 'light'] as const, 'solid') };
     case 'contact': return { ...base, dark: !!o.dark };
@@ -67,10 +71,10 @@ export function sanitizeLoginDesign(d: any) {
   };
 }
 
-/** The picture ids a design uses (pictures not used any more are forgotten). */
-export function imagesOf(d: ReturnType<typeof sanitizeLoginDesign>) {
-  const ids = new Set<string>();
-  for (const bg of [d.page, d.side]) if (bg.image) ids.add(bg.image);
-  for (const b of d.blocks) if ((b.props as any).image) ids.add((b.props as any).image);
-  return ids;
+/** The pictures and videos a design uses (the ones not used any more are forgotten). */
+export function mediaOf(d: ReturnType<typeof sanitizeLoginDesign>) {
+  const images = new Set<string>(); const videos = new Set<string>();
+  for (const bg of [d.page, d.side]) { if (bg.image) images.add(bg.image); if (bg.video) videos.add(bg.video); }
+  for (const b of d.blocks) { const p = b.props as any; if (p.image) images.add(p.image); if (p.video) videos.add(p.video); }
+  return { images, videos };
 }

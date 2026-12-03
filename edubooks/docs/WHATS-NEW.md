@@ -1,3 +1,11 @@
+# What's new in Knowledge Gate 1.4.49
+
+## 🎬 Videos on the sign-in page (Branding → Design the login page)
+- **Moving video background**: the side panel (or the whole page) can play your own video behind the text — silent, looping, with darkening so the text stays readable. In the designer: **Page** → background → **Video (moving background)**.
+- **Video part**: drag **Video** onto the page (above or below any part): your own video (plays by itself without sound, loops; optional play / sound buttons) or a **YouTube / Vimeo** link.
+- Videos are sent in 8 MB pieces, so big files and slow connections work (MP4 or WebM, up to 150 MB; a short clip of 10–30 seconds loads fastest). When the server has the video tool (ffmpeg), the video is also made smaller for the web (720p) in the background.
+- People whose device asks for less motion see a still picture instead of a playing background.
+
 # What's new in Knowledge Gate 1.4.48
 
 ## 🎨 Login page designer (Super admin → Branding → Design the login page)

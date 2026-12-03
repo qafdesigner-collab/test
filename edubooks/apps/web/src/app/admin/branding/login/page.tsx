@@ -8,7 +8,8 @@ import { useBranding } from '@/lib/branding';
 import { Button, Card, Confirm, ErrorBox, Field, Input, Select, Textarea, cn } from '@/components/ui';
 import { useToast } from '@/components/ui/toast';
 import { LoginLayout } from '@/components/login-layout';
-import { BLOCKS, Bg, Block, BlockType, DEFAULT_DESIGN, LoginDesign, Zone, blockLabel, uid } from '@/lib/login-design';
+import { BLOCKS, Bg, Block, BlockType, DEFAULT_DESIGN, LoginDesign, Zone, blockLabel, uid, videoUrl } from '@/lib/login-design';
+import { uploadBig } from '@/lib/big-upload';
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 const LAYOUTS: { id: LoginDesign['layout']; label: string; pic: React.ReactNode }[] = [
@@ -191,6 +192,31 @@ function PictureButton({ value, onChange, label = 'Upload a picture' }: { value?
     </div>);
 }
 
+/** Upload a video for the sign-in page (sent in 8 MB pieces, so big files and slow connections work); returns its id. */
+function VideoButton({ value, onChange }: { value?: string; onChange: (id: string | undefined) => void }) {
+  const ref = useRef<HTMLInputElement>(null); const [pct, setPct] = useState<number | null>(null); const toast = useToast();
+  const up = async (f?: File) => {
+    if (!f) return;
+    if (f.size > 150 * 1048576) { toast('The video is too big (at most 150 MB). A short clip of 10–30 seconds works best.', 'err'); return; }
+    setPct(0);
+    try {
+      const uploadId = await uploadBig(f, (p) => setPct(p.pct));
+      const r = await api.post<{ id: string; compressing: boolean }>('/branding/login-video-from-upload', { uploadId });
+      onChange(r.id); if (r.compressing) toast('Video uploaded — it is also being made smaller for the web in the background');
+    } catch (e: any) { toast(e.message, 'err'); } finally { setPct(null); }
+  };
+  return (
+    <div className="space-y-2">
+      {value && <video src={videoUrl(value)} muted loop autoPlay playsInline className="h-24 w-full rounded-md bg-black object-cover ring-1 ring-slate-200" />}
+      <div className="flex items-center gap-2">
+        <input ref={ref} type="file" accept="video/mp4,video/webm" hidden onChange={(e) => { void up(e.target.files?.[0]); e.target.value = ''; }} />
+        <Button size="sm" variant="secondary" loading={pct !== null} onClick={() => ref.current?.click()}>🎬 {pct !== null ? `Uploading ${pct}%` : value ? 'Change video' : 'Upload a video'}</Button>
+        {value && <Button size="sm" variant="ghost" onClick={() => onChange(undefined)}>Remove</Button>}
+      </div>
+      <p className="text-xs text-slate-500">MP4 or WebM, up to 150 MB. A short, silent clip (10–30 seconds) loads fastest.</p>
+    </div>);
+}
+
 function Align({ v, set }: { v?: string; set: (a: string) => void }) {
   return (
     <Field label="Alignment"><div className="flex rounded-lg bg-slate-100 p-0.5 text-sm">{(['left', 'center', 'right'] as const).map((a) => <button key={a} onClick={() => set(a)} className={cn('flex-1 rounded-md py-1 capitalize', (v ?? 'left') === a ? 'bg-white shadow' : 'text-slate-600')}>{a}</button>)}</div></Field>);
@@ -221,6 +247,15 @@ function BlockSettings({ b, set }: { b: Block; set: (p: Record<string, any>) => 
       <Field label="Fit"><Select value={p.fit} onChange={(e) => set({ fit: e.target.value })}><option value="cover">Fill the space (may cut the edges)</option><option value="contain">Show the whole picture</option></Select></Field>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={p.rounded !== false} onChange={(e) => set({ rounded: e.target.checked })} />Rounded corners and shadow</label>
       <Field label="Description (for screen readers)"><Input maxLength={120} value={p.alt ?? ''} onChange={(e) => set({ alt: e.target.value })} /></Field></>);
+    case 'video': return (<>
+      <VideoButton value={p.video} onChange={(video) => set({ video, ...(video ? { url: undefined } : {}) })} />
+      {!p.video && <Field label="Or a YouTube / Vimeo link"><Input placeholder="https://www.youtube.com/watch?v=…" value={p.url ?? ''} onChange={(e) => set({ url: e.target.value })} /></Field>}
+      <Field label={`Height: ${p.height}px`}><input type="range" min={80} max={600} value={p.height ?? 240} onChange={(e) => set({ height: Number(e.target.value) })} className="w-full accent-fuchsia-600" /></Field>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={p.autoplay !== false} onChange={(e) => set({ autoplay: e.target.checked })} />Play by itself (without sound)</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!p.controls} onChange={(e) => set({ controls: e.target.checked })} />Show play / sound buttons</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={p.loop !== false} onChange={(e) => set({ loop: e.target.checked })} />Play again and again</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={p.rounded !== false} onChange={(e) => set({ rounded: e.target.checked })} />Rounded corners and shadow</label>
+      <Align v={p.align} set={(align) => set({ align })} /></>);
     case 'highlights': return (<>
       <Field label="Points (one per line)"><Textarea rows={5} value={(p.items ?? []).join('\n')} onChange={(e) => set({ items: e.target.value.split('\n').slice(0, 6) })} /></Field>
       <Field label="Bullet"><Select value={p.icon} onChange={(e) => set({ icon: e.target.value })}>{['✓', '✅', '⭐', '📚', '🏫', '•', '➜'].map((x) => <option key={x} value={x}>{x}</option>)}</Select></Field>
@@ -243,11 +278,14 @@ function BgSettings({ label, bg, set, allowWhite }: { label: string; bg: Bg; set
     <div className="space-y-2 rounded-xl border border-slate-200 p-3">
       <div className="text-sm font-semibold text-slate-800">{label}</div>
       <Select value={bg.type} onChange={(e) => set({ ...bg, type: e.target.value as Bg['type'] })}>
-        <option value="brand">Brand colour</option>{allowWhite && <option value="white">White</option>}<option value="color">One colour</option><option value="gradient">Two colours</option><option value="image">Picture</option>
+        <option value="brand">Brand colour</option>{allowWhite && <option value="white">White</option>}<option value="color">One colour</option><option value="gradient">Two colours</option><option value="image">Picture</option><option value="video">Video (moving background)</option>
       </Select>
       {(bg.type === 'color' || bg.type === 'gradient') && <div className="flex items-center gap-2"><Input type="color" className="h-9 w-14 p-1" value={bg.color ?? '#4f46e5'} onChange={(e) => set({ ...bg, color: e.target.value })} />
         {bg.type === 'gradient' && <><Input type="color" className="h-9 w-14 p-1" value={bg.color2 ?? '#0ea5e9'} onChange={(e) => set({ ...bg, color2: e.target.value })} />
           <Input type="number" min={0} max={360} step={15} className="h-9 w-20" aria-label="Direction (degrees)" value={bg.angle ?? 135} onChange={(e) => set({ ...bg, angle: Number(e.target.value) })} />°</>}</div>}
+      {bg.type === 'video' && <><VideoButton value={bg.video} onChange={(video) => set({ ...bg, video })} />
+        <Field label={`Darken the video: ${bg.dim ?? 30}%`} hint="So white text on it stays easy to read"><input type="range" min={0} max={80} value={bg.dim ?? 30} onChange={(e) => set({ ...bg, dim: Number(e.target.value) })} className="w-full accent-fuchsia-600" /></Field>
+        <p className="text-xs text-slate-500">The video plays silently and loops. People whose device asks for less motion see a still picture.</p></>}
       {bg.type === 'image' && <><PictureButton value={bg.image} onChange={(image) => set({ ...bg, image })} label="Upload a picture" />
         <Field label={`Darken the picture: ${bg.dim ?? 30}%`} hint="So white text on it stays easy to read"><input type="range" min={0} max={80} value={bg.dim ?? 30} onChange={(e) => set({ ...bg, dim: Number(e.target.value) })} className="w-full accent-fuchsia-600" /></Field></>}
     </div>);

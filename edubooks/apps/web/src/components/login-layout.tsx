@@ -8,7 +8,8 @@ import { cn } from '@/components/ui';
 import { InstallAppButton } from '@/components/install-app';
 import { LoginContact } from '@/components/company-card';
 import { useT } from '@/lib/i18n';
-import { Bg, Block, LoginDesign, Zone, imageUrl } from '@/lib/login-design';
+import { Bg, Block, LoginDesign, Zone, imageUrl, videoUrl } from '@/lib/login-design';
+import { embedUrl } from '@/components/training';
 
 /** Hooks the designer uses to make blocks draggable and zones droppable (the real sign-in page passes none). */
 export interface EditorHooks {
@@ -25,8 +26,27 @@ export function bgStyle(bg: Bg, brand: string): { style: React.CSSProperties; da
     case 'color': { const c = bg.color ?? '#f1f5f9'; return { style: { background: c }, dark: hexLum(c) < 0.4 }; }
     case 'gradient': { const a = bg.color ?? p[700]; const b = bg.color2 ?? p[500]; return { style: { background: `linear-gradient(${bg.angle ?? 135}deg, ${a}, ${b})` }, dark: (hexLum(a) + hexLum(b)) / 2 < 0.45 }; }
     case 'image': return bg.image ? { style: { backgroundImage: `linear-gradient(rgba(0,0,0,${(bg.dim ?? 30) / 100}), rgba(0,0,0,${(bg.dim ?? 30) / 100})), url(${imageUrl(bg.image)})`, backgroundSize: 'cover', backgroundPosition: 'center' }, dark: (bg.dim ?? 30) >= 20 } : { style: { background: '#e2e8f0' }, dark: false };
+    case 'video': return { style: { background: '#0f172a' }, dark: true };
     default: return { style: { background: `linear-gradient(135deg, ${p[800]}, ${p[700]} 50%, ${p[600]})` }, dark: true };
   }
+}
+
+/** People who asked their device for less motion see the video's first picture instead of a playing video. */
+function useReducedMotion() {
+  const [r, setR] = useState(false);
+  useEffect(() => { const m = window.matchMedia('(prefers-reduced-motion: reduce)'); setR(m.matches); }, []);
+  return r;
+}
+
+/** A moving background: the publisher's video, silent and looping, with darkening so the text on it stays readable. */
+export function BgVideo({ bg }: { bg: Bg }) {
+  const still = useReducedMotion();
+  if (bg.type !== 'video' || !bg.video) return null;
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      <video key={bg.video} src={videoUrl(bg.video)} autoPlay={!still} muted loop playsInline preload="auto" className="absolute inset-0 size-full object-cover" />
+      <div className="absolute inset-0" style={{ background: `rgba(0,0,0,${(bg.dim ?? 30) / 100})` }} />
+    </div>);
 }
 
 /** “Register your school” — shown when the publisher has school registration open. */
@@ -71,6 +91,16 @@ function BlockView({ b, dark, form, preview }: { b: Block; dark: boolean; form: 
         {p.image ? <img src={imageUrl(p.image)} alt={p.alt || ''} className={cn('w-full', p.rounded && 'rounded-2xl shadow-lg')} style={{ height: p.height, objectFit: p.fit }} />
           : <div className={cn('grid w-full place-items-center border-2 border-dashed text-sm', dark ? 'border-white/40 text-white/70' : 'border-slate-300 text-slate-500', p.rounded && 'rounded-2xl')} style={{ height: p.height }}>🖼️ {preview ? 'Upload a picture in the settings' : ''}</div>}
       </div>);
+    case 'video': {
+      const box = cn('w-full overflow-hidden bg-black', p.rounded && 'rounded-2xl shadow-lg');
+      const yt = !p.video && p.url ? embedUrl(p.url) : null;
+      return (
+        <div className={cn('flex w-full flex-col', al)}>
+          {p.video ? <video key={p.video} src={videoUrl(p.video)} autoPlay={!!p.autoplay} muted={!!p.autoplay} loop={p.loop !== false} controls={!!p.controls} playsInline preload="metadata" className={cn(box, 'object-cover')} style={{ height: p.height }} />
+            : yt ? <div className={box} style={{ height: p.height }}><iframe src={`${yt}${p.autoplay ? '&autoplay=1&mute=1' : ''}`} title="Video" className="size-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen /></div>
+              : <div className={cn('grid w-full place-items-center border-2 border-dashed text-sm', dark ? 'border-white/40 text-white/70' : 'border-slate-300 text-slate-500', p.rounded && 'rounded-2xl')} style={{ height: p.height }}>🎬 {preview ? 'Upload a video or paste a YouTube link in the settings' : ''}</div>}
+        </div>);
+    }
     case 'highlights': return (
       <ul className={cn('flex w-full flex-col gap-2', al, dark ? 'text-white/90' : 'text-slate-700')} style={ink}>
         {(p.items as string[] ?? []).map((x, i) => <li key={i} className="flex items-start gap-2 text-sm sm:text-base"><span>{p.icon || '✓'}</span><span>{fill(x)}</span></li>)}
@@ -119,29 +149,33 @@ export function LoginLayout({ design: d, form, narrow, preview, editor, corner }
   const cardCls = d.card.style === 'white' ? 'bg-white p-7 shadow-xl ring-1 ring-black/5 sm:p-8' : d.card.style === 'glass' ? 'bg-white/85 p-7 shadow-2xl ring-1 ring-white/60 backdrop-blur-md sm:p-8' : '';
   const btnVars = d.card.button ? ({ '--color-brand-600': d.card.button, '--color-brand-700': d.card.button } as React.CSSProperties) : undefined;
   const mainCol = (
-    <div className={cn('flex flex-1 items-center justify-center', narrow ? 'px-5 pb-6 pt-16' : 'p-8')} style={d.layout === 'split-left' || d.layout === 'split-right' ? page.style : undefined}>
-      <div className={cn('w-full', cardW, cardCls)} style={{ borderRadius: d.card.style === 'plain' ? undefined : d.card.radius, ...btnVars }}>
+    <div className={cn('relative flex flex-1 items-center justify-center overflow-hidden', narrow ? 'px-5 pb-6 pt-16' : 'p-8')} style={d.layout === 'split-left' || d.layout === 'split-right' ? page.style : undefined}>
+      {(d.layout === 'split-left' || d.layout === 'split-right') && <BgVideo bg={d.page} />}
+      <div className={cn('relative w-full', cardW, cardCls)} style={{ borderRadius: d.card.style === 'plain' ? undefined : d.card.radius, ...btnVars }}>
         {zone('main', d.card.style === 'plain' && (d.layout === 'center' || d.layout === 'full') ? page.dark : false, 'flex flex-col gap-5')}
       </div>
     </div>);
   const justify = d.sideAlign === 'spread' ? 'justify-between' : d.sideAlign === 'center' ? 'justify-center' : 'justify-start';
   const sideCol = (cls: string) => (
-    <div className={cn('flex flex-col', cls)} style={d.layout === 'full' ? undefined : side.style}>
-      {zone('side', side.dark, cn('flex flex-1 flex-col gap-6', narrow ? 'justify-start' : justify))}
+    <div className={cn('relative flex flex-col overflow-hidden', cls)} style={d.layout === 'full' ? undefined : side.style}>
+      {d.layout !== 'full' && <BgVideo bg={d.side} />}
+      {zone('side', side.dark, cn('relative flex flex-1 flex-col gap-6', narrow ? 'justify-start' : justify))}
     </div>);
   const root = cn('relative flex w-full', preview ? 'min-h-full' : 'min-h-screen', narrow ? 'flex-col' : 'flex-row');
   void p;
   if (d.layout === 'center') {
     return (
-      <main className={cn(root, 'flex-col items-center justify-center gap-6 pb-10', narrow ? 'pt-16' : 'pt-10')} style={page.style}>
+      <main className={cn(root, 'flex-col items-center justify-center gap-6 overflow-hidden pb-10', narrow ? 'pt-16' : 'pt-10')} style={page.style}>
+        <BgVideo bg={d.page} />
         {corner}
-        {(showSide || d.blocks.some((b) => b.zone === 'side')) && <div className={cn('w-full', cardW, narrow && !d.sideOnPhone && !editor && 'hidden')}>{zone('side', page.dark, 'flex flex-col gap-4')}</div>}
-        <div className={cn('w-full px-5', cardW)}><div className={cn('w-full', cardCls)} style={{ borderRadius: d.card.style === 'plain' ? undefined : d.card.radius, ...btnVars }}>{zone('main', d.card.style === 'plain' ? page.dark : false, 'flex flex-col gap-5')}</div></div>
+        {(showSide || d.blocks.some((b) => b.zone === 'side')) && <div className={cn('relative w-full', cardW, narrow && !d.sideOnPhone && !editor && 'hidden')}>{zone('side', page.dark, 'flex flex-col gap-4')}</div>}
+        <div className={cn('relative w-full px-5', cardW)}><div className={cn('w-full', cardCls)} style={{ borderRadius: d.card.style === 'plain' ? undefined : d.card.radius, ...btnVars }}>{zone('main', d.card.style === 'plain' ? page.dark : false, 'flex flex-col gap-5')}</div></div>
       </main>);
   }
   const sidePanel = showSide ? sideCol(cn(narrow ? 'p-6' : 'w-1/2 p-12', d.layout === 'full' && 'bg-transparent')) : null;
   return (
-    <main className={root} style={d.layout === 'full' ? page.style : undefined}>
+    <main className={cn(root, d.layout === 'full' && 'overflow-hidden')} style={d.layout === 'full' ? page.style : undefined}>
+      {d.layout === 'full' && <BgVideo bg={d.page.type === 'white' ? { type: 'brand' } : d.page} />}
       {corner}
       {d.layout === 'split-right' && !narrow ? <>{mainCol}{sidePanel}</> : <>{sidePanel}{mainCol}</>}
     </main>);

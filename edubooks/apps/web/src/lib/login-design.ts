@@ -1,7 +1,7 @@
 /** The sign-in page design (Super admin → Branding → Login page). The server checks every field (login-design.ts). */
-export type BlockType = 'logo' | 'heading' | 'text' | 'image' | 'highlights' | 'button' | 'contact' | 'install' | 'register' | 'spacer' | 'form';
+export type BlockType = 'logo' | 'heading' | 'text' | 'image' | 'video' | 'highlights' | 'button' | 'contact' | 'install' | 'register' | 'spacer' | 'form';
 export type Zone = 'side' | 'main';
-export interface Bg { type: 'brand' | 'color' | 'gradient' | 'image' | 'white'; color?: string; color2?: string; image?: string; dim?: number; angle?: number }
+export interface Bg { type: 'brand' | 'color' | 'gradient' | 'image' | 'video' | 'white'; color?: string; color2?: string; image?: string; video?: string; dim?: number; angle?: number }
 export interface Block { id: string; type: BlockType; zone: Zone; props: Record<string, any> }
 export interface LoginDesign {
   v?: number; layout: 'split-left' | 'split-right' | 'center' | 'full';
@@ -32,6 +32,7 @@ export const BLOCKS: Record<Exclude<BlockType, 'form'>, { label: string; icon: s
   heading: { label: 'Heading', icon: '🔠', make: () => ({ text: 'Welcome back!', size: 'xl', align: 'left' }) },
   text: { label: 'Text', icon: '📝', make: () => ({ text: 'Write something for your schools here.', size: 'md', align: 'left' }) },
   image: { label: 'Picture', icon: '🖼️', make: () => ({ height: 220, fit: 'cover', rounded: true, align: 'center' }) },
+  video: { label: 'Video', icon: '🎬', make: () => ({ height: 240, rounded: true, autoplay: true, controls: false, loop: true, align: 'center' }) },
   highlights: { label: 'Bullet points', icon: '✅', make: () => ({ items: ['Books and licences in one place', 'A joyful classroom for children', 'Safe and private'], icon: '✓', align: 'left' }) },
   button: { label: 'Link button', icon: '🔗', make: () => ({ label: 'Visit our website', url: 'https://', style: 'outline', align: 'left' }) },
   contact: { label: 'Contact details', icon: '☎️', make: () => ({ align: 'left' }) },
@@ -41,3 +42,4 @@ export const BLOCKS: Record<Exclude<BlockType, 'form'>, { label: string; icon: s
 };
 export const blockLabel = (t: BlockType) => (t === 'form' ? 'Sign-in form' : BLOCKS[t].label);
 export const imageUrl = (id?: string) => (id ? `/api/branding/login-image/${id}` : '');
+export const videoUrl = (id?: string) => (id ? `/api/branding/login-video/${id}` : '');
