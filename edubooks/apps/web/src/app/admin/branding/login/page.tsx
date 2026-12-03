@@ -8,7 +8,7 @@ import { useBranding } from '@/lib/branding';
 import { Button, Card, Confirm, ErrorBox, Field, Input, Select, Textarea, cn } from '@/components/ui';
 import { useToast } from '@/components/ui/toast';
 import { LoginLayout } from '@/components/login-layout';
-import { BLOCKS, Bg, Block, BlockType, DEFAULT_DESIGN, LoginDesign, Zone, blockLabel, uid, videoUrl } from '@/lib/login-design';
+import { BLOCKS, Bg, Block, BlockType, DEFAULT_DESIGN, LoginDesign, Zone, blockLabel, deriveMobile, uid, videoUrl } from '@/lib/login-design';
 import { uploadBig } from '@/lib/big-upload';
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -38,12 +38,17 @@ export default function LoginDesigner() {
   useEffect(() => { const f = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); }; window.addEventListener('beforeunload', f); return () => window.removeEventListener('beforeunload', f); }, [dirty]);
 
   const update = (fn: (x: LoginDesign) => void) => setD((x) => { const y = clone(x); fn(y); return y; });
-  const selBlock = d.blocks.find((b) => b.id === sel) ?? null;
-  const setProps = (patch: Record<string, any>) => sel && update((x) => { const b = x.blocks.find((q) => q.id === sel); if (b) b.props = { ...b.props, ...patch }; });
+  // The phone has its own design (one panel, one column); the switch above the preview chooses which one is edited.
+  const phone = device === 'phone';
+  const holder = (x: LoginDesign): { blocks: Block[] } => (phone ? x.mobile! : x);
+  const cur = phone ? d.mobile?.blocks ?? [] : d.blocks;
+  useEffect(() => { if (phone && !d.mobile) update((x) => { x.mobile = deriveMobile(x); }); setSel(null); }, [phone]); // eslint-disable-line react-hooks/exhaustive-deps
+  const selBlock = cur.find((b) => b.id === sel) ?? null;
+  const setProps = (patch: Record<string, any>) => sel && update((x) => { const b = holder(x).blocks.find((q) => q.id === sel); if (b) b.props = { ...b.props, ...patch }; });
 
   /** Puts a block at a place in a zone (the order inside the zone is the order in the list). */
-  const place = (x: LoginDesign, b: Block, zone: Zone, index: number) => {
-    b.zone = b.type === 'form' ? 'main' : zone;
+  const place = (x: { blocks: Block[] }, b: Block, zone: Zone, index: number) => {
+    b.zone = b.type === 'form' || phone ? 'main' : zone;
     const inZone = x.blocks.filter((q) => q.zone === b.zone && q.id !== b.id);
     const before = inZone[index];
     x.blocks = x.blocks.filter((q) => q.id !== b.id);
@@ -52,13 +57,13 @@ export default function LoginDesigner() {
   };
   const doDrop = (zone: Zone, index: number) => {
     const g = drag.current; drag.current = null; setDrop(null); if (!g) return;
-    if (g.kind === 'new') { if (g.type === 'form') return; const b: Block = { id: uid(), type: g.type, zone, props: BLOCKS[g.type].make() }; update((x) => place(x, b, zone, index)); setSel(b.id); }
-    else update((x) => { const b = x.blocks.find((q) => q.id === g.id); if (b) place(x, b, zone, index); });
+    if (g.kind === 'new') { if (g.type === 'form') return; const b: Block = { id: uid(), type: g.type, zone, props: BLOCKS[g.type].make() }; update((x) => place(holder(x), b, zone, index)); setSel(b.id); }
+    else update((x) => { const h = holder(x); const b = h.blocks.find((q) => q.id === g.id); if (b) place(h, b, zone, index); });
   };
-  const addBlock = (type: Exclude<BlockType, 'form'>) => { const b: Block = { id: uid(), type, zone: 'main', props: BLOCKS[type].make() }; update((x) => place(x, b, d.layout === 'center' ? 'main' : 'side', 999)); setSel(b.id); };
-  const move = (dir: -1 | 1) => sel && update((x) => { const b = x.blocks.find((q) => q.id === sel)!; const z = x.blocks.filter((q) => q.zone === b.zone); const i = z.indexOf(b); if (i + dir < 0 || i + dir >= z.length) return; place(x, b, b.zone, dir > 0 ? i + 1 : i - 1); });
-  const swapZone = () => sel && update((x) => { const b = x.blocks.find((q) => q.id === sel)!; if (b.type !== 'form') place(x, b, b.zone === 'side' ? 'main' : 'side', 999); });
-  const remove = () => { if (!selBlock || selBlock.type === 'form') return; update((x) => { x.blocks = x.blocks.filter((q) => q.id !== sel); }); setSel(null); };
+  const addBlock = (type: Exclude<BlockType, 'form'>) => { const b: Block = { id: uid(), type, zone: 'main', props: BLOCKS[type].make() }; update((x) => place(holder(x), b, phone || d.layout === 'center' ? 'main' : 'side', phone ? 0 : 999)); setSel(b.id); };
+  const move = (dir: -1 | 1) => sel && update((x) => { const h = holder(x); const b = h.blocks.find((q) => q.id === sel)!; const z = h.blocks.filter((q) => q.zone === b.zone); const i = z.indexOf(b); if (i + dir < 0 || i + dir >= z.length) return; place(h, b, b.zone, dir > 0 ? i + 1 : i - 1); });
+  const swapZone = () => sel && !phone && update((x) => { const b = x.blocks.find((q) => q.id === sel)!; if (b.type !== 'form') place(x, b, b.zone === 'side' ? 'main' : 'side', 999); });
+  const remove = () => { if (!selBlock || selBlock.type === 'form') return; update((x) => { const h = holder(x); h.blocks = h.blocks.filter((q) => q.id !== sel); }); setSel(null); };
 
   const save = async () => {
     setBusy(true); setErr(null);
@@ -88,11 +93,11 @@ export default function LoginDesigner() {
         onDrop: (e: React.DragEvent) => { e.preventDefault(); doDrop(zone, indexAt(zone, e.clientY)); },
         className: cn('min-h-24 rounded-xl outline-2 outline-offset-4 transition-[outline-color]', drop?.zone === zone ? 'outline-dashed outline-fuchsia-400' : 'outline-transparent'),
       } as any,
-      extra: drop?.zone === zone && drop.index >= d.blocks.filter((b) => b.zone === zone).length ? line : null,
+      extra: drop?.zone === zone && drop.index >= cur.filter((b) => b.zone === zone).length ? line : null,
       empty: <div className="grid min-h-24 w-full place-items-center rounded-xl border-2 border-dashed border-current/30 p-4 text-center text-sm opacity-70">Drag parts here</div>,
     }),
     block: (b: Block, node: React.ReactNode) => {
-      const i = d.blocks.filter((q) => q.zone === b.zone).indexOf(b);
+      const i = cur.filter((q) => q.zone === b.zone).indexOf(b);
       return (
         <div data-block={b.id} className="relative w-full">
           {drop?.zone === b.zone && drop.index === i && line}
@@ -125,7 +130,7 @@ export default function LoginDesigner() {
         <h1 className="text-2xl font-bold text-slate-900">Login page designer</h1>
         <div className="flex-1" />
         <div className="flex rounded-lg bg-slate-100 p-0.5" role="radiogroup" aria-label="Preview size">
-          {([['desktop', Monitor, 'Computer'], ['phone', Smartphone, 'Phone']] as const).map(([k, I, l]) => <button key={k} role="radio" aria-checked={device === k} onClick={() => setDevice(k)} className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium', device === k ? 'bg-white text-slate-900 shadow' : 'text-slate-600')}><I className="size-4" />{l}</button>)}
+          {([['desktop', Monitor, 'Computer & tablet'], ['phone', Smartphone, 'Phone']] as const).map(([k, I, l]) => <button key={k} role="radio" aria-checked={device === k} onClick={() => setDevice(k)} className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium', device === k ? 'bg-white text-slate-900 shadow' : 'text-slate-600')}><I className="size-4" />{l}</button>)}
         </div>
         <a href="/login" target="_blank" rel="noopener" className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"><ExternalLink className="size-4" />Open the sign-in page</a>
         <Button variant="ghost" onClick={() => setReset(true)}><RotateCcw className="size-4" />Standard design</Button>
@@ -146,7 +151,7 @@ export default function LoginDesigner() {
                   className="flex cursor-grab flex-col items-center gap-1 rounded-xl border border-slate-200 bg-white p-2.5 text-center text-xs font-medium text-slate-700 hover:border-fuchsia-300 hover:bg-fuchsia-50 active:cursor-grabbing">
                   <span className="text-xl">{BLOCKS[k].icon}</span>{BLOCKS[k].label}</button>))}
             </div>
-          </>) : <PageSettings d={d} update={update} />}
+          </>) : phone ? (d.mobile ? <PhoneSettings d={d} update={update} /> : null) : <PageSettings d={d} update={update} />}
         </Card>
 
         {/* middle: the live preview */}
@@ -163,11 +168,11 @@ export default function LoginDesigner() {
         <Card className="space-y-4 self-start p-4">
           {!selBlock ? <p className="text-sm text-slate-500">Click a part on the page to change it. The sign-in form always stays; everything else can be moved, changed or removed.</p> : (<>
             <div className="flex items-center gap-2"><span className="text-lg">{selBlock.type === 'form' ? '🔐' : BLOCKS[selBlock.type].icon}</span><b className="flex-1">{blockLabel(selBlock.type)}</b>
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{selBlock.zone === 'side' ? (d.layout === 'center' ? 'Above the card' : 'Side panel') : 'Form column'}</span></div>
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{phone ? 'Phone' : selBlock.zone === 'side' ? (d.layout === 'center' ? 'Above the card' : 'Side panel') : 'Form column'}</span></div>
             <div className="flex flex-wrap gap-1.5">
               <Button size="sm" variant="secondary" onClick={() => move(-1)} aria-label="Move up"><ArrowUp className="size-4" /></Button>
               <Button size="sm" variant="secondary" onClick={() => move(1)} aria-label="Move down"><ArrowDown className="size-4" /></Button>
-              {selBlock.type !== 'form' && <Button size="sm" variant="secondary" onClick={swapZone}><ArrowLeftRight className="size-4" />{selBlock.zone === 'side' ? 'To the form column' : d.layout === 'center' ? 'Above the card' : 'To the side panel'}</Button>}
+              {selBlock.type !== 'form' && !phone && <Button size="sm" variant="secondary" onClick={swapZone}><ArrowLeftRight className="size-4" />{selBlock.zone === 'side' ? 'To the form column' : d.layout === 'center' ? 'Above the card' : 'To the side panel'}</Button>}
               {selBlock.type !== 'form' && <Button size="sm" variant="ghost" onClick={remove}><Trash2 className="size-4 text-rose-600" />Remove</Button>}
             </div>
             <BlockSettings b={selBlock} set={setProps} />
@@ -253,7 +258,7 @@ function BlockSettings({ b, set }: { b: Block; set: (p: Record<string, any>) => 
       <Field label={`Height: ${p.height}px`}><input type="range" min={80} max={600} value={p.height ?? 240} onChange={(e) => set({ height: Number(e.target.value) })} className="w-full accent-fuchsia-600" /></Field>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={p.autoplay !== false} onChange={(e) => set({ autoplay: e.target.checked })} />Play by itself (without sound)</label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!p.controls} onChange={(e) => set({ controls: e.target.checked })} />Show play / sound buttons</label>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={p.loop !== false} onChange={(e) => set({ loop: e.target.checked })} />Play again and again</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={p.loop !== false} onChange={(e) => set({ loop: e.target.checked })} />Play again and again (off: stops on its last picture)</label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={p.rounded !== false} onChange={(e) => set({ rounded: e.target.checked })} />Rounded corners and shadow</label>
       <Align v={p.align} set={(align) => set({ align })} /></>);
     case 'highlights': return (<>
@@ -284,10 +289,32 @@ function BgSettings({ label, bg, set, allowWhite }: { label: string; bg: Bg; set
         {bg.type === 'gradient' && <><Input type="color" className="h-9 w-14 p-1" value={bg.color2 ?? '#0ea5e9'} onChange={(e) => set({ ...bg, color2: e.target.value })} />
           <Input type="number" min={0} max={360} step={15} className="h-9 w-20" aria-label="Direction (degrees)" value={bg.angle ?? 135} onChange={(e) => set({ ...bg, angle: Number(e.target.value) })} />°</>}</div>}
       {bg.type === 'video' && <><VideoButton value={bg.video} onChange={(video) => set({ ...bg, video })} />
+        <label className="flex items-start gap-2 text-sm text-slate-700"><input type="checkbox" className="mt-1" checked={bg.loop !== false} onChange={(e) => set({ ...bg, loop: e.target.checked })} /><span>Play again and again (loop)<span className="block text-xs text-slate-500">Off: the video plays once and stops on its last picture.</span></span></label>
         <Field label={`Darken the video: ${bg.dim ?? 30}%`} hint="So white text on it stays easy to read"><input type="range" min={0} max={80} value={bg.dim ?? 30} onChange={(e) => set({ ...bg, dim: Number(e.target.value) })} className="w-full accent-fuchsia-600" /></Field>
-        <p className="text-xs text-slate-500">The video plays silently and loops. People whose device asks for less motion see a still picture.</p></>}
+        <p className="text-xs text-slate-500">The video plays silently. People whose device asks for less motion see a still picture.</p></>}
       {bg.type === 'image' && <><PictureButton value={bg.image} onChange={(image) => set({ ...bg, image })} label="Upload a picture" />
         <Field label={`Darken the picture: ${bg.dim ?? 30}%`} hint="So white text on it stays easy to read"><input type="range" min={0} max={80} value={bg.dim ?? 30} onChange={(e) => set({ ...bg, dim: Number(e.target.value) })} className="w-full accent-fuchsia-600" /></Field></>}
+    </div>);
+}
+
+/** The phone's own page: one panel only — its background (a video works well) and the sign-in form's card. */
+function PhoneSettings({ d, update }: { d: LoginDesign; update: (fn: (x: LoginDesign) => void) => void }) {
+  const m = d.mobile!;
+  return (
+    <div className="space-y-4">
+      <p className="rounded-lg bg-sky-50 p-2.5 text-xs text-sky-900">📱 Phones have their <b>own design</b>: one panel only (no left and right side). Parts stand in one column on the background. Computers and tablets keep the two-sided design.</p>
+      <BgSettings label="Background" bg={m.page} set={(page) => update((x) => { x.mobile!.page = page; })} allowWhite />
+      <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+        <div className="text-sm font-semibold text-slate-800">Sign-in form</div>
+        <Field label="Card"><Select value={m.card.style} onChange={(e) => update((x) => { x.mobile!.card.style = e.target.value as LoginDesign['card']['style']; })}><option value="plain">No card</option><option value="white">White card</option><option value="glass">Frosted glass card</option></Select></Field>
+        {m.card.style !== 'plain' && <Field label={`Corner roundness: ${m.card.radius}px`}><input type="range" min={0} max={32} value={m.card.radius} onChange={(e) => update((x) => { x.mobile!.card.radius = Number(e.target.value); })} className="w-full accent-fuchsia-600" /></Field>}
+        <ColorPick label="Button colour" v={m.card.button} set={(c) => update((x) => { x.mobile!.card.button = c; })} clear="Brand colour" />
+      </div>
+      <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+        <div className="text-sm font-semibold text-slate-800">Start again</div>
+        <Button size="sm" variant="secondary" className="w-full" onClick={() => update((x) => { x.mobile = deriveMobile(x, true); })}>From the computer design (with its side panel)</Button>
+        <Button size="sm" variant="ghost" className="w-full" onClick={() => update((x) => { x.mobile = deriveMobile(x, false); })}>Only the form and contact details</Button>
+      </div>
     </div>);
 }
 
@@ -310,6 +337,6 @@ function PageSettings({ d, update }: { d: LoginDesign; update: (fn: (x: LoginDes
         {d.card.style !== 'plain' && <Field label={`Corner roundness: ${d.card.radius}px`}><input type="range" min={0} max={32} value={d.card.radius} onChange={(e) => update((x) => { x.card.radius = Number(e.target.value); })} className="w-full accent-fuchsia-600" /></Field>}
         <ColorPick label="Button colour" v={d.card.button} set={(c) => update((x) => { x.card.button = c; })} clear="Brand colour" />
       </div>
-      <label className="flex items-start gap-2 text-sm text-slate-700"><input type="checkbox" className="mt-1" checked={d.sideOnPhone} onChange={(e) => update((x) => { x.sideOnPhone = e.target.checked; })} />Show the side panel on phones too (above the form)</label>
+      <p className="text-xs text-slate-500">📱 Phones have their own design — switch the preview to <b>Phone</b> to design it.</p>
     </div>);
 }

@@ -1,3 +1,13 @@
+# What's new in Knowledge Gate 1.4.50
+
+## 📱 Separate sign-in page design for phones (Branding → Design the login page)
+- **Computer & tablet** and **Phone** now have their **own designs**: switch the preview at the top of the designer and change each one on its own.
+- **Phone: one panel only** — no left and right side. The background (colour, picture or **moving video**) fills the screen and the parts stand in one column on it; the sign-in form sits on its card. Drag parts in and move them just like on the computer. **Start again** makes the phone design from the computer design (with its side panel and background) or only with the form.
+- **Computers and tablets** keep the two-sided design — tablets now get both sides too (before, a tablet held upright got the phone view).
+
+## ⏹ Videos can play once
+- A **background video** has a new option **Play again and again (loop)**. Switched off, the video plays once and **stops on its last picture**. (The video part already had this option; it now says so.)
+
 # What's new in Knowledge Gate 1.4.49
 
 ## 🎬 Videos on the sign-in page (Branding → Design the login page)

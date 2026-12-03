@@ -68,6 +68,22 @@ describe('Login page designer: the super admin designs the sign-in page; everyon
     expect((await admin.put('/api/branding/login-design').send({ design: { side: { type: 'video', video: 'abcdef0123456789' }, blocks: [] } })).status).toBe(400);
   });
 
+  it('phones have their own design: one panel, one column (all parts in it), its own background; videos can play once', async () => {
+    const r = await admin.put('/api/branding/login-design').send({ design: {
+      layout: 'split-left', side: { type: 'brand' }, blocks: [{ id: 'h', type: 'heading', zone: 'side', props: { text: 'Computer' } }],
+      mobile: { page: { type: 'color', color: '#123456', loop: false }, card: { style: 'glass' },
+        blocks: [{ id: 'p', type: 'heading', zone: 'side', props: { text: 'Phone only' } }, { id: 'f', type: 'form' }, { id: 'f2', type: 'form', zone: 'side' }] } } });
+    expect(r.status).toBe(200);
+    const m = r.body.loginDesign.mobile;
+    expect(m.page).toMatchObject({ type: 'color', color: '#123456', loop: false });
+    expect(m.card.style).toBe('glass');
+    expect(m.blocks.every((b: any) => b.zone === 'main')).toBe(true); // one column only
+    expect(m.blocks.filter((b: any) => b.type === 'form')).toHaveLength(1);
+    expect(m.blocks.find((b: any) => b.id === 'p').props.text).toBe('Phone only');
+    expect(r.body.loginDesign.blocks.some((b: any) => b.props?.text === 'Phone only')).toBe(false); // the computer design is separate
+    expect(r.body.loginDesign.side.loop).toBe(true); // backgrounds loop unless switched off
+  });
+
   it('only the super admin can change it, and it can go back to the standard page', async () => {
     expect((await editor.put('/api/branding/login-design').send({ design: { layout: 'center', blocks: [] } })).status).toBe(403);
     const r = await admin.put('/api/branding/login-design').send({ design: null });

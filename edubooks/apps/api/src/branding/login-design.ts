@@ -22,7 +22,7 @@ const videoLink = (v: unknown) => { const s = link(v); return s && /^https:\/\/(
 
 function background(v: any, d: { type: (typeof BG)[number] }) {
   const o = v && typeof v === 'object' ? v : {};
-  return { type: pick(o.type, BG, d.type), color: color(o.color), color2: color(o.color2), image: img(o.image), video: vid(o.video), dim: num(o.dim, 0, 80, 30), angle: num(o.angle, 0, 360, 135) };
+  return { type: pick(o.type, BG, d.type), color: color(o.color), color2: color(o.color2), image: img(o.image), video: vid(o.video), dim: num(o.dim, 0, 80, 30), angle: num(o.angle, 0, 360, 135), loop: o.loop !== false };
 }
 
 function props(type: BlockType, p: any) {
@@ -42,39 +42,49 @@ function props(type: BlockType, p: any) {
   }
 }
 
-export function sanitizeLoginDesign(d: any) {
-  const o = d && typeof d === 'object' ? d : {};
+/** The parts of one design, cleaned; exactly one sign-in form, always in the form column (onlyMain: phone design). */
+function cleanBlocks(list: unknown, onlyMain = false) {
   const seen = new Set<string>();
-  const blocks = (Array.isArray(o.blocks) ? o.blocks : []).slice(0, 30).map((b: any) => {
+  const blocks = (Array.isArray(list) ? list : []).slice(0, 30).map((b: any) => {
     const type = pick(b?.type, BLOCK_TYPES, 'text');
     let id = typeof b?.id === 'string' && /^[a-z0-9]{1,16}$/i.test(b.id) ? b.id : Math.random().toString(36).slice(2, 10);
     while (seen.has(id)) id = Math.random().toString(36).slice(2, 10); seen.add(id);
-    return { id, type, zone: type === 'form' ? 'main' : pick(b?.zone, ['side', 'main'] as const, 'main'), props: props(type, b?.props) };
+    return { id, type, zone: type === 'form' || onlyMain ? 'main' : pick(b?.zone, ['side', 'main'] as const, 'main'), props: props(type, b?.props) };
   });
-  // exactly one sign-in form, always in the form column
   const forms = blocks.filter((b: any) => b.type === 'form');
   const kept = blocks.filter((b: any) => b.type !== 'form');
   const form = forms[0] ?? { id: 'form', type: 'form', zone: 'main', props: props('form', {}) };
   const firstMain = kept.findIndex((b: any) => b.zone === 'main');
   const at = forms[0] ? blocks.filter((b: any) => b.type !== 'form' || b === forms[0]).indexOf(forms[0]) : firstMain < 0 ? kept.length : firstMain;
   kept.splice(Math.max(0, at), 0, form);
-  const c = o.card && typeof o.card === 'object' ? o.card : {};
+  return kept;
+}
+function cleanCard(v: any, d: 'plain' | 'white' | 'glass') {
+  const c = v && typeof v === 'object' ? v : {};
+  return { style: pick(c.style, ['plain', 'white', 'glass'] as const, d), radius: num(c.radius, 0, 32, 16), width: pick(c.width, ['sm', 'md', 'lg'] as const, 'sm'), button: color(c.button) };
+}
+
+export function sanitizeLoginDesign(d: any) {
+  const o = d && typeof d === 'object' ? d : {};
+  const m = o.mobile && typeof o.mobile === 'object' ? o.mobile : null;
   return {
-    v: 1,
+    v: 2,
     layout: pick(o.layout, LAYOUTS, 'split-left'),
     page: background(o.page, { type: 'white' }),
     side: background(o.side, { type: 'brand' }),
-    card: { style: pick(c.style, ['plain', 'white', 'glass'] as const, 'plain'), radius: num(c.radius, 0, 32, 16), width: pick(c.width, ['sm', 'md', 'lg'] as const, 'sm'), button: color(c.button) },
+    card: cleanCard(o.card, 'plain'),
     sideOnPhone: !!o.sideOnPhone,
     sideAlign: pick(o.sideAlign, ['top', 'center', 'spread'] as const, 'spread'),
-    blocks: kept,
+    blocks: cleanBlocks(o.blocks),
+    // the phone design: one panel only — a background and one column of parts
+    mobile: m ? { page: background(m.page, { type: 'brand' }), card: cleanCard(m.card, 'glass'), blocks: cleanBlocks(m.blocks, true) } : null,
   };
 }
 
 /** The pictures and videos a design uses (the ones not used any more are forgotten). */
 export function mediaOf(d: ReturnType<typeof sanitizeLoginDesign>) {
   const images = new Set<string>(); const videos = new Set<string>();
-  for (const bg of [d.page, d.side]) { if (bg.image) images.add(bg.image); if (bg.video) videos.add(bg.video); }
-  for (const b of d.blocks) { const p = b.props as any; if (p.image) images.add(p.image); if (p.video) videos.add(p.video); }
+  for (const bg of [d.page, d.side, ...(d.mobile ? [d.mobile.page] : [])]) { if (bg.image) images.add(bg.image); if (bg.video) videos.add(bg.video); }
+  for (const b of [...d.blocks, ...(d.mobile?.blocks ?? [])]) { const p = b.props as any; if (p.image) images.add(p.image); if (p.video) videos.add(p.video); }
   return { images, videos };
 }

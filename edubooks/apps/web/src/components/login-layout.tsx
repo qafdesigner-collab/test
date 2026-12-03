@@ -8,7 +8,7 @@ import { cn } from '@/components/ui';
 import { InstallAppButton } from '@/components/install-app';
 import { LoginContact } from '@/components/company-card';
 import { useT } from '@/lib/i18n';
-import { Bg, Block, LoginDesign, Zone, imageUrl, videoUrl } from '@/lib/login-design';
+import { Bg, Block, LoginDesign, MobileDesign, Zone, deriveMobile, imageUrl, videoUrl } from '@/lib/login-design';
 import { embedUrl } from '@/components/training';
 
 /** Hooks the designer uses to make blocks draggable and zones droppable (the real sign-in page passes none). */
@@ -44,7 +44,8 @@ export function BgVideo({ bg }: { bg: Bg }) {
   if (bg.type !== 'video' || !bg.video) return null;
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-      <video key={bg.video} src={videoUrl(bg.video)} autoPlay={!still} muted loop playsInline preload="auto" className="absolute inset-0 size-full object-cover" />
+      {/* without looping it plays once and stays on its last picture */}
+      <video key={`${bg.video}-${bg.loop !== false}`} src={videoUrl(bg.video)} autoPlay={!still} muted loop={bg.loop !== false} playsInline preload="auto" className="absolute inset-0 size-full object-cover" />
       <div className="absolute inset-0" style={{ background: `rgba(0,0,0,${(bg.dim ?? 30) / 100})` }} />
     </div>);
 }
@@ -120,7 +121,8 @@ function BlockView({ b, dark, form, preview }: { b: Block; dark: boolean; form: 
 /** True on phone-sized screens (the real page; the designer passes its own choice). */
 export function useNarrow() {
   const [n, setN] = useState(false);
-  useEffect(() => { const m = window.matchMedia('(max-width: 1023px)'); const f = () => setN(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
+  // phones only: tablets get the computer design with both sides
+  useEffect(() => { const m = window.matchMedia('(max-width: 767px)'); const f = () => setN(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
   return n;
 }
 
@@ -129,6 +131,40 @@ export function useNarrow() {
  * Used by the real sign-in page and, with editor hooks, by the designer's live preview.
  */
 export function LoginLayout({ design: d, form, narrow, preview, editor, corner }: { design: LoginDesign; form: React.ReactNode; narrow: boolean; preview?: boolean; editor?: EditorHooks; corner?: React.ReactNode }) {
+  if (narrow) return <PhoneLayout m={d.mobile ?? deriveMobile(d)} form={form} preview={preview} editor={editor} corner={corner} />;
+  return <WideLayout design={d} form={form} narrow={false} preview={preview} editor={editor} corner={corner} />;
+}
+
+const cardClass = (style: string) => (style === 'white' ? 'bg-white p-7 shadow-xl ring-1 ring-black/5 sm:p-8' : style === 'glass' ? 'bg-white/85 p-7 shadow-2xl ring-1 ring-white/60 backdrop-blur-md sm:p-8' : '');
+
+/**
+ * The phone design: one panel only — the background (colour, picture or moving video) fills the screen and all the
+ * parts stand in one column on it; the sign-in form sits on its card.
+ */
+function PhoneLayout({ m, form, preview, editor, corner }: { m: MobileDesign; form: React.ReactNode; preview?: boolean; editor?: EditorHooks; corner?: React.ReactNode }) {
+  const brand = useBranding(); const bg = bgStyle(m.page, brand.primaryColor);
+  const hooks = editor?.zone('main');
+  const btnVars = m.card.button ? ({ '--color-brand-600': m.card.button, '--color-brand-700': m.card.button } as React.CSSProperties) : undefined;
+  return (
+    <main className={cn('relative flex w-full flex-col items-center overflow-hidden', preview ? 'min-h-full' : 'min-h-screen')} style={bg.style}>
+      <BgVideo bg={m.page} />
+      {corner}
+      <div {...hooks?.props} className={cn('relative flex w-full max-w-md flex-1 flex-col justify-center gap-5 px-5 pb-8 pt-16', hooks?.props.className)}>
+        {m.blocks.map((b) => {
+          const inCard = b.type === 'form' && m.card.style !== 'plain';
+          let node: React.ReactNode = <BlockView b={b} dark={inCard ? false : bg.dark} form={form} preview={preview} />;
+          if (inCard) node = <div className={cardClass(m.card.style)} style={{ borderRadius: m.card.radius, ...btnVars }}>{node}</div>;
+          else if (b.type === 'form') node = <div style={btnVars}>{node}</div>;
+          return <div key={b.id} className="w-full">{editor ? editor.block(b, node, bg.dark) : node}</div>;
+        })}
+        {!m.blocks.length && hooks?.empty}
+        {hooks?.extra}
+      </div>
+    </main>);
+}
+
+/** Computers and tablets: the side panel and the form column (or a card in the middle). */
+function WideLayout({ design: d, form, narrow, preview, editor, corner }: { design: LoginDesign; form: React.ReactNode; narrow: boolean; preview?: boolean; editor?: EditorHooks; corner?: React.ReactNode }) {
   const brand = useBranding();
   const page = bgStyle(d.layout === 'full' ? (d.page.type === 'white' ? { type: 'brand' } : d.page) : d.page, brand.primaryColor);
   const side = d.layout === 'full' ? page : bgStyle(d.side, brand.primaryColor);
@@ -172,7 +208,7 @@ export function LoginLayout({ design: d, form, narrow, preview, editor, corner }
         <div className={cn('relative w-full px-5', cardW)}><div className={cn('w-full', cardCls)} style={{ borderRadius: d.card.style === 'plain' ? undefined : d.card.radius, ...btnVars }}>{zone('main', d.card.style === 'plain' ? page.dark : false, 'flex flex-col gap-5')}</div></div>
       </main>);
   }
-  const sidePanel = showSide ? sideCol(cn(narrow ? 'p-6' : 'w-1/2 p-12', d.layout === 'full' && 'bg-transparent')) : null;
+  const sidePanel = showSide ? sideCol(cn(narrow ? 'p-6' : 'w-1/2 p-8 lg:p-12', d.layout === 'full' && 'bg-transparent')) : null;
   return (
     <main className={cn(root, d.layout === 'full' && 'overflow-hidden')} style={d.layout === 'full' ? page.style : undefined}>
       {d.layout === 'full' && <BgVideo bg={d.page.type === 'white' ? { type: 'brand' } : d.page} />}
