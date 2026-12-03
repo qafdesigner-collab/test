@@ -66,11 +66,40 @@ function Thumb({ doc, n, active, onPick }: { doc: PDFDoc; n: number; active: boo
  * A FlipHTML5-style flipbook from the book's PDF: pages curl from the corner as you drag or click, with a dark stage
  * and a toolbar (thumbnails, zoom, page sound, previous / next, search, auto flip, full screen).
  */
-/** The edges of the pages on each side of the book (more pages, thicker edge), like a real book lying open. */
-function pageStack(left: number, right: number) {
-  const n = (k: number) => Math.min(7, Math.ceil(Math.max(0, k) / 6));
-  const side = (k: number, dir: -1 | 1) => Array.from({ length: n(k) }, (_, i) => `${dir * (i + 1) * 1.6}px ${(i + 1) * 0.4}px 0 ${i % 2 ? '#d4d4d8' : '#f4f4f5'}`);
-  return [...side(left, -1), ...side(right, 1)].join(', ') || undefined;
+/**
+ * The body of the book under the pages: a hard cover board a little larger than the pages (with the spine showing
+ * when the book is closed), the stack of page edges on each side (thicker on the side with more pages) and the
+ * soft shadow the book throws on the table.
+ */
+function BookBody({ wide, pw, ph, left, right, before, after }: { wide: boolean; pw: number; ph: number; left: boolean; right: boolean; before: number; after: number }) {
+  const pad = Math.max(6, Math.round(ph * 0.014)); const W = wide ? pw * 2 : pw;
+  const closed = wide && right && !left; const backOnly = wide && left && !right;
+  const x0 = !wide ? -3 : closed ? pw - 4 : -pad; const x1 = !wide ? W + pad : backOnly ? pw + 4 : W + pad;
+  const t = (k: number) => Math.min(10, Math.max(k > 0 ? 2 : 0, Math.ceil(k / 3)));
+  const edge = (k: number, dir: -1 | 1) => {
+    const n = t(k); if (!n) return undefined;
+    const layers = Array.from({ length: n }, (_, i) => `${dir * (i + 1)}px ${(i + 1) * 0.75}px 0 ${i % 2 ? '#ddd9d0' : '#f7f5ef'}`);
+    layers.push(`${dir * (n + 1)}px ${(n + 1) * 0.75}px 0 #b9b3a7`, `${dir * (n + 2)}px ${(n + 2) * 0.75 + 2}px 6px rgba(0,0,0,.35)`);
+    return layers.join(', ');
+  };
+  // on phones (one page at a time) the binding is on the left, the remaining pages on the right
+  const leftK = wide ? before : 0; const rightK = wide ? after : Math.max(after, before ? 1 : 0);
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0">
+      {/* the cover board and the shadow on the table */}
+      <div className="absolute" style={{ left: x0, width: x1 - x0, top: -pad, height: ph + pad * 2 + 3, borderRadius: closed ? '3px 7px 7px 3px' : backOnly ? '7px 3px 3px 7px' : 7,
+        background: 'linear-gradient(160deg, #4a3f38 0%, #2f2723 55%, #241d1a 100%)',
+        boxShadow: '0 34px 60px -14px rgba(0,0,0,.75), 0 10px 22px -6px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.06), inset 0 1px 0 rgba(255,255,255,.12)' }}>
+        {/* the spine of the closed book, and the hinge in the middle of the open one */}
+        {closed && <div className="absolute inset-y-0 left-0 w-3 rounded-l-[3px] bg-gradient-to-r from-black/45 via-white/10 to-black/30" />}
+        {backOnly && <div className="absolute inset-y-0 right-0 w-3 rounded-r-[3px] bg-gradient-to-l from-black/45 via-white/10 to-black/30" />}
+        {wide && left && right && <div className="absolute inset-y-0 left-1/2 w-6 -translate-x-1/2 bg-gradient-to-r from-transparent via-black/50 to-transparent" />}
+      </div>
+      {/* the page edges */}
+      {wide && left && <div className="absolute top-0 left-0" style={{ width: pw, height: ph, boxShadow: edge(leftK, -1) }} />}
+      {right && <div className="absolute top-0" style={{ left: wide ? pw : 0, width: pw, height: ph, boxShadow: edge(rightK, 1) }} />}
+    </div>
+  );
 }
 
 export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, componentId, kid, games, onZoom, rtl = false, soundUrl }: {
@@ -116,13 +145,21 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
     const left = cover ? (idx % 2 === 1 ? idx : idx - 1) : (idx % 2 === 0 ? idx : idx - 1);
     return [left, left + 1].filter((i) => i >= 0 && i < order.length);
   }, [wide, layout, order.length]);
+  // which side of the open book a page index lies on: the cover sits alone on the right; on phones every page is a right-hand page
+  const sideOf = useCallback((i: number): 'L' | 'R' => (!wide ? 'R' : layout === 'COVER' ? (i % 2 === 1 ? 'L' : 'R') : (i % 2 === 0 ? 'L' : 'R')), [wide, layout]);
+  /** the front cover, and the back cover when it lies alone on the left at the end */
+  const isCover = useCallback((i: number) => wide && layout === 'COVER' && (i === 0 || (i === order.length - 1 && order.length % 2 === 0)), [wide, layout, order.length]);
   const [shownIdx, setShownIdx] = useState<number[]>([]);
   const swipeX = useRef<number | null>(null);
   useEffect(() => {
     if (!host.current || box.w < 50 || pw < 50) return;
     let cancelled = false; const made: { el: HTMLDivElement; n: number }[] = [];
-    for (const n of order) {
-      const d = document.createElement('div'); d.className = 'kg-page'; d.dataset.density = 'soft'; // every page curls like paper, the cover too (as in FlipHTML5 books)
+    for (const [i, n] of order.entries()) {
+      // which side of the open book this page lies on (the binding is on the other side), and whether it is a cover:
+      // covers are stiff board and turn without curling, the paper pages in between curl
+      const side = sideOf(i); const cover = isCover(i);
+      const d = document.createElement('div'); d.className = 'kg-page'; d.dataset.density = cover ? 'hard' : 'soft';
+      d.dataset.side = side; if (cover) d.dataset.cover = '1';
       d.style.background = '#fff';
       // clicks on page elements (videos, buttons) must not turn the page
       const keep = (e: Event) => { if ((e.target as HTMLElement)?.closest?.('[data-noflip]')) e.stopPropagation(); };
@@ -233,7 +270,7 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
     import('page-flip/dist/js/page-flip.module.js').then(({ PageFlip }: any) => {
       if (cancelled) return;
       const pf = new PageFlip(root, {
-        width: pw, height: ph, size: 'fixed', showCover: layout === 'COVER', usePortrait: true, drawShadow: true, maxShadowOpacity: 0.75,
+        width: pw, height: ph, size: 'fixed', showCover: layout === 'COVER', usePortrait: true, drawShadow: true, maxShadowOpacity: 0.62,
         flippingTime: 520, mobileScrollSupport: false, clickEventForward: true, showPageCorners: false, disableFlipByClick: true, useMouseEvents: false,
         startPage: Math.max(0, order.indexOf(startReal)), autoSize: false, minWidth: pw, maxWidth: pw, minHeight: ph, maxHeight: ph,
       });
@@ -248,7 +285,8 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
           const el = rd.innerShadow as HTMLElement | undefined; if (!el || el.style.display === 'none') return;
           const dir = rd.getDirection?.() === 0 ? 'to left' : 'to right';
           const o = Math.max(0, Math.min(1, Number(rd.shadow?.opacity ?? 0.5)));
-          el.style.background = `linear-gradient(${dir}, rgba(70,60,50,${(0.5 + o * 0.3).toFixed(2)}) 0%, rgba(0,0,0,${(0.22 * o + 0.08).toFixed(2)}) 1.4%, rgba(255,255,255,0.28) 3.2%, rgba(0,0,0,${(0.16 * o).toFixed(2)}) 10%, rgba(0,0,0,${(0.07 * o).toFixed(2)}) 40%, rgba(0,0,0,0) 100%)`;
+          // a narrow crease in the fold, then the bright curve of the paper, then clean paper (no wide grey band)
+          el.style.background = `linear-gradient(${dir}, rgba(50,40,30,${(0.42 + o * 0.25).toFixed(2)}) 0%, rgba(40,30,20,${(0.18 * o + 0.06).toFixed(2)}) 1.1%, rgba(255,255,255,0.34) 2.6%, rgba(255,255,255,0.1) 6%, rgba(0,0,0,${(0.08 * o).toFixed(2)}) 13%, rgba(0,0,0,${(0.03 * o).toFixed(2)}) 22%, rgba(0,0,0,0) 32%)`;
         };
       }
       const fc = pf.getFlipController?.(); const settings = pf.getSettings?.();
@@ -295,6 +333,10 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
     if (!auto) return; const t = setInterval(() => { if (current >= pages - (wide ? 1 : 0)) { setAuto(false); return; } go(1); }, 4500);
     return () => clearInterval(t);
   }, [auto, current, pages, wide, go]);
+  const sides = useMemo(() => {
+    if (!wide || !shownIdx.length) return { left: wide, right: true };
+    const v = shownIdx.map(sideOf); return { left: v.includes('L'), right: v.includes('R') };
+  }, [wide, shownIdx, sideOf]);
   const [panel, setPanel] = useState<'thumbs' | 'search' | null>(null);
   const near = (n: number) => Math.abs(n - current) <= (wide ? 4 : 3);
 
@@ -317,7 +359,10 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
   return (
     <div className="relative flex size-full flex-col bg-[radial-gradient(ellipse_at_center,#5b5b5b_0%,#3d3d3d_70%,#2f2f2f_100%)]">
       <div ref={stage} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-        <div ref={host} data-kg-book="" className="drop-shadow-2xl" style={{ boxShadow: pageStack(rtl ? pages - current : current - 1, rtl ? current - 1 : pages - current) }} />
+        <div className="relative" style={{ width: wide ? pw * 2 : pw, height: ph }}>
+          <BookBody wide={wide} pw={pw} ph={ph} left={sides.left} right={sides.right} before={rtl ? pages - current : current - 1} after={rtl ? current - 1 : pages - current} />
+          <div ref={host} data-kg-book="" className="relative" />
+        </div>
         {els.map(({ el, n }) => createPortal(
           <div className="absolute inset-0">
             {near(n) && <PageImage doc={doc} n={n} w={pw} h={ph} />}

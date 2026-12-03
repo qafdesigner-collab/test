@@ -49,3 +49,23 @@ body { @apply bg-slate-50 text-slate-800 antialiased; }
 .kg-fade-in { animation: kg-fade-in .2s ease-out both }
 .kg-pop-in { animation: kg-pop-in .22s ease-out both }
 @media (prefers-reduced-motion: reduce) { .kg-fade-in, .kg-pop-in { animation: none } }
+
+/* ---------- flipbook: real paper ----------
+   Each page carries its own shading, so it moves with the page while it turns:
+   the binding fold (pages curve down into the spine), a soft light falloff to the outer edge and fine paper fibres. */
+.kg-page::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 5; mix-blend-mode: multiply;
+  background-image:
+    var(--kg-fold),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .5 0 0 0 0 .42 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.kg-page[data-side='R'] { --kg-fold: linear-gradient(to right, rgba(40,30,20,.34) 0%, rgba(40,30,20,.16) 1.4%, rgba(40,30,20,.07) 4%, rgba(40,30,20,.02) 9%, rgba(0,0,0,0) 16%, rgba(0,0,0,0) 90%, rgba(40,30,20,.05) 100%); }
+.kg-page[data-side='L'] { --kg-fold: linear-gradient(to left, rgba(40,30,20,.34) 0%, rgba(40,30,20,.16) 1.4%, rgba(40,30,20,.07) 4%, rgba(40,30,20,.02) 9%, rgba(0,0,0,0) 16%, rgba(0,0,0,0) 90%, rgba(40,30,20,.05) 100%); }
+/* covers are board: a soft sheen and the hinge, no paper fold */
+.kg-page[data-cover='1']::after {
+  mix-blend-mode: normal;
+  background-image: linear-gradient(115deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,.05) 22%, rgba(255,255,255,0) 40%), linear-gradient(to right, rgba(0,0,0,.28) 0%, rgba(0,0,0,.1) 2.5%, rgba(255,255,255,.08) 3.4%, rgba(0,0,0,0) 6%);
+}
+.kg-page[data-cover='1'][data-side='L']::after {
+  background-image: linear-gradient(245deg, rgba(255,255,255,.12) 0%, rgba(255,255,255,0) 40%), linear-gradient(to left, rgba(0,0,0,.28) 0%, rgba(0,0,0,.1) 2.5%, rgba(255,255,255,.08) 3.4%, rgba(0,0,0,0) 6%);
+}

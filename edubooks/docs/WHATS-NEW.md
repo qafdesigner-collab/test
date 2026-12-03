@@ -1,3 +1,13 @@
+# What's new in Knowledge Gate 1.4.47
+
+## 📖 A flipbook that looks like a real book
+- **The binding**: the open pages curve down into the spine in the middle, with a soft shadow in the fold, and the outer edges catch a little light — the two pages no longer look like one flat sheet.
+- **Paper**: fine paper fibres and warm shading on every page.
+- **The book itself**: a hard cover board under the pages, a little larger than them, with the **spine** showing when the book is closed; the **page edges** show at the side and bottom (thicker on the side with more pages); and the book throws a soft **shadow on the table**.
+- **Stiff covers**: the front and back covers turn like hard board on a hinge; the pages in between curl like paper.
+- **Turning pages**: a narrow crease and a bright curve along the fold instead of a wide grey band, and a softer shadow on the page underneath.
+- Everything else works as before: pull a corner, click a corner, the arrows, thumbnails, search, sound and page elements.
+
 # What's new in Knowledge Gate 1.4.46
 
 ## 🗄️ Daily full backup (12:00 midnight UAE time)
