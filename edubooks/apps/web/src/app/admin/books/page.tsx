@@ -4,7 +4,7 @@ import { BookCover } from '@/components/book-cover';
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Library, Plus, Search } from 'lucide-react';
+import { FileSpreadsheet, Library, Plus, Search, UploadCloud } from 'lucide-react';
 import { api, fmtDate, qs } from '@/lib/api';
 import { COVER_COLORS, useGrades, useSubjects } from '@/lib/catalog';
 import { CurriculumGradePicker, CurriculumSelect, GradeOptions } from '@/components/curriculum';
@@ -85,7 +85,11 @@ function BooksPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="text-2xl font-semibold text-slate-900">Book packages</h1><p className="text-sm text-slate-500">Create books, arrange parts, units and lessons, and attach teaching resources.</p></div>
-        <Button onClick={() => setNewOpen(true)}><Plus className="size-4" />New book package</Button>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/books/waiting" className="inline-flex h-10 items-center gap-2 rounded-xl bg-amber-50 px-3 text-sm font-semibold text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100"><UploadCloud className="size-4" />Waiting for files</Link>
+          <Link href="/admin/books/import" className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"><FileSpreadsheet className="size-4" />Bulk books from Excel</Link>
+          <Button onClick={() => setNewOpen(true)}><Plus className="size-4" />New book package</Button>
+        </div>
       </div>
       <Card className="flex flex-wrap gap-3 p-4">
         <div className="relative min-w-56 flex-1"><Search className="pointer-events-none absolute left-3 top-3 size-4 text-slate-500" />

@@ -1,3 +1,18 @@
+# What's new in Knowledge Gate 1.4.54
+
+## 📚 Bulk books from Excel (Book Packages → Bulk books from Excel)
+- **Download template** — an Excel file with a **Books** sheet, a **Units and lessons** sheet and a **Help** sheet. Your own grades are already in the examples.
+- **Books sheet**: one row per book — Book name, Curriculum, Grade, Subject, Edition, Year, Cover colour, how many **Student Book parts**, and **Yes** under each part the book has (Homework Book, Workbook, Teacher Guide, Flashcards, Teacher Cards, Danglers, Posters, CD, Mobile App, Other).
+- **Units and lessons sheet** (optional): Book, Part (e.g. “Student Book Part 1”, “SB1”, “Workbook”), Unit, Lesson, pages. An empty cell means “same as the row above”, so a unit is typed only once.
+- **Upload and check**: nothing is saved until you press **Create**. Problems are shown row by row (for example a grade name that does not exist); new grades (when the curriculum is filled in) and new subjects are added for you.
+- Upload the **same file again later** to add new books or parts — books that already exist are kept and only what is missing is added.
+- The books are made as **drafts**, without files.
+
+## ⏳ Waiting for files (Book Packages → Waiting for files)
+- A list of **every book part that has no file yet**, grouped by book, with a search. Upload each part's PDF with one button.
+- **Drop many PDFs at once**: each file goes to the right book and part **by its name** — e.g. `English Explorers - Student Book Part 1.pdf`, `english_explorers_SB2.pdf`, `Maths Adventures WB.pdf`. Check or change every match, then **Upload all**. Choose whether new PDFs show as a **Flipbook** or as **PDF pages**.
+- A part leaves the list as soon as it has its file.
+
 # What's new in Knowledge Gate 1.4.53
 
 ## 🎨 Your sign-in page shows straight away
