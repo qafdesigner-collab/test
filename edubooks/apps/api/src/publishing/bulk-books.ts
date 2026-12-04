@@ -101,7 +101,7 @@ export class BulkBooksService {
       if (!gName) err('Grade is empty');
       else if (matches.length === 1) gradeId = matches[0].id;
       else if (matches.length > 1) err(`Grade “${gName}” is in more than one curriculum — fill in the Curriculum column.`);
-      else if (cur) { gradeKey = `${cur.id}|${norm(gName)}`; if (!newGrades.has(gradeKey)) { newGrades.set(gradeKey, { name: gName, curriculumId: cur.id }); } warn(`Grade “${gName}” will be added to ${cur.name}.`); }
+      else if (cur) { gradeKey = `${cur.id}|${norm(gName)}`; if (!newGrades.has(gradeKey)) { newGrades.set(gradeKey, { name: gName, curriculumId: cur.id }); warn(`Grade “${gName}” will be added to ${cur.name}.`); } }
       else err(`Grade “${gName}” was not found. Check the spelling, or fill in the Curriculum column to add it.`);
       if (!cur && gradeId) cur = curricula.find((c) => c.id === grades.find((g) => g.id === gradeId)!.curriculum_id);
       // subject: added when new
