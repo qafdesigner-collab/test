@@ -11,6 +11,7 @@ import { useToast } from '@/components/ui/toast';
 import { HotspotLayer } from '@/components/hotspots';
 import { PdfFlipbook, spreadOf, stepPage, usePageShapes, type FlipLayout } from '@/components/pdf-flip';
 import { PdfCurlbook } from '@/components/pdf-curl';
+import { CardDeck } from '@/components/card-deck';
 import { TutorPanel, useTutorStatus } from '@/components/tutor';
 import { ContentGuard, useProtection } from '@/components/content-guard';
 import { AppPanel } from '@/components/app-panel';
@@ -81,6 +82,11 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
   const [asBook, setAsBook] = useState(true);
   useEffect(() => { setAsBook(true); }, [comp?.id]);
   const pdfFlip = !flipMode && !!comp?.hasPdf && comp?.displayMode === 'FLIP' && asBook;
+  // flashcards, danglers…: every page is a card (stack, slideshow, collage, carousel…); a reader can switch to plain pages
+  const [asCards, setAsCards] = useState(true);
+  useEffect(() => { setAsCards(true); }, [comp?.id]);
+  const cardsMode = !flipMode && !!comp?.hasPdf && comp?.displayMode === 'CARDS';
+  const showCards = cardsMode && asCards && !editHot;
   const [wide, setWide] = useState(false);
   // the flipbook frame reports which page(s) are open (see FLIP_PAGE_REPORTER on the server), so Ask Owl uses exactly that page
   const flipRef = useRef<HTMLIFrameElement>(null); const [flipPages, setFlipPages] = useState<number[]>([]);
@@ -162,14 +168,14 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
   // Keyboard navigation.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if ((e.target as HTMLElement)?.tagName === 'INPUT' || showCards) return;
       // in a right-to-left flipbook the left arrow goes forward
       const fwd = pdfFlip && rtl ? 'ArrowLeft' : 'ArrowRight'; const back = pdfFlip && rtl ? 'ArrowRight' : 'ArrowLeft';
       if (e.key === fwd || e.key === 'PageDown') step(1);
       if (e.key === back || e.key === 'PageUp') step(-1);
     };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
-  }, [step, pdfFlip, rtl]);
+  }, [step, pdfFlip, rtl, showCards]);
 
   useEffect(() => { const f = () => setFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
   const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : shell.current?.requestFullscreen());
@@ -227,19 +233,25 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
             <button role="tab" aria-selected={asBook} onClick={() => setAsBook(true)} className={cn('rounded-lg px-3 py-1', asBook ? 'bg-white shadow-sm' : 'text-slate-700')}>📖 Book</button>
             <button role="tab" aria-selected={!asBook} onClick={() => setAsBook(false)} className={cn('rounded-lg px-3 py-1', !asBook ? 'bg-white shadow-sm' : 'text-slate-700')}>📄 Pages</button>
           </div>)}
+        {cardsMode && (
+          <div role="tablist" aria-label="View" className="flex rounded-xl bg-slate-100 p-1 text-sm font-medium">
+            <button role="tab" aria-selected={asCards} onClick={() => setAsCards(true)} className={cn('rounded-lg px-3 py-1', asCards ? 'bg-white shadow-sm' : 'text-slate-700')}>🃏 Cards</button>
+            <button role="tab" aria-selected={!asCards} onClick={() => setAsCards(false)} className={cn('rounded-lg px-3 py-1', !asCards ? 'bg-white shadow-sm' : 'text-slate-700')}>📄 Pages</button>
+          </div>)}
         {flipMode && flipUnits.length > 1 && (
           <select aria-label="Choose the unit" value={(flip.data as any)?.id ?? ''} onChange={(e) => setFlipUnit(e.target.value)}
             className={cn('h-9 max-w-[14rem] rounded-xl border border-slate-300 bg-white px-2 text-sm font-medium text-slate-800', kid && 'h-11 text-base font-bold')}>
             {flipUnits.map((u, i) => <option key={u.id} value={u.id}>{u.title ?? (comp?.type === 'CD' ? 'Main CD' : 'Main flipbook')}{u.title ? '' : ` (${i + 1})`}</option>)}
           </select>)}
         {!flipMode && comp?.type !== 'MOBILE_APP' && <>
+        {!showCards && <>
         <button className={btn} onClick={() => step(-1)} disabled={spread[0] <= 1} aria-label="Previous page"><ChevronLeft className="size-6" /></button>
         <label className="flex items-center gap-1 text-sm"><span className="sr-only">Page</span>
           <input type="number" min={1} max={pages} value={page} onChange={(e) => go(Number(e.target.value) || 1)} className="w-14 rounded-lg border border-slate-300 px-2 py-1 text-center" />
           <span className="text-slate-500">/ {pages}</span></label>
         <button className={btn} onClick={() => step(1)} disabled={spread[spread.length - 1] >= pages} aria-label="Next page"><ChevronRight className="size-6" /></button>
-        <span className="mx-1 h-6 w-px bg-slate-200" />
-        {!pdfFlip && <>
+        <span className="mx-1 h-6 w-px bg-slate-200" /></>}
+        {!pdfFlip && !showCards && <>
         <button className={btn} onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))} aria-label="Zoom out"><ZoomOut className="size-5" /></button>
         <span className="w-10 text-center text-xs tabular-nums text-slate-500">{Math.round(zoom * 100)}%</span>
         <button className={btn} onClick={() => setZoom((z) => Math.min(3, z + 0.25))} aria-label="Zoom in"><ZoomIn className="size-5" /></button></>}
@@ -295,6 +307,7 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
                   sandbox="allow-scripts allow-popups allow-forms allow-modals allow-pointer-lock allow-downloads allow-presentation" allow="fullscreen; autoplay" allowFullScreen referrerPolicy="no-referrer" /></ContentGuard>)
           : !comp?.hasPdf ? <div className="m-auto max-w-sm text-center text-slate-500"><FileText className="mx-auto mb-2 size-10" />This part has resources only — see the files listed for it.</div>
             : docError ? <div className="m-auto"><ErrorBox error={new Error(docError)} /></div>
+              : showCards ? (!doc ? <Spinner className="m-auto size-8" /> : <ContentGuard className="absolute inset-0"><CardDeck key={`${comp.id}-${docRev}`} doc={doc} page={page} onPage={setPage} componentId={comp.id} type={comp.type} kid={kid} rtl={rtl} /></ContentGuard>)
               : pdfFlip && doc && !editHot && (shape(page) > 1) === (shape(1) > 1) ? <ContentGuard className="absolute inset-0"><PdfCurlbook doc={doc} page={page} pages={pages} onPage={go} onWide={setWide} layout={layout} shape={shape}
                   componentId={comp.id} kid={kid} games={(b?.games ?? []).map((g: any) => ({ id: g.id, title: g.title }))} onZoom={() => setAsBook(false)}
                   rtl={rtl} soundUrl={b?.flipSound ? '/api/reader/flip-sound' : null} /></ContentGuard>

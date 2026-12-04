@@ -73,6 +73,13 @@ describe('Bulk books from a spreadsheet: books, parts, units and lessons; then t
     expect(after.length).toBe(w.length - 1);
   });
 
+  it('flashcards can be shown as cards (stack, slideshow, collage…)', async () => {
+    const w = (await admin.get(`/api/publishing/bulk/waiting?search=${tag}`).expect(200)).body;
+    const fc = w.find((x: any) => x.part === 'Flashcards');
+    await admin.patch(`/api/publishing/components/${fc.id}`).send({ displayMode: 'CARDS' }).expect(200);
+    await admin.patch(`/api/publishing/components/${fc.id}`).send({ displayMode: 'SPIN' }).expect(400);
+  });
+
   it('only publisher staff may use it', async () => {
     const t = await login(app, 'teacher1', 'Teacher@12345', 'SUN01');
     await t.get('/api/publishing/bulk/waiting').expect(403);

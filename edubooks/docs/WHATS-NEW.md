@@ -1,3 +1,20 @@
+# What's new in Knowledge Gate 1.4.55
+
+## 🃏 Cards view for flashcards, danglers and posters
+- When you upload a PDF there is a third choice next to **Flipbook** and **PDF**: **🃏 Show as cards**. Every page becomes one card. You can also switch an existing part on its book page (**Readers see it as: Flipbook · Cards · PDF pages**).
+- **Waiting for files**: tick **“Flashcards, danglers, teacher cards and posters as cards”** and those parts are made as cards automatically when you drop many PDFs.
+- In the reader, teachers and students switch the look at any time:
+  - **🃏 Card stack**: swipe the top card away; tap a card to turn it over (the back shows the words on it, or the next page when pages are front & back pairs).
+  - **▶️ Slideshow**: plays by itself every 2–12 seconds, with **Fade, Slide, Slow zoom, 3D turn or Drop in**.
+  - **🖼️ Collage**: all cards pinned on a wall like photos; tap one to bring it to the middle, or **🎲 Pick one** at random.
+  - **🎠 Carousel**: the cards stand in a 3D ring; drag to spin, or let it **turn by itself**.
+  - **🎐 Hanging**: danglers hang from a rope and swing gently; tap one to make it swing and grow.
+  - **🧩 Hide & guess**: the card is under coloured tiles; tap them away and guess the picture.
+  - **🔦 Spotlight**: a dark card with a torch; move it to show one part at a time.
+  - **🧠 Memory game**: find the matching pairs of cards.
+- **🔀 Mix** shuffles the cards, **🔊 Say it** reads each card aloud with the natural voice. Danglers open as **Hanging**, posters as **Slideshow**, other cards as **Card stack**; each device remembers the last look.
+- Cards stay view-only like every book, and work on phone, tablet and smart board.
+
 # What's new in Knowledge Gate 1.4.54
 
 ## 📚 Bulk books from Excel (Book Packages → Bulk books from Excel)

@@ -11,6 +11,8 @@ import { useToast } from '@/components/ui/toast';
 
 const NO_PDF = new Set(['CD', 'MOBILE_APP']); // these take a CD file or an app, added on the book's page
 type Mode = 'FLIP' | 'PDF';
+/** these parts are shown as cards (stack, slideshow, collage…) when “cards” is ticked */
+const CARD_TYPES = new Set(['FLASHCARDS', 'DANGLERS', 'TEACHER_CARDS', 'POSTERS']);
 type Job = { key: string; file: File; partId: string; state: 'ready' | 'sending' | 'done' | 'error'; pct: number; message?: string };
 
 /** Every book part that has no file yet. Upload one by one, or drop many PDFs at once — they go to the right part by their names. */
@@ -23,13 +25,17 @@ export default function WaitingForFilesPage() {
   const [mode, setModeState] = useState<Mode>('FLIP');
   useEffect(() => { try { const m = localStorage.getItem('kg-bulk-mode'); if (m === 'PDF' || m === 'FLIP') setModeState(m); } catch { /* private window */ } }, []);
   const setMode = (m: Mode) => { setModeState(m); try { localStorage.setItem('kg-bulk-mode', m); } catch { /* ignore */ } };
+  const [cards, setCardsState] = useState(true);
+  useEffect(() => { try { if (localStorage.getItem('kg-bulk-cards') === '0') setCardsState(false); } catch { /* private window */ } }, []);
+  const setCards = (v: boolean) => { setCardsState(v); try { localStorage.setItem('kg-bulk-cards', v ? '1' : '0'); } catch { /* ignore */ } };
   const [jobs, setJobs] = useState<Job[]>([]); const [over, setOver] = useState(false); const [running, setRunning] = useState(false);
   const pdfParts = useMemo(() => (all.data ?? []).filter((p) => !NO_PDF.has(p.type)), [all.data]);
 
   const refresh = () => ['waitingParts', 'packages', 'package', 'edition'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
   const sendOne = async (file: File, part: WaitingPart | string, onPct: (n: number) => void) => {
     const id = typeof part === 'string' ? part : part.id;
-    await api.patch(`/publishing/components/${id}`, { displayMode: mode }).catch(() => undefined);
+    const type = (typeof part === 'string' ? all.data?.find((p) => p.id === id) : part)?.type ?? '';
+    await api.patch(`/publishing/components/${id}`, { displayMode: cards && CARD_TYPES.has(type) ? 'CARDS' : mode }).catch(() => undefined);
     const uploadId = await uploadBig(file, (p) => onPct(Math.min(99, p.pct)));
     return api.post<any>(`/publishing/components/${id}/book-pdf-from-upload`, { uploadId });
   };
@@ -93,6 +99,7 @@ export default function WaitingForFilesPage() {
             {([['FLIP', '📖 Flipbook'], ['PDF', '📄 PDF pages']] as const).map(([m, l]) => (
               <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={cn('rounded-md px-3 py-1 font-medium', mode === m ? 'bg-brand-600 text-white' : 'text-slate-700 hover:bg-slate-50')}>{l}</button>))}
           </div>
+          <label className="flex items-center gap-1.5 font-medium text-slate-700"><input type="checkbox" checked={cards} onChange={(e) => setCards(e.target.checked)} className="size-4 rounded" />🃏 Flashcards, danglers, teacher cards and posters as cards</label>
           <span className="text-xs text-slate-500">You can change it for each part later on the book's page.</span>
         </div>
       </Card>
