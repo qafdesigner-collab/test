@@ -1,12 +1,12 @@
 'use client';
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Fingerprint, KeyRound, ScanFace, School } from 'lucide-react';
 import { passkeyError, passkeyOnHere, passkeySignIn, passkeySupported, registerPasskey } from '@/lib/passkey';
 import { api } from '@/lib/api';
 import { homeFor, Me } from '@/lib/session';
-import { useBranding } from '@/lib/branding';
+import { useBranding, type Branding } from '@/lib/branding';
 import { Button, ErrorBox, Field, Input } from '@/components/ui';
 import { LangScope, LangSwitch, useT } from '@/lib/i18n';
 import { LoginLayout, useNarrow } from '@/components/login-layout';
@@ -101,6 +101,11 @@ export default function LoginPage() { return <LangScope><LoginScreen /></LangSco
 
 function LoginScreen() {
   const b = useBranding(); const narrow = useNarrow();
+  // Wait for the saved design before drawing anything, so the built-in page never flashes first.
+  const q = useQuery({ queryKey: ['branding'], queryFn: () => api.get<Branding>('/branding'), staleTime: 5 * 60_000, retry: 1 });
+  const [mounted, setMounted] = useState(false); const [late, setLate] = useState(false);
+  useEffect(() => { setMounted(true); const id = setTimeout(() => setLate(true), 5000); return () => clearTimeout(id); }, []);
+  if (!mounted || (!q.isFetched && !late)) return <div className="grid min-h-dvh place-items-center bg-white" aria-busy="true"><span className="sr-only">Loading…</span><span className="kg-late"><span className="block size-8 animate-spin rounded-full border-[3px] border-slate-200 border-t-slate-400" /></span></div>;
   // the page the super admin designed (Branding → Login page), or the standard one
   const design = b.loginDesign ?? DEFAULT_DESIGN;
   return (

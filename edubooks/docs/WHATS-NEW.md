@@ -1,3 +1,9 @@
+# What's new in Knowledge Gate 1.4.53
+
+## 🎨 Your sign-in page shows straight away
+- The sign-in page no longer shows the standard page (with the default writing) for a moment before your own design. It now waits for **your design** and shows it directly — the computer design on computers and tablets, the phone design on phones.
+- On a slow connection a plain screen (with a small spinner after half a second) shows until the design has arrived.
+
 # What's new in Knowledge Gate 1.4.52
 
 ## 🔄 "New update available" on every phone, tablet and computer

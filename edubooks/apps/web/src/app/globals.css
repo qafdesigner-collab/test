@@ -69,3 +69,7 @@ body { @apply bg-slate-50 text-slate-800 antialiased; }
 .kg-page[data-cover='1'][data-side='L']::after {
   background-image: linear-gradient(245deg, rgba(255,255,255,.12) 0%, rgba(255,255,255,0) 40%), linear-gradient(to left, rgba(0,0,0,.28) 0%, rgba(0,0,0,.1) 2.5%, rgba(255,255,255,.08) 3.4%, rgba(0,0,0,0) 6%);
 }
+
+/* a loading spinner that only shows when loading takes a moment */
+@keyframes kgfade { to { opacity: 1; } }
+.kg-late { opacity: 0; animation: kgfade 0.2s 0.5s forwards; }
