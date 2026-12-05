@@ -9,6 +9,7 @@ import { api, fmtBytes, fmtDate, qs } from '@/lib/api';
 import { AUDIENCES, COMPONENT_TYPES, RESOURCE_TYPES } from '@/lib/catalog';
 import { Badge, Button, Card, Confirm, Dialog, EmptyState, ErrorBox, Field, Input, Select, Spinner, Textarea, cn } from '@/components/ui';
 import { useToast } from '@/components/ui/toast';
+import { FirstPagePicker } from '@/components/first-page';
 import { IndexMaker } from '@/components/index-maker';
 
 // ---------- types ----------
@@ -17,7 +18,7 @@ export interface Lesson { id: string; number: number; title: string; objectives:
 export interface Unit { id: string; number: number; title: string; description: string; componentId: string; lessons: Lesson[]; visibleTo?: Visible }
 export interface Flipbook { id: string; kind: 'HTML' | 'SWF'; entry: string; fileCount: number; totalBytes: number; originalName: string; skippedFiles: number; createdAt: string }
 export interface FlipUnit { id: string; unitTitle: string; sort: number; kind: 'HTML' | 'SWF'; fileCount: number; totalBytes: number; originalName: string; createdAt: string }
-export interface Component { id: string; type: string; title: string; visibleTo?: Visible; partNumber: number | null; description: string; pageCount: number | null; units: Unit[]; bookFile: { id: string; name: string; size: number } | null; flipbook: Flipbook | null; flipUnits?: FlipUnit[]; indexStatus: string; indexedPages: number; indexError: string | null; contentsSuggestion?: FoundContents | null; displayMode?: 'PDF' | 'FLIP' | 'CARDS'; flipLayout?: 'COVER' | 'PAIRS' | 'SINGLE'; readingDirection?: 'AUTO' | 'LTR' | 'RTL' }
+export interface Component { id: string; type: string; title: string; visibleTo?: Visible; partNumber: number | null; description: string; pageCount: number | null; units: Unit[]; bookFile: { id: string; name: string; size: number } | null; flipbook: Flipbook | null; flipUnits?: FlipUnit[]; indexStatus: string; indexedPages: number; indexError: string | null; contentsSuggestion?: FoundContents | null; displayMode?: 'PDF' | 'FLIP' | 'CARDS'; flipLayout?: 'COVER' | 'PAIRS' | 'SINGLE'; readingDirection?: 'AUTO' | 'LTR' | 'RTL'; firstPage?: number }
 export interface FoundContents { source: 'AI' | 'HEADINGS'; units: { number: number; title: string; page: number; lessons: { number: number; title: string; page: number; pageEnd?: number }[] }[]; foundAt: string; applied?: boolean; result?: string; running?: boolean; error?: string }
 export interface Resource {
   id: string; title: string; resourceType: string; audience: string; componentId: string | null; unitId: string | null; lessonId: string | null;
@@ -293,6 +294,8 @@ function BookPdf({ comp, editionId, editionStatus, readOnly }: { comp: Component
   const canUpload = !readOnly && (editionStatus === 'DRAFT' || !comp.bookFile);
   // after choosing the PDF: show it as a flipbook (page turn, with videos and elements) or as simple PDF pages?
   const [asking, setAsking] = useState<File | null>(null); const [indexing, setIndexing] = useState(false);
+  // which PDF page is page 1 of the printed book (asked after every upload; can be changed later)
+  const [firstAsk, setFirstAsk] = useState<null | 'upload' | 'edit'>(null);
   // the second, simple step for a flipbook: reading direction, page shape and cover
   const [flipQs, setFlipQs] = useState<{ dir: 'LTR' | 'RTL'; shape: 'PORTRAIT' | 'LANDSCAPE'; cover: boolean } | null>(null);
   useEffect(() => { if (!asking) setFlipQs(null); }, [asking]);
@@ -310,12 +313,13 @@ function BookPdf({ comp, editionId, editionStatus, readOnly }: { comp: Component
       const r = await api.post<any>(`/publishing/components/${comp.id}/book-pdf-from-upload`, { uploadId });
       toast(`Book PDF attached${mode === 'FLIP' ? ' as a flipbook' : mode === 'CARDS' ? ' as cards' : ''}${r.pages ? ` — ${r.pages} pages` : ''}${r.compressing && !r.reused ? '. It is being made smaller on the server — readers will get the light version in a few minutes.' : ''}`);
       ['edition', 'package', 'stats'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      setFirstAsk('upload');
     } catch (e: any) { toast(e.message, 'err'); } finally { setPct(null); }
   };
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3 text-sm">
       <BookOpen className="size-5 text-slate-500" />
-      <div className="min-w-0 flex-1">{comp.bookFile ? <><b>Digital pages:</b> <span className="text-slate-600">{comp.bookFile.name} · {fmtBytes(comp.bookFile.size)}{comp.pageCount ? ` · ${comp.pageCount} pages` : ''}</span></>
+      <div className="min-w-[16rem] flex-1">{comp.bookFile ? <><b>Digital pages:</b> <span className="text-slate-600">{comp.bookFile.name} · {fmtBytes(comp.bookFile.size)}{comp.pageCount ? ` · ${comp.pageCount} pages` : ''}</span></>
         : <span className="text-slate-500">No digital pages yet — upload the PDF of this part for the digital reader.</span>}</div>
       {pct !== null && <span className="text-xs text-slate-600">{pct}%</span>}
       {comp.bookFile && <a href={`/read/${editionId}?component=${comp.id}`} title="Open in the reader, press ✏️ Hotspots and drag on a page to add a video, audio, picture, link, game or note" className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-sm font-medium text-brand-700 hover:bg-brand-50">✏️ Add videos & elements</a>}
@@ -352,6 +356,13 @@ function BookPdf({ comp, editionId, editionStatus, readOnly }: { comp: Component
             </div>
           </div>}
         </div>)}
+      {comp.bookFile && (
+        <div className="flex w-full flex-wrap items-center gap-2 border-t border-slate-200 pt-2 text-xs">
+          <span className="font-medium text-slate-700">🔢 Page numbers:</span>
+          <span className="text-slate-600">{(comp.firstPage ?? 1) > 1 ? <>book page 1 is <b>PDF page {comp.firstPage}</b> · the {(comp.firstPage ?? 1) - 1} page{comp.firstPage === 2 ? '' : 's'} before it show as <b>Intro</b></> : 'start at the first page of the PDF'}</span>
+          {!readOnly && <Button size="sm" variant="ghost" onClick={() => setFirstAsk('edit')}>Choose page 1…</Button>}
+        </div>)}
+      {firstAsk && <FirstPagePicker componentId={comp.id} value={comp.firstPage ?? 1} pages={comp.pageCount} afterUpload={firstAsk === 'upload'} onClose={() => setFirstAsk(null)} />}
       {comp.bookFile && <AiIndexStatus comp={comp} />}
       <Dialog open={!!asking} onOpenChange={(o) => !o && setAsking(null)} title="How should readers see this book?" description={asking ? `${asking.name} · ${fmtBytes(asking.size)}` : ''}>
         <div className={cn('grid gap-3', flipQs ? 'sm:grid-cols-2' : 'sm:grid-cols-3')}>

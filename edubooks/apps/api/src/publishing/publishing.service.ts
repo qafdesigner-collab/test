@@ -397,6 +397,8 @@ export class PublishingService {
     const structural = dto.pageCount !== undefined && dto.pageCount !== before.pageCount;
     const part = (dto.type && dto.type !== before.type) || (dto.partNumber !== undefined && dto.partNumber !== before.partNumber);
     await this.editable(before.editionId, structural ? 'structure' : part ? 'part' : 'text');
+    const pages = dto.pageCount ?? before.pageCount;
+    if (dto.firstPage !== undefined && pages && dto.firstPage > pages) throw new BadRequestException(`This PDF has only ${pages} pages`);
     const [row] = await this.q.update(bookComponents).set(dto).where(eq(bookComponents.id, id)).returning();
     await this.touch(before.editionId);
     await this.audit.log('publishing.component.update', 'book_component', id, `Updated "${row.title}"`, before, row);

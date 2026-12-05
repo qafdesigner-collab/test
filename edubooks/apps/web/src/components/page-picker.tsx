@@ -21,7 +21,7 @@ export function pageListText(n: number[]) {
   return r.join(', ');
 }
 
-async function draw(d: any, n: number, canvas: HTMLCanvasElement, width: number) {
+export async function draw(d: any, n: number, canvas: HTMLCanvasElement, width: number) {
   const page = await d.getPage(n); const base = page.getViewport({ scale: 1 }); const r = Math.min(window.devicePixelRatio || 1, 2);
   const vp = page.getViewport({ scale: (width * r) / base.width });
   canvas.width = vp.width; canvas.height = vp.height; canvas.style.width = `${width}px`; canvas.style.height = `${(width * base.height) / base.width}px`;

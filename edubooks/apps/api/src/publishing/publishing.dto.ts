@@ -58,6 +58,8 @@ export class CreateComponentDto {
   @ApiPropertyOptional({ enum: ['COVER', 'PAIRS', 'SINGLE'] }) @IsOptional() @IsIn(['COVER', 'PAIRS', 'SINGLE']) flipLayout?: 'COVER' | 'PAIRS' | 'SINGLE';
   /** AUTO (right-to-left when the pages are Arabic / Urdu), LTR or RTL */
   @ApiPropertyOptional({ enum: ['AUTO', 'LTR', 'RTL'] }) @IsOptional() @IsIn(['AUTO', 'LTR', 'RTL']) readingDirection?: 'AUTO' | 'LTR' | 'RTL';
+  /** the PDF page that is page 1 of the printed book (earlier pages are shown as intro pages) */
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(5000) firstPage?: number;
 }
 export class UpdateComponentDto extends PartialType(CreateComponentDto) {}
 

@@ -617,6 +617,13 @@
       "when": 1798450000000,
       "tag": "0087_teacher_hotspots",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1798460000000,
+      "tag": "0088_first_page",
+      "breakpoints": true
     }
   ]
 }

@@ -8,6 +8,7 @@ import {
 import { api } from '@/lib/api';
 import { cn, ErrorBox, PageLoader, Spinner } from '@/components/ui';
 import { useToast } from '@/components/ui/toast';
+import { pageName } from '@/components/first-page';
 import { HotspotLayer } from '@/components/hotspots';
 import { PdfFlipbook, spreadOf, stepPage, usePageShapes, type FlipLayout } from '@/components/pdf-flip';
 import { PdfCurlbook } from '@/components/pdf-curl';
@@ -152,6 +153,8 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
   }, [doc, page, zoom, full, toc]);
 
   const pages = doc?.numPages ?? comp?.pageCount ?? 1;
+  // pages before the book's page 1 (cover, title, contents…) show as "Intro" without a number
+  const first = Math.min(Math.max(1, comp?.firstPage ?? 1), pages);
   const go = useCallback((n: number) => { readRun.current++; stopVoice(); setSpeaking(false); setPage(Math.min(Math.max(1, n), pages)); }, [pages]);
   // next / previous: a whole spread in the flipbook view
   const layout: FlipLayout = comp?.flipLayout ?? 'COVER';
@@ -216,7 +219,7 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
     if (!comp) return;
     if (mark) await api.del(`/reader/bookmarks/${mark.id}`); else await api.post('/reader/bookmarks', { componentId: comp.id, page });
     qc.invalidateQueries({ queryKey: ['reader', editionId] });
-    toast(mark ? 'Bookmark removed' : `Page ${page} bookmarked`);
+    toast(mark ? 'Bookmark removed' : page < first ? 'Intro page bookmarked' : `Page ${pageName(page, first)} bookmarked`);
   };
 
   const lessonHere = useMemo(() => comp?.units.flatMap((u: any) => u.lessons.map((l: any) => ({ ...l, unit: u })))
@@ -258,8 +261,8 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
         {!showCards && <>
         <button className={btn} onClick={() => step(-1)} disabled={spread[0] <= 1} aria-label="Previous page"><ChevronLeft className="size-6" /></button>
         <label className="flex items-center gap-1 text-sm"><span className="sr-only">Page</span>
-          <input type="number" min={1} max={pages} value={page} onChange={(e) => go(Number(e.target.value) || 1)} className="w-14 rounded-lg border border-slate-300 px-2 py-1 text-center" />
-          <span className="text-slate-500">/ {pages}</span></label>
+          <PageBox page={page} first={first} pages={pages} go={go} />
+          <span className="text-slate-500">/ {pages - first + 1}</span></label>
         <button className={btn} onClick={() => step(1)} disabled={spread[spread.length - 1] >= pages} aria-label="Next page"><ChevronRight className="size-6" /></button>
         <span className="mx-1 h-6 w-px bg-slate-200" /></>}
         {!pdfFlip && !showCards && <>
@@ -304,7 +307,7 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
                 {c.id === compId && c.units.length > 0 && <UnitPicker units={c.units} current={lessonHere?.id} go={go} />}
                 {c.id === compId && c.bookmarks?.length > 0 && (
                   <div className="ml-2 mt-2"><p className="px-2 text-xs font-semibold text-slate-500">Bookmarks</p>
-                    {c.bookmarks.map((m: any) => <button key={m.id} onClick={() => go(m.page)} className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-slate-50"><Bookmark className="size-3 text-amber-500" />Page {m.page}{m.note && <span className="truncate text-xs text-slate-600">{m.note}</span>}</button>)}</div>
+                    {c.bookmarks.map((m: any) => <button key={m.id} onClick={() => go(m.page)} className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-slate-50"><Bookmark className="size-3 text-amber-500" />{m.page < (c.firstPage ?? 1) ? 'Intro' : `Page ${pageName(m.page, c.firstPage ?? 1)}`}{m.note && <span className="truncate text-xs text-slate-600">{m.note}</span>}</button>)}</div>
                 )}
               </div>
             ))}
@@ -328,7 +331,7 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
                   rtl={rtl} soundUrl={b?.flipSound ? '/api/reader/flip-sound' : null} /></ContentGuard>
               : pdfFlip ? (!doc ? <Spinner className="m-auto size-8" /> : <ContentGuard className="absolute inset-0"><PdfFlipbook doc={doc} page={page} pages={pages} onPage={go} onWide={setWide} layout={layout} shape={shape} componentId={comp.id}
                   editing={editHot} kid={kid} games={(b?.games ?? []).map((g: any) => ({ id: g.id, title: g.title }))} /></ContentGuard>)
-              : <>{loadingDoc && <Spinner className="absolute left-1/2 top-1/2 size-8" />}<ContentGuard className="relative"><canvas ref={canvas} className={cn('block bg-white shadow-xl', kid ? 'rounded-2xl' : 'rounded')} aria-label={`Page ${page} of ${pages}`} />{doc && comp && <HotspotLayer componentId={comp.id} page={page} editing={editHot} kid={kid} games={(b?.games ?? []).map((g: any) => ({ id: g.id, title: g.title }))} />}</ContentGuard></>}
+              : <>{loadingDoc && <Spinner className="absolute left-1/2 top-1/2 size-8" />}<ContentGuard className="relative"><canvas ref={canvas} className={cn('block bg-white shadow-xl', kid ? 'rounded-2xl' : 'rounded')} aria-label={page < first ? 'Intro page' : `Page ${pageName(page, first)} of ${pages - first + 1}`} />{doc && comp && <HotspotLayer componentId={comp.id} page={page} editing={editHot} kid={kid} games={(b?.games ?? []).map((g: any) => ({ id: g.id, title: g.title }))} />}</ContentGuard></>}
         </main>
         {owl && comp && <TutorPanel key={`${comp.id}-${flipMode}`} editionId={editionId} componentId={comp.id} page={flipMode ? flipPages[0] ?? 0 : spread[0]} toPage={flipMode ? flipPages[1] : spread[1]} flip={flipMode} onGo={go} onClose={() => setOwl(false)} />}
         {!owl && (lessonResources.length > 0 || lessonWork.length > 0 || lessonGames.length > 0 || (!kid && lessonHere)) && (
@@ -419,4 +422,19 @@ function UnitPicker({ units, current, go }: { units: any[]; current?: string; go
       )}
     </div>
   );
+}
+
+/** The page box: shows the printed book's page number, or "Intro" for the pages before page 1. */
+function PageBox({ page, first, pages, go }: { page: number; first: number; pages: number; go: (n: number) => void }) {
+  const shown = pageName(page, first);
+  const [draft, setDraft] = useState(shown);
+  useEffect(() => setDraft(shown), [shown]);
+  const commit = () => {
+    const n = parseInt(draft, 10);
+    if (Number.isFinite(n) && n >= 1) go(n + first - 1); else if (/^intro/i.test(draft.trim()) && first > 1) go(1); else setDraft(shown);
+  };
+  return <input inputMode="numeric" value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+    onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} onFocus={(e) => e.target.select()}
+    aria-label={page < first ? 'Intro page — type a page number to go there' : `Page ${shown} of ${pages - first + 1}`}
+    className={cn('rounded-lg border border-slate-300 px-2 py-1 text-center', page < first ? 'w-16 italic text-slate-500' : 'w-14')} />;
 }

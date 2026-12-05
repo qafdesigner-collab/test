@@ -1,3 +1,10 @@
+# What's new in Knowledge Gate 1.4.63
+
+## 🔢 Intro pages without page numbers
+- Many PDFs start with a cover, title page or contents that are not numbered — the book's **page 1 is really PDF page 5 or 6**.
+- After you **upload a PDF**, a window now asks **“Which page is page 1 of the book?”**. Tap that page in the thumbnails (or type its number) and press Save. You can change it any time with **Choose page 1…** under “Page numbers” in the part's card.
+- In the reader, the pages before it show as **Intro** with no number. From page 1 onwards the page box shows the **book's own page numbers** (for example “2 / 24”), so typing 12 opens the printed page 12. Bookmarks use the same numbers.
+
 # What's new in Knowledge Gate 1.4.62
 
 ## 💿 CDs open much faster, with a loading animation

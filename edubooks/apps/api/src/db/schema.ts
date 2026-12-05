@@ -240,6 +240,8 @@ export const bookComponents = pgTable('book_components', {
   flipLayout: text('flip_layout').notNull().default('COVER'),
   /** AUTO (right-to-left for Arabic / Urdu pages), LTR or RTL */
   readingDirection: text('reading_direction').notNull().default('AUTO'),
+  /** the PDF page that is page 1 of the printed book; the pages before it are intro pages (cover, contents…) without a number */
+  firstPage: integer('first_page').notNull().default(1),
   /** ALL, TEACHER (hidden from students) or STUDENT (hidden from teachers). */
   visibleTo: audienceEnum('visible_to').notNull().default('ALL'),
 }, (t) => [index('components_edition_idx').on(t.editionId)]);
