@@ -610,6 +610,13 @@
       "when": 1798350000000,
       "tag": "0086_cards_view",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1798450000000,
+      "tag": "0087_teacher_hotspots",
+      "breakpoints": true
     }
   ]
 }

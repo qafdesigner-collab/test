@@ -16,8 +16,10 @@ import { ColoringBoard } from '@/components/games/coloring';
 import { hasRole, useMe } from '@/lib/session';
 import { Clip, ReadAloud } from '@/components/voice';
 
-export interface Hotspot { id: string; page: number; x: number; y: number; w: number; h: number; kind: Kind; title: string; body: string; url: string | null; gameId: string | null; gameTitle?: string | null; assetId?: string | null; inline?: boolean; mime?: string | null; fileName?: string | null; data?: { paths?: number[][][]; button?: boolean; label?: string } | null }
+export interface Hotspot { id: string; page: number; x: number; y: number; w: number; h: number; kind: Kind; title: string; body: string; url: string | null; gameId: string | null; gameTitle?: string | null; assetId?: string | null; inline?: boolean; mime?: string | null; fileName?: string | null; data?: { paths?: number[][][]; button?: boolean; label?: string } | null; byTeacher?: boolean; mine?: boolean; classIds?: string[] | null; teacher?: string | null }
 type Kind = 'NOTE' | 'AUDIO' | 'VIDEO' | 'IMAGE' | 'LINK' | 'GAME' | 'TRACE' | 'DRAW' | 'READ';
+/** What a teacher can add for their own classes (no uploads: those stay with the publisher). */
+const TEACHER_KINDS: Kind[] = ['READ', 'DRAW', 'TRACE', 'GAME', 'AUDIO', 'NOTE', 'VIDEO', 'LINK'];
 const KINDS: Record<Kind, { icon: string; label: string }> = {
   NOTE: { icon: '💬', label: 'Note or meaning' }, AUDIO: { icon: '🔊', label: 'Audio / read aloud' }, VIDEO: { icon: '🎬', label: 'Video' }, IMAGE: { icon: '🖼️', label: 'Picture' }, LINK: { icon: '🔗', label: 'Link' }, GAME: { icon: '🎮', label: 'Game' }, TRACE: { icon: '✍️', label: 'Tracing' }, DRAW: { icon: '🖍️', label: 'Drawing area' }, READ: { icon: '🎤', label: 'Read aloud' },
 };
@@ -50,13 +52,16 @@ export function HotspotLayer({ componentId, page, editing, kid, games, noFlip }:
   const [open, setOpen] = useState<Hotspot | null>(null); const [stage, setStage] = useState<DOMRect | null>(null);
   // a student's own drawing and tracing stay on the book page (the newest try), with the teacher's answer
   const me = useMe(); const isStudent = hasRole(me.data, 'STUDENT');
+  // a teacher edits only their own elements; the publisher's stay as they are
+  const teacher = hasRole(me.data, 'TEACHER') && !hasRole(me.data, 'PUBLISHER_ADMIN') && !hasRole(me.data, 'PUBLISHER_EDITOR');
+  const canEdit = (h: Hotspot) => !teacher || !!h.mine;
   const saved = useQuery({ queryKey: ['my-page-work', componentId], queryFn: () => api.get<SavedWork[]>(`/reader/components/${componentId}/my-work`), enabled: isStudent && !editing, staleTime: 60_000 });
   const savedFor = (id: string) => (saved.data ?? []).find((w) => w.hotspotId === id && w.hasImage); const [form, setForm] = useState<Partial<Hotspot> | null>(null);
   const [draw, setDraw] = useState<{ x0: number; y0: number; x: number; y: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const here = (q.data ?? []).filter((h) => h.page === page);
   const pos = (e: React.PointerEvent) => { const r = box.current!.getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
-  const activate = (h: Hotspot) => { if (editing) return setForm(h); if (h.kind === 'AUDIO') return h.assetId ? void playFile(h.assetId) : speak(h.body);
+  const activate = (h: Hotspot) => { if (editing) return canEdit(h) ? setForm(h) : undefined; if (h.kind === 'AUDIO') return h.assetId ? void playFile(h.assetId) : speak(h.body);
     // a video opens over the book, as big as the book, with everything behind it dimmed
     if (h.kind === 'VIDEO') { const b = box.current; setStage((b?.closest('[data-kg-book]') ?? b)?.getBoundingClientRect() ?? null); }
     setOpen(h); };
@@ -68,7 +73,9 @@ export function HotspotLayer({ componentId, page, editing, kid, games, noFlip }:
       onPointerMove={editing && draw ? (e) => setDraw({ ...draw, ...pos(e) }) : undefined}
       onPointerUp={editing && draw ? () => { if (rect && rect.w > 0.02 && rect.h > 0.02) setForm({ page, ...rect, kind: 'NOTE', title: '', body: '', url: '', gameId: null }); setDraw(null); } : undefined}>
       {here.filter((h) => h.inline).map((h) => <InlineMedia key={h.id} h={h} editing={false} onEdit={() => setForm(h)} noFlip={noFlip} />)}
-      {editing && here.map((h) => <EditFrame key={`f-${h.id}`} h={h} layer={box} componentId={componentId} onOpen={() => setForm(h)} />)}
+      {editing && here.filter(canEdit).map((h) => <EditFrame key={`f-${h.id}`} h={h} layer={box} componentId={componentId} onOpen={() => setForm(h)} />)}
+      {editing && here.filter((h) => !canEdit(h)).map((h) => <div key={`p-${h.id}`} title="Added by the publisher — only the publisher can change it" className="pointer-events-none absolute rounded-lg border-2 border-dashed border-slate-400/70 bg-slate-300/10"
+        style={{ left: `${h.x * 100}%`, top: `${h.y * 100}%`, width: `${h.w * 100}%`, height: `${h.h * 100}%` }}><span className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-white text-sm opacity-70 shadow">{KINDS[h.kind].icon}</span></div>)}
       {!editing && here.filter((h) => !h.inline && h.data?.button).map((h) => (
         <button key={h.id} data-noflip={noFlip ? '' : undefined} onClick={() => (h.kind === 'LINK' && h.url ? void window.open(h.url, '_blank', 'noopener') : activate(h))}
           className={cn('kg-hot-btn focus-ring absolute flex items-center justify-center gap-1.5 overflow-hidden rounded-2xl px-2 font-extrabold text-white shadow-lg ring-2 ring-white/90 transition hover:brightness-110 active:scale-95',
@@ -91,12 +98,13 @@ export function HotspotLayer({ componentId, page, editing, kid, games, noFlip }:
           className="focus-ring group absolute rounded-lg border-2 border-amber-400/70 bg-amber-300/10 transition hover:bg-amber-300/30 motion-safe:animate-[pulse_2.5s_ease-in-out_3]"
           style={{ left: `${h.x * 100}%`, top: `${h.y * 100}%`, width: `${h.w * 100}%`, height: `${h.h * 100}%` }}>
           <span className={cn('absolute -right-2 -top-2 grid place-items-center rounded-full bg-white shadow', kid ? 'size-8 text-lg' : 'size-6 text-sm')}>{KINDS[h.kind].icon}</span>
+          {h.byTeacher && <span className={cn('absolute -left-2 -top-2 rounded-full bg-violet-600 px-1.5 py-0.5 font-bold text-white shadow', kid ? 'text-xs' : 'text-[10px]')} title={h.teacher ? `From ${h.teacher}` : 'From your teacher'}>👩‍🏫 {h.mine ? 'Mine' : 'Teacher'}</span>}
         </button>))}
       {rect && <div className="pointer-events-none absolute rounded-lg border-2 border-dashed border-sky-600 bg-sky-400/20" style={{ left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.w * 100}%`, height: `${rect.h * 100}%` }} />}
       {open && (open.kind === 'TRACE' || open.kind === 'DRAW' || open.kind === 'READ' ? <WorkView h={open} onClose={() => setOpen(null)} page={pageCanvas()} />
         : open.kind === 'VIDEO' ? <VideoStage h={open} rect={stage} onClose={() => setOpen(null)} />
           : <HotspotView h={open} kid={kid} onClose={() => setOpen(null)} />)}
-      {form && <HotspotForm componentId={componentId} value={form} games={games} page={pageCanvas()} onClose={() => setForm(null)} />}
+      {form && <HotspotForm componentId={componentId} value={form} games={games} page={pageCanvas()} teacher={teacher} onClose={() => setForm(null)} />}
     </div>
   );
 }
@@ -310,8 +318,14 @@ function HotspotView({ h, kid, onClose }: { h: Hotspot; kid: boolean; onClose: (
   );
 }
 
-function HotspotForm({ componentId, value, games, page, onClose }: { componentId: string; value: Partial<Hotspot>; games: { id: string; title: string }[]; page?: HTMLCanvasElement | null; onClose: () => void }) {
-  const [f, setF] = useState<any>({ ...value, url: value.url ?? '', gameId: value.gameId ?? '', assetId: value.assetId ?? null, inline: !!value.inline, fileName: value.fileName ?? '', button: !!value.data?.button, label: value.data?.label ?? '' });
+function HotspotForm({ componentId, value, games: bookGames, page, teacher, onClose }: { componentId: string; value: Partial<Hotspot>; games: { id: string; title: string }[]; page?: HTMLCanvasElement | null; teacher?: boolean; onClose: () => void }) {
+  const [f, setF] = useState<any>({ ...value, kind: teacher && !value.id && value.kind === 'NOTE' ? 'READ' : value.kind, url: value.url ?? '', gameId: value.gameId ?? '', assetId: value.assetId ?? null, inline: !!value.inline, fileName: value.fileName ?? '', button: !!value.data?.button, label: value.data?.label ?? '' });
+  // teachers: the classes / sections this is for (only theirs), and their school's own games too
+  const myClasses = useQuery({ queryKey: ['classes', 'mine'], queryFn: () => api.get<any[]>('/classes?mine=true'), enabled: !!teacher });
+  const schoolGames = useQuery({ queryKey: ['teacher-games'], queryFn: () => api.get<any[]>('/teacher/games'), enabled: !!teacher });
+  const games = [...bookGames, ...(schoolGames.data ?? []).filter((g) => g.schoolId && !bookGames.some((b) => b.id === g.id)).map((g) => ({ id: g.id, title: `${g.title} (my school)` }))];
+  const [classIds, setClassIds] = useState<string[]>(value.classIds ?? []);
+  useEffect(() => { if (teacher && !value.id && !classIds.length && myClasses.data?.length === 1) setClassIds([myClasses.data[0].id]); }, [myClasses.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const [paths, setPaths] = useState<number[][][]>(value.data?.paths ?? []);
   const [trace, setTrace] = useState<'PRINTED' | 'TEXT' | 'PATH'>(value.data?.paths?.length ? 'PATH' : value.body?.trim() ? 'TEXT' : 'PRINTED');
   const [up, setUp] = useState<string | null>(null); const fileIn = useRef<HTMLInputElement>(null);
@@ -330,23 +344,33 @@ function HotspotForm({ componentId, value, games, page, onClose }: { componentId
   const done = (m: string) => { qc.invalidateQueries({ queryKey: ['hotspots', componentId] }); toast(m); onClose(); };
   const save = async () => {
     setBusy(true); setErr(null);
-    const own = media && f.assetId;
-    const body = { page: f.page, x: f.x, y: f.y, w: f.w, h: f.h, kind: f.kind, title: f.title, body: f.body, url: (f.kind === 'VIDEO' && !own) || f.kind === 'LINK' ? f.url : null,
+    const own = media && f.assetId && !teacher;
+    if (teacher && !classIds.length) { setBusy(false); setErr(new Error('Choose at least one class.')); return; }
+    const body: any = { page: f.page, x: f.x, y: f.y, w: f.w, h: f.h, kind: f.kind, title: f.title, body: f.body, url: (f.kind === 'VIDEO' && !own) || f.kind === 'LINK' ? f.url : null,
       gameId: f.kind === 'GAME' ? f.gameId || null : null, assetId: own ? f.assetId : null, inline: (f.kind === 'VIDEO' || f.kind === 'IMAGE') && !!f.inline && !(f.kind === 'VIDEO' && f.button),
       data: f.kind === 'TRACE' && trace === 'PATH' ? { paths } : ['VIDEO', 'AUDIO', 'LINK'].includes(f.kind) && f.button ? { button: true, label: f.label.trim() } : {} };
     if (f.kind === 'TRACE' && trace === 'PRINTED') body.body = '';
+    if (teacher) body.classIds = classIds;
     if (f.kind === 'TRACE' && trace === 'PATH' && !paths.length) { setBusy(false); setErr(new Error('Draw the writing path first.')); return; }
-    try { f.id ? await api.patch(`/reader/hotspots/${f.id}`, body) : await api.post(`/reader/components/${componentId}/hotspots`, body); done('Hotspot saved'); }
+    try { f.id ? await api.patch(`/reader/hotspots/${f.id}`, body) : await api.post(`/reader/components/${componentId}/hotspots`, body); done(teacher ? 'Saved — only the chosen classes see it' : 'Hotspot saved'); }
     catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Dialog open onOpenChange={onClose} title={f.id ? 'Edit element' : 'New element on the page'} description={`Page ${f.page}. Readers tap this area of the page, or see it on the page.`}>
+    <Dialog open onOpenChange={onClose} title={f.id ? 'Edit element' : 'New element on the page'} description={teacher ? `Page ${f.page}. Only the students of the classes you choose see this — not other classes or schools.` : `Page ${f.page}. Readers tap this area of the page, or see it on the page.`}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="What happens">{(Object.keys(KINDS) as Kind[]).map((k) => (
+        {teacher && <fieldset className="rounded-xl border-2 border-violet-200 bg-violet-50 p-3">
+          <legend className="px-1 text-sm font-semibold text-violet-900">👩‍🏫 For which classes?</legend>
+          {myClasses.isLoading ? <p className="text-sm text-slate-500">Loading your classes…</p> : !myClasses.data?.length ? <p className="text-sm text-slate-600">You have no classes yet — ask your school admin to add you to a class.</p> : <>
+            <div className="flex flex-wrap gap-2">{myClasses.data.map((c) => { const on = classIds.includes(c.id); return (
+              <button key={c.id} type="button" aria-pressed={on} onClick={() => setClassIds(on ? classIds.filter((x) => x !== c.id) : [...classIds, c.id])}
+                className={cn('rounded-full border-2 px-3 py-1 text-sm font-medium', on ? 'border-violet-600 bg-violet-600 text-white' : 'border-violet-200 bg-white text-violet-900 hover:bg-violet-100')}>{on ? '✓ ' : ''}{c.name}{c.section ? ` ${c.section}` : ''}</button>); })}</div>
+            {myClasses.data.length > 1 && <button type="button" className="mt-2 text-xs font-medium text-violet-700 underline" onClick={() => setClassIds(classIds.length === myClasses.data!.length ? [] : myClasses.data!.map((c) => c.id))}>{classIds.length === myClasses.data.length ? 'Clear all' : 'Choose all my classes'}</button>}</>}
+        </fieldset>}
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="What happens">{(teacher ? TEACHER_KINDS : Object.keys(KINDS) as Kind[]).map((k) => (
           <button key={k} type="button" role="radio" aria-checked={f.kind === k} onClick={() => setF({ ...f, kind: k })}
             className={cn('rounded-lg border px-3 py-1.5 text-sm', f.kind === k ? 'border-brand-600 bg-brand-50 font-medium text-brand-800' : 'border-slate-200 hover:bg-slate-50')}>{KINDS[k].icon} {KINDS[k].label}</button>))}</div>
         <Field label="Title (optional)"><Input maxLength={120} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
-        {media && (
+        {media && !teacher && (
           <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3 text-sm">
             <input ref={fileIn} type="file" accept={accept} className="hidden" onChange={(e) => { const x = e.target.files?.[0]; e.target.value = ''; if (x) void sendFile(x); }} />
             {f.assetId ? <div className="flex items-center gap-2">✅ <span className="flex-1 truncate">{f.fileName || 'Your file'}</span>
@@ -363,7 +387,7 @@ function HotspotForm({ componentId, value, games, page, onClose }: { componentId
           {f.button && <Field label="Button text (optional)" className="mt-2"><Input maxLength={40} placeholder={f.kind === 'VIDEO' ? '▶ Play video' : f.kind === 'AUDIO' ? '🔊 Play sound' : '🔗 Open link'} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} /></Field>}
           <p className="mt-1 text-xs text-slate-500">One tap {f.kind === 'VIDEO' ? 'plays the video' : f.kind === 'AUDIO' ? 'plays the sound' : 'opens the link'}. The button fills the area you drew.</p>
         </div>}
-        {((f.kind === 'VIDEO' && !f.assetId) || f.kind === 'LINK') && <Field label={f.kind === 'VIDEO' ? 'YouTube or Vimeo link' : 'Link (https://…)'}><Input required value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} /></Field>}
+        {((f.kind === 'VIDEO' && (!f.assetId || teacher)) || f.kind === 'LINK') && <Field label={f.kind === 'VIDEO' ? 'YouTube or Vimeo link' : 'Link (https://…)'}><Input required value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} /></Field>}
         {f.kind === 'GAME' && <Field label="Game"><Select required value={f.gameId} onChange={(e) => setF({ ...f, gameId: e.target.value })}><option value="">Choose a game…</option>{games.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}</Select></Field>}
         {f.kind === 'TRACE' && <>
           <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="What children trace">{([['PRINTED', '📄 What is printed here', 'The dotted letters or shapes printed in this box'], ['TEXT', '🔤 Letters I type', 'The app shows them dotted on writing lines'], ['PATH', '〰️ A path I draw', 'Draw the way the pen should go, over the page']] as const).map(([k, l, hint]) => (

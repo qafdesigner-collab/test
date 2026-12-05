@@ -1,4 +1,5 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { NotificationsService } from '../notifications/notifications.service';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { qc } from '../db/qualify';
 import { DbService } from '../db/db.service';
@@ -12,7 +13,7 @@ import { sees, visibleFor } from '../common/visibility';
 
 @Injectable()
 export class ReaderService {
-  constructor(private readonly db: DbService, private readonly access: AccessService, private readonly assets: AssetsService) {}
+  constructor(private readonly db: DbService, private readonly access: AccessService, private readonly assets: AssetsService, @Optional() private readonly notifications?: NotificationsService) {}
   private get q() { return this.db.q; }
 
   /** Everything the reader needs for one licensed edition. */
@@ -86,16 +87,41 @@ export class ReaderService {
   async hotspots(componentId: string) {
     await this.component(componentId);
     const { rows } = await this.q.execute(sql`SELECT h.id, h.page, h.x, h.y, h.w, h.h, h.kind, h.title, h.body, h.url, h.game_id AS "gameId", g.title AS "gameTitle", g.engine AS "gameEngine",
-        h.asset_id AS "assetId", h.inline, h.data, a.mime_type AS "mime", a.original_name AS "fileName"
-      FROM page_hotspots h LEFT JOIN game_activities g ON g.id = h.game_id LEFT JOIN digital_assets a ON a.id = h.asset_id WHERE h.component_id = ${componentId} ORDER BY h.page, h.y, h.x`);
+        h.asset_id AS "assetId", h.inline, h.data, a.mime_type AS "mime", a.original_name AS "fileName",
+        h.owner_id IS NOT NULL AS "byTeacher", COALESCE(h.owner_id = ${this.db.ctx.userId ?? null}, false) AS "mine", h.class_ids AS "classIds",
+        CASE WHEN h.owner_id IS NOT NULL THEN (SELECT display_name FROM users WHERE id = h.owner_id) END AS "teacher"
+      FROM page_hotspots h LEFT JOIN game_activities g ON g.id = h.game_id LEFT JOIN digital_assets a ON a.id = h.asset_id
+      WHERE h.component_id = ${componentId} AND ${await this.hotspotScope()} ORDER BY h.page, h.y, h.x`);
     return rows;
   }
+  /**
+   * Who sees which elements: the publisher's are for everyone with the book. A teacher's own elements are seen only by
+   * that teacher and by the students of the classes the teacher chose — never by other teachers, classes or schools.
+   */
+  private async hotspotScope() {
+    if (this.db.ctx.staff) return sql`h.school_id IS NULL`;
+    if (this.access.is('STUDENT')) {
+      const mine = await this.access.studentClassIds();
+      return sql`(h.school_id IS NULL OR (h.school_id = ${this.db.ctx.schoolId} AND h.class_ids && ${`{${(mine.length ? mine : ['00000000-0000-0000-0000-000000000000']).join(',')}}`}::uuid[]))`;
+    }
+    return sql`(h.school_id IS NULL OR (h.school_id = ${this.db.ctx.schoolId} AND h.owner_id = ${this.db.ctx.userId}))`;
+  }
+  /** Teachers: the classes an element is for — some of the teacher's own classes (at least one). */
+  private async teacherClasses(ids: unknown) {
+    const want = [...new Set(Array.isArray(ids) ? ids.map(String) : [])];
+    if (!want.length) throw new BadRequestException('Choose the class(es) this is for');
+    const mine = new Set(await this.access.teacherClassIds());
+    if (want.some((id) => !mine.has(id))) throw new ForbiddenException('You can only give this to your own classes');
+    return want;
+  }
+  private teacherMode() { return !this.db.ctx.staff && this.access.is('TEACHER'); }
+  private static TEACHER_KINDS = ['NOTE', 'AUDIO', 'VIDEO', 'LINK', 'GAME', 'TRACE', 'DRAW', 'READ'];
   private async hotspotValues(d: { kind?: string; url?: string | null; gameId?: string | null; assetId?: string | null; x?: number; y?: number; w?: number; h?: number }, editionId: string) {
     if (d.x !== undefined && d.w !== undefined && d.x + d.w > 1.0001) throw new BadRequestException('The area goes past the right edge of the page');
     if (d.y !== undefined && d.h !== undefined && d.y + d.h > 1.0001) throw new BadRequestException('The area goes past the bottom of the page');
     // the publisher's own file: a video, audio or picture of the right kind, uploaded by this publisher
     let assetId: string | null = null;
-    if (d.assetId && ['VIDEO', 'AUDIO', 'IMAGE'].includes(d.kind ?? '')) {
+    if (d.assetId && ['VIDEO', 'AUDIO', 'IMAGE'].includes(d.kind ?? '') && this.db.ctx.staff) {
       const { rows: [a] } = await this.q.execute(sql`SELECT mime_type AS mime FROM digital_assets WHERE id = ${d.assetId} AND publisher_id = ${this.db.ctx.publisherId}`) as any;
       const want = { VIDEO: 'video/', AUDIO: 'audio/', IMAGE: 'image/' }[d.kind as 'VIDEO' | 'AUDIO' | 'IMAGE'];
       if (!a || !String(a.mime).startsWith(want)) throw new BadRequestException(`Choose a ${d.kind === 'IMAGE' ? 'picture' : d.kind!.toLowerCase()} file for this element`);
@@ -105,8 +131,10 @@ export class ReaderService {
     const url = d.kind === 'VIDEO' && assetId ? null : d.kind ? checkUrl(d.kind, d.url) : undefined;
     if (d.kind === 'GAME') {
       if (!d.gameId) throw new BadRequestException('Choose a game');
-      const { rows } = await this.q.execute(sql`SELECT 1 FROM game_activities WHERE id = ${d.gameId} AND school_id IS NULL AND (edition_id = ${editionId} OR edition_id IS NULL)`);
-      if (!rows.length) throw new BadRequestException('Choose one of the publisher games for this book');
+      // the publisher's games for this book; a teacher may also choose the school's own games (e.g. a matching game they made)
+      const { rows } = await this.q.execute(sql`SELECT 1 FROM game_activities WHERE id = ${d.gameId} AND (edition_id = ${editionId} OR edition_id IS NULL)
+        AND (school_id IS NULL ${this.db.ctx.staff ? sql`` : sql`OR school_id = ${this.db.ctx.schoolId}`})`);
+      if (!rows.length) throw new BadRequestException(this.db.ctx.staff ? 'Choose one of the publisher games for this book' : 'Choose a game for this book');
     }
     return { url, assetId, gameId: d.kind === 'GAME' ? d.gameId! : d.kind ? null : undefined };
   }
@@ -123,16 +151,23 @@ export class ReaderService {
   async addHotspot(componentId: string, d: any) {
     const c = await this.component(componentId);
     if (outOfRange(c, d.page)) throw new BadRequestException('Page out of range');
+    const teacher = this.teacherMode();
+    if (teacher && !ReaderService.TEACHER_KINDS.includes(d.kind)) throw new BadRequestException('Teachers can add notes, read aloud, video links, links, games, tracing, colouring and reading tasks');
+    const classIds = teacher ? await this.teacherClasses(d.classIds) : null;
     const v = await this.hotspotValues(d, c.editionId);
     if ((d.kind === 'NOTE' || (d.kind === 'AUDIO' && !v.assetId)) && !d.body?.trim()) throw new BadRequestException(d.kind === 'AUDIO' ? 'Type the words to read aloud, or upload an audio file' : 'Type the note');
-    const { rows: [h] } = await this.q.execute(sql`INSERT INTO page_hotspots (publisher_id, component_id, page, x, y, w, h, kind, title, body, url, game_id, asset_id, inline, data, created_by)
-      VALUES (${this.db.ctx.publisherId}, ${componentId}, ${d.page}, ${d.x}, ${d.y}, ${d.w}, ${d.h}, ${d.kind}, ${d.title?.trim() ?? ''}, ${d.body ?? ''}, ${v.url ?? null}, ${v.gameId ?? null}, ${v.assetId}, ${!!d.inline && ['VIDEO', 'IMAGE'].includes(d.kind)}, ${JSON.stringify(this.hotspotData(d.kind, d.data))}::jsonb, ${this.db.ctx.userId})
-      RETURNING id`);
+    const { rows: [h] } = await this.q.execute(sql`INSERT INTO page_hotspots (publisher_id, component_id, page, x, y, w, h, kind, title, body, url, game_id, asset_id, inline, data, created_by, school_id, owner_id, class_ids)
+      VALUES (${this.db.ctx.publisherId}, ${componentId}, ${d.page}, ${d.x}, ${d.y}, ${d.w}, ${d.h}, ${d.kind}, ${d.title?.trim() ?? ''}, ${d.body ?? ''}, ${v.url ?? null}, ${v.gameId ?? null}, ${v.assetId}, ${!!d.inline && ['VIDEO', 'IMAGE'].includes(d.kind)}, ${JSON.stringify(this.hotspotData(d.kind, d.data))}::jsonb, ${this.db.ctx.userId},
+        ${teacher ? this.db.ctx.schoolId : null}, ${teacher ? this.db.ctx.userId : null}, ${classIds ? `{${classIds.join(',')}}` : null}::uuid[])
+      RETURNING id`) as any;
+    if (classIds) await this.tellStudents(classIds, c, d.page, d.kind, d.title);
     return h;
   }
   async updateHotspot(id: string, d: any) {
-    const { rows: [cur] } = await this.q.execute(sql`SELECT h.*, c.edition_id FROM page_hotspots h JOIN book_components c ON c.id = h.component_id WHERE h.id = ${id}`) as any;
-    if (!cur) throw new NotFoundException('Hotspot not found');
+    const cur = await this.ownHotspot(id);
+    if (cur.owner_id && !ReaderService.TEACHER_KINDS.includes(d.kind ?? cur.kind)) throw new BadRequestException('Teachers cannot add this kind of element');
+    const classIds = cur.owner_id && d.classIds !== undefined ? await this.teacherClasses(d.classIds) : null;
+    if (classIds) await this.q.execute(sql`UPDATE page_hotspots SET class_ids = ${`{${classIds.join(',')}}`}::uuid[] WHERE id = ${id}`);
     const m = { ...cur, ...Object.fromEntries(Object.entries(d).filter(([, x]) => x !== undefined)), gameId: d.gameId !== undefined ? d.gameId : cur.game_id, assetId: d.assetId !== undefined ? d.assetId : cur.asset_id };
     const v = await this.hotspotValues({ ...m, url: m.url }, cur.edition_id);
     if ((m.kind === 'NOTE' || (m.kind === 'AUDIO' && !v.assetId)) && !String(m.body ?? '').trim()) throw new BadRequestException(m.kind === 'AUDIO' ? 'Type the words to read aloud, or upload an audio file' : 'Type the note');
@@ -143,7 +178,7 @@ export class ReaderService {
   }
   // ---------- work students send from book pages (tracing, drawing) ----------
   async sendWork(hotspotId: string, d: { image?: string; audioId?: string; stars?: number }) {
-    const { rows: [h] } = await this.q.execute(sql`SELECT id, component_id AS "componentId", page, kind FROM page_hotspots WHERE id = ${hotspotId}`) as any;
+    const { rows: [h] } = await this.q.execute(sql`SELECT id, component_id AS "componentId", page, kind FROM page_hotspots h WHERE id = ${hotspotId} AND ${await this.hotspotScope()}`) as any;
     if (!h || !['TRACE', 'DRAW', 'READ'].includes(h.kind)) throw new NotFoundException('Not found');
     await this.component(h.componentId);
     let image: string | null = null; let audio: string | null = null;
@@ -225,7 +260,24 @@ export class ReaderService {
     return { ok: true };
   }
 
+  /** An element the current user may change: publisher staff their publisher's; a teacher only their own. */
+  private async ownHotspot(id: string) {
+    const { rows: [cur] } = await this.q.execute(sql`SELECT h.*, c.edition_id FROM page_hotspots h JOIN book_components c ON c.id = h.component_id WHERE h.id = ${id}`) as any;
+    if (!cur) throw new NotFoundException('Hotspot not found');
+    if (this.db.ctx.staff ? cur.school_id : cur.owner_id !== this.db.ctx.userId) throw new ForbiddenException('Only the person who added this element can change it');
+    return cur;
+  }
+  /** Students of the chosen classes hear about the new task on the page. */
+  private async tellStudents(classIds: string[], c: { id: string; editionId: string; title: string }, page: number, kind: string, title?: string) {
+    if (!this.notifications) return;
+    const { rows } = await this.q.execute(sql`SELECT DISTINCT student_id AS id FROM enrolments WHERE class_id = ANY(${`{${classIds.join(',')}}`}::uuid[])`) as any;
+    const what: Record<string, string> = { READ: '🎤 Read aloud', DRAW: '🖍️ Colour', TRACE: '✏️ Trace', GAME: '🎮 Play', AUDIO: '🔊 Listen', NOTE: '📝 A note', VIDEO: '🎬 Watch', LINK: '🔗 Open' };
+    await this.notifications.notify(rows, { kind: 'BOOK_TASK', title: `${what[kind] ?? '⭐ New task'} — page ${page} of ${c.title}`.slice(0, 200), body: title?.trim() || 'Your teacher added a task on your book page.',
+      link: `/read/${c.editionId}?component=${c.id}&page=${page}` }).catch(() => undefined);
+  }
+
   async removeHotspot(id: string) {
+    await this.ownHotspot(id);
     const { rows } = await this.q.execute(sql`DELETE FROM page_hotspots WHERE id = ${id} RETURNING id`);
     if (!rows.length) throw new NotFoundException('Hotspot not found');
     return { ok: true };

@@ -27,7 +27,7 @@ describe('New game engines and page hotspots', () => {
 
   it('lets publisher staff place hotspots that licensed readers can see', async () => {
     const box = { page: 2, x: 0.1, y: 0.2, w: 0.3, h: 0.1 };
-    expect((await teacher.post(`/api/reader/components/${part1}/hotspots`).send({ ...box, kind: 'NOTE', body: 'x' })).status).toBe(403);
+    expect((await teacher.post(`/api/reader/components/${part1}/hotspots`).send({ ...box, kind: 'NOTE', body: 'x' })).status).toBe(400); // teachers must choose their classes
     expect((await editor.post(`/api/reader/components/${part1}/hotspots`).send({ ...box, x: 0.9, kind: 'NOTE', body: 'x' })).status).toBe(400);
     expect((await editor.post(`/api/reader/components/${part1}/hotspots`).send({ ...box, kind: 'VIDEO', url: 'https://evil.example/v' })).status).toBe(400);
     expect((await editor.post(`/api/reader/components/${part1}/hotspots`).send({ ...box, kind: 'AUDIO', body: '' })).status).toBe(400);

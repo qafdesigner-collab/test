@@ -1,3 +1,11 @@
+# What's new in Knowledge Gate 1.4.58
+
+## 👩‍🏫 Teachers add their own tasks on book pages
+- In the book reader, teachers now have **✏️ Add task**. Drag a box around part of the page, choose **which of your classes / sections** it is for (one, several or all of them), then choose what children do there: **🎤 Read aloud**, **🖍️ Colour / drawing area**, **✍️ Tracing**, **🎮 Game** (the book's games or your school's own games, e.g. a matching game), **🔊 Listen**, **💬 Note**, **🎬 Video link** or **🔗 Link**.
+- **Only the students of the classes you choose see it.** Other classes, other teachers, other schools and the publisher never see it, and nobody else can change or delete it.
+- Students get a notification (“🎤 Read aloud — page 6 of …”) that opens the right page. On the page the task shows a small **👩‍🏫 Teacher** label. What they send (reading, colouring, tracing) arrives in **Teacher → Book work** as before.
+- The publisher's elements stay on the page for everyone; teachers see them but cannot change them. Change the classes of your task at any time; a class you take off no longer sees it.
+
 # What's new in Knowledge Gate 1.4.57
 
 ## 💿 Whole CD packages (home page + everything it opens)

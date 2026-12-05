@@ -62,7 +62,9 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
   // "Preview as student": publisher staff see the book exactly as students do (no editing tools)
   const [preview, setPreview] = useState(false);
   useEffect(() => { setPreview(new URLSearchParams(window.location.search).get('preview') === 'student'); }, []);
-  const canEditHot = !preview && !!me?.roles?.some((r: string) => ['PUBLISHER_ADMIN', 'PUBLISHER_EDITOR'].includes(r));
+  const canEditHot = !preview && !!me?.roles?.some((r: string) => ['PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'TEACHER'].includes(r));
+  // teachers add elements for their own classes only; page tools (delete page, trim) stay with the publisher
+  const publisherEdit = !!me?.roles?.some((r: string) => ['PUBLISHER_ADMIN', 'PUBLISHER_EDITOR'].includes(r));
   const canvas = useRef<HTMLCanvasElement>(null); const wrap = useRef<HTMLDivElement>(null); const shell = useRef<HTMLDivElement>(null);
   const b = book.data;
   const kid = !!b?.student || preview;
@@ -261,8 +263,8 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
         <button className={btn} onClick={() => setZoom((z) => Math.min(3, z + 0.25))} aria-label="Zoom in"><ZoomIn className="size-5" /></button></>}
         <button className={btn} onClick={toggleBookmark} aria-label={mark ? 'Remove bookmark' : 'Bookmark this page'} aria-pressed={!!mark} disabled={!doc}>{mark ? <BookmarkCheck className="size-5 text-amber-500" /> : <Bookmark className="size-5" />}</button>
         {me?.roles?.includes('TEACHER') && comp?.hasPdf && <a href={`/teacher/whiteboard?new=1&editionId=${editionId}&componentId=${comp.id}&page=${page}`} className={btn} title="Teach this page live on the whiteboard" aria-label="Teach this page on the whiteboard"><Presentation className="size-5" /></a>}
-        {canEditHot && <button className={cn(btn, 'w-auto px-2 text-sm font-medium', editHot && 'bg-sky-100 text-sky-800')} onClick={() => { setEditHot(!editHot); if (!editHot) toast('Drag on the page to draw a hotspot. Click one to edit it.'); }} aria-pressed={editHot}>✏️ Hotspots</button>}
-        {canEditHot && editHot && comp?.hasPdf && <>
+        {canEditHot && <button className={cn(btn, 'w-auto px-2 text-sm font-medium', editHot && 'bg-sky-100 text-sky-800')} onClick={() => { setEditHot(!editHot); if (!editHot) toast(publisherEdit ? 'Drag on the page to draw a hotspot. Click one to edit it.' : 'Drag on the page around what children should read, colour, trace or play — then choose your classes.'); }} aria-pressed={editHot}>{publisherEdit ? '✏️ Hotspots' : '✏️ Add task'}</button>}
+        {publisherEdit && editHot && comp?.hasPdf && <>
           <button className={cn(btn, 'w-auto px-2 text-sm font-medium text-red-700 hover:bg-red-50')} disabled={pageBusy || pages <= 1} title="Remove this page from the PDF (e.g. an empty white page)"
             onClick={async () => {
               if (!confirm(`Delete page ${page} from this book part? Elements on it are removed, later pages move up by one. This cannot be undone.`)) return;
@@ -279,7 +281,7 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
         </>}
         <button className={btn} onClick={speak} aria-label={speaking ? 'Stop reading' : 'Read aloud'} disabled={!doc}>{speaking ? <VolumeX className="size-5 text-pink-600" /> : <Volume2 className="size-5" />}</button>
         </>}
-        {offlineSupported() && !canEditHot && <button className={cn(btn, 'w-auto px-2 text-sm font-medium', saved && 'text-emerald-700')} onClick={toggleOffline} aria-pressed={saved}
+        {offlineSupported() && !publisherEdit && <button className={cn(btn, 'w-auto px-2 text-sm font-medium', saved && 'text-emerald-700')} onClick={toggleOffline} aria-pressed={saved}
           title={saved ? 'Saved on this device. Click to remove.' : 'Save this book to read without internet'}>{saving ? `⬇ ${saving}` : saved ? '✅ Offline' : '⬇ Save offline'}</button>}
         {kid && tutor.data?.enabled && (flipMode || comp?.hasPdf) && <button className={cn(btn, 'w-auto bg-amber-100 px-3 text-base font-black text-amber-900')} onClick={() => setOwl(!owl)} aria-pressed={owl}>🦉 Ask Owl</button>}
         <button className={btn} onClick={toggleFull} aria-label={full ? 'Exit full screen' : 'Full screen'}>{full ? <Minimize className="size-5" /> : <Maximize className="size-5" />}</button>

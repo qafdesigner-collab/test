@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, 
 import { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsObject, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { PartialType } from '@nestjs/swagger';
 import { Roles } from '../common/decorators';
 import { ReaderService } from './reader.service';
@@ -24,6 +24,8 @@ export class HotspotDto {
   @IsOptional() @IsBoolean() inline?: boolean;
   /** extra settings, e.g. the writing path of a tracing area */
   @IsOptional() @IsObject() data?: Record<string, unknown>;
+  /** teachers: which of their classes / sections the element is for */
+  @IsOptional() @IsArray() @ArrayMaxSize(60) @IsUUID('all', { each: true }) classIds?: string[];
 }
 class WorkDto { @IsOptional() @IsString() @MaxLength(1_500_000) image?: string; @IsOptional() @IsUUID() audioId?: string; @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(3) stars?: number; }
 class CommentDto { @IsOptional() @IsIn(['OK', 'REDO']) verdict?: 'OK' | 'REDO'; @IsOptional() @IsString() @MaxLength(500) comment?: string; @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(3) stars?: number; }
@@ -47,9 +49,9 @@ export class ReaderController {
   @Roles('SCHOOL_ADMIN', 'TEACHER', 'STUDENT') @Put('progress') progress(@Body() d: ProgressDto) { return this.svc.saveProgress(d.componentId, d.page); }
   @Roles('SCHOOL_ADMIN', 'TEACHER', 'STUDENT') @Post('bookmarks') bookmark(@Body() d: BookmarkDto) { return this.svc.addBookmark(d.componentId, d.page, d.note ?? ''); }
   @Get('components/:id/hotspots') hotspots(@Param('id', Id()) id: string) { return this.svc.hotspots(id); }
-  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Post('components/:id/hotspots') addHotspot(@Param('id', Id()) id: string, @Body() d: HotspotDto) { return this.svc.addHotspot(id, d); }
-  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Patch('hotspots/:id') updHotspot(@Param('id', Id()) id: string, @Body() d: UpdateHotspotDto) { return this.svc.updateHotspot(id, d); }
-  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Delete('hotspots/:id') delHotspot(@Param('id', Id()) id: string) { return this.svc.removeHotspot(id); }
+  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'TEACHER') @Post('components/:id/hotspots') addHotspot(@Param('id', Id()) id: string, @Body() d: HotspotDto) { return this.svc.addHotspot(id, d); }
+  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'TEACHER') @Patch('hotspots/:id') updHotspot(@Param('id', Id()) id: string, @Body() d: UpdateHotspotDto) { return this.svc.updateHotspot(id, d); }
+  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'TEACHER') @Delete('hotspots/:id') delHotspot(@Param('id', Id()) id: string) { return this.svc.removeHotspot(id); }
   @Roles('STUDENT') @Post('hotspots/:id/work') sendWork(@Param('id', Id()) id: string, @Body() d: WorkDto) { return this.svc.sendWork(id, d); }
   @Roles('STUDENT') @Get('hotspots/:id/my-work') myWork(@Param('id', Id()) id: string) { return this.svc.myWork(id); }
   @Roles('STUDENT') @Get('components/:id/my-work') myPageWork(@Param('id', Id()) id: string) { return this.svc.myPageWork(id); }
