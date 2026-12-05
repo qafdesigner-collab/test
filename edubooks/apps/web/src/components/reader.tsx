@@ -76,7 +76,16 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
   const [flipUnit, setFlipUnit] = useState<string>('');
   useEffect(() => setFlipUnit(''), [comp?.id]);
   const flip = useQuery({ queryKey: ['flipbook', comp?.id, flipUnit], queryFn: () => api.get(`/reader/components/${comp!.id}/flipbook${flipUnit ? `?unit=${flipUnit}` : ''}`), enabled: !!comp?.flipbook && view === 'flip', staleTime: 5 * 3600_000 , placeholderData: (prev: any) => (prev && flipUnit ? prev : undefined) });
-  const flipUnits: { id: string; title: string | null }[] = (flip.data as any)?.units ?? [];
+  const flipUnits: { id: string; title: string | null; file?: string | null }[] = (flip.data as any)?.units ?? [];
+  // a unit's button shows its file's name (“ABCD.swf” → “ABCD”), or the name the publisher gave it
+  const unitLabel = (u: { title: string | null; file?: string | null }) => {
+    const t = u.title?.trim(); if (t && !/^unit\s*\d+$/i.test(t)) return t;
+    return u.file || t || (comp?.type === 'CD' ? 'Main CD' : 'Main flipbook');
+  };
+  const unitNow = (flip.data as any)?.id as string | undefined;
+  const unitIdx = flipUnits.findIndex((u) => u.id === unitNow);
+  // a CD opens with the player as big as possible: the contents list is folded away (the ☰ button brings it back)
+  useEffect(() => { if (comp?.type === 'CD' && comp?.flipbook) setToc(false); }, [comp?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const flipMode = view === 'flip' && !!comp?.flipbook;
   // a PDF the publisher chose to show as a flipbook: page-turn view (a reader can switch to plain pages, e.g. to zoom)
   const [asBook, setAsBook] = useState(true);
@@ -238,11 +247,6 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
             <button role="tab" aria-selected={asCards} onClick={() => setAsCards(true)} className={cn('rounded-lg px-3 py-1', asCards ? 'bg-white shadow-sm' : 'text-slate-700')}>🃏 Cards</button>
             <button role="tab" aria-selected={!asCards} onClick={() => setAsCards(false)} className={cn('rounded-lg px-3 py-1', !asCards ? 'bg-white shadow-sm' : 'text-slate-700')}>📄 Pages</button>
           </div>)}
-        {flipMode && flipUnits.length > 1 && (
-          <select aria-label="Choose the unit" value={(flip.data as any)?.id ?? ''} onChange={(e) => setFlipUnit(e.target.value)}
-            className={cn('h-9 max-w-[14rem] rounded-xl border border-slate-300 bg-white px-2 text-sm font-medium text-slate-800', kid && 'h-11 text-base font-bold')}>
-            {flipUnits.map((u, i) => <option key={u.id} value={u.id}>{u.title ?? (comp?.type === 'CD' ? 'Main CD' : 'Main flipbook')}{u.title ? '' : ` (${i + 1})`}</option>)}
-          </select>)}
         {!flipMode && comp?.type !== 'MOBILE_APP' && <>
         {!showCards && <>
         <button className={btn} onClick={() => step(-1)} disabled={spread[0] <= 1} aria-label="Previous page"><ChevronLeft className="size-6" /></button>
@@ -303,8 +307,11 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
           {comp?.type === 'MOBILE_APP' ? <AppPanel componentId={comp.id} title={comp.title} />
           : flipMode ? (flip.error ? <div className="m-auto"><ErrorBox error={flip.error} /></div>
             : !flip.data ? <Spinner className="m-auto size-8" />
-              : <ContentGuard className="absolute inset-0"><iframe ref={flipRef} key={flip.data.url} src={flip.data.url} title={`${comp?.title} — flipbook`} className={cn('absolute inset-0 size-full border-0 bg-white', kid && 'rounded-2xl')}
-                  sandbox="allow-scripts allow-popups allow-forms allow-modals allow-pointer-lock allow-downloads allow-presentation" allow="fullscreen; autoplay" allowFullScreen referrerPolicy="no-referrer" /></ContentGuard>)
+              : <div className="absolute inset-0 flex flex-col">
+                  <ContentGuard className="relative min-h-0 flex-1"><iframe ref={flipRef} key={flip.data.url} src={flip.data.url} title={`${comp?.title} — ${flipUnits.length > 1 ? unitLabel(flipUnits[Math.max(0, unitIdx)]) : 'flipbook'}`} className={cn('absolute inset-0 size-full border-0 bg-white', kid && 'rounded-2xl')}
+                    sandbox="allow-scripts allow-popups allow-forms allow-modals allow-pointer-lock allow-downloads allow-presentation" allow="fullscreen; autoplay" allowFullScreen referrerPolicy="no-referrer" /></ContentGuard>
+                  {flipUnits.length > 1 && <UnitBar units={flipUnits.map((u) => ({ id: u.id, label: unitLabel(u) }))} current={unitNow} onPick={setFlipUnit} loading={flip.isFetching} kid={kid} cd={comp?.type === 'CD'} />}
+                </div>)
           : !comp?.hasPdf ? <div className="m-auto max-w-sm text-center text-slate-500"><FileText className="mx-auto mb-2 size-10" />This part has resources only — see the files listed for it.</div>
             : docError ? <div className="m-auto"><ErrorBox error={new Error(docError)} /></div>
               : showCards ? (!doc ? <Spinner className="m-auto size-8" /> : <ContentGuard className="absolute inset-0"><CardDeck key={`${comp.id}-${docRev}`} doc={doc} page={page} onPage={setPage} componentId={comp.id} type={comp.type} kid={kid} rtl={rtl} /></ContentGuard>)
@@ -333,6 +340,36 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
         )}
       </div>
     </div>
+  );
+}
+
+const UNIT_COLOURS = ['from-orange-400 to-pink-500', 'from-sky-400 to-indigo-500', 'from-emerald-400 to-teal-600', 'from-violet-400 to-fuchsia-500', 'from-amber-400 to-orange-500', 'from-rose-400 to-red-500', 'from-cyan-400 to-blue-600', 'from-lime-400 to-green-600'];
+
+/** The units of a CD / flipbook as big coloured buttons under the player, named after their files; ◀ ▶ go to the unit before / after. */
+function UnitBar({ units, current, onPick, loading, kid, cd }: { units: { id: string; label: string }[]; current?: string; onPick: (id: string) => void; loading?: boolean; kid?: boolean; cd?: boolean }) {
+  const i = Math.max(0, units.findIndex((u) => u.id === current));
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => { row.current?.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }, [current]);
+  const arrow = 'grid size-11 shrink-0 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/25 hover:bg-white/25 disabled:opacity-30';
+  return (
+    <nav aria-label={cd ? 'CD units' : 'Units'} className="flex shrink-0 items-center gap-2 bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-950 px-2 py-2 shadow-[0_-6px_20px_rgba(0,0,0,.25)]">
+      <button type="button" className={arrow} onClick={() => onPick(units[i - 1].id)} disabled={i === 0} aria-label="Unit before"><ChevronLeft className="size-6" /></button>
+      <div ref={row} className="flex min-w-0 flex-1 snap-x gap-2 overflow-x-auto px-1.5 py-1.5 [scrollbar-width:thin]">
+        {units.map((u, k) => {
+          const on = u.id === current;
+          return (
+            <button key={u.id} type="button" onClick={() => onPick(u.id)} aria-current={on} title={u.label}
+              className={cn('group flex shrink-0 snap-center items-center gap-2 rounded-2xl py-1.5 pl-1.5 pr-4 font-bold transition-all',
+                on ? `bg-gradient-to-r ${UNIT_COLOURS[k % UNIT_COLOURS.length]} scale-105 text-white shadow-lg ring-2 ring-white` : 'bg-white/95 text-slate-800 hover:-translate-y-0.5 hover:bg-white hover:shadow-md',
+                kid ? 'text-base' : 'text-sm')}>
+              <span className={cn('grid size-8 shrink-0 place-items-center rounded-xl text-sm font-black', on ? 'bg-white/25 text-white' : `bg-gradient-to-br ${UNIT_COLOURS[k % UNIT_COLOURS.length]} text-white`)}>
+                {on && loading ? <Spinner className="size-4" /> : k + 1}</span>
+              <span className="max-w-[14rem] truncate">{u.label}</span>
+            </button>);
+        })}
+      </div>
+      <button type="button" className={arrow} onClick={() => onPick(units[i + 1].id)} disabled={i >= units.length - 1} aria-label="Unit after"><ChevronRight className="size-6" /></button>
+    </nav>
   );
 }
 

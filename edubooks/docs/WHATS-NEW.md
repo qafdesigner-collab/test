@@ -1,3 +1,10 @@
+# What's new in Knowledge Gate 1.4.56
+
+## 💿 CD player: unit buttons under the player
+- When a CD (SWF files) has several units, **every unit is a big coloured button under the player**, named after its file: upload **ABCD.swf** and the button says **ABCD**. Tap a button to play that unit; **◀ ▶** go to the unit before or after. Many units scroll sideways in one row.
+- The player and the buttons always fill the screen — no scrolling up or down. A CD opens with the contents list folded away, so the player is as big as possible (☰ brings the list back).
+- New units are named after their files automatically (you can still type your own name). Units uploaded earlier with an automatic name such as “Unit 3” now show their file's name on the button too.
+
 # What's new in Knowledge Gate 1.4.55
 
 ## 🃏 Cards view for flashcards, danglers and posters

@@ -437,7 +437,8 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
   const [title, setTitle] = useState(''); const [busy, setBusy] = useState<string | null>(null); const [replaceId, setReplaceId] = useState<string | null>(null);
   const refresh = () => ['edition', 'package'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
   const nextName = (n = units.length) => `Unit ${n + 1}`;
-  const nameFromFile = (f: File, i: number) => { const b = f.name.replace(/\.(swf|zip)$/i, '').replace(/[_-]+/g, ' ').replace(/([a-z])(\d)/gi, '$1 $2').replace(/\s+/g, ' ').trim(); return /unit|lesson|chapter/i.test(b) ? b.replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 120) : nextName(units.length + i); };
+  // the unit is named after its file (“ABCD.swf” → “ABCD”); readers see this name on the buttons under the CD player
+  const nameFromFile = (f: File, i: number) => f.name.replace(/\.(swf|zip)$/i, '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || nextName(units.length + i);
   const send = async (file: File, q: string, label: string) => {
     const fd = new FormData(); fd.append('file', file);
     await api.upload(`/publishing/components/${comp.id}/flipbook?${q}`, fd, (p) => setBusy(`${label} — ${p}%`));
@@ -499,7 +500,7 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
       )}
       {canEdit && (
         <div className="flex flex-wrap items-center gap-2">
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={`Unit name, e.g. ${nextName()}: Letters`} aria-label="New unit name" maxLength={120}
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Unit name (empty: the file's name is used)" aria-label="New unit name" maxLength={120}
             className="h-9 min-w-[14rem] flex-1 rounded-lg border border-slate-300 px-3" />
           <input ref={one} type="file" accept=".swf,.zip,application/zip,application/x-shockwave-flash" hidden onChange={(e) => { addOne(e.target.files?.[0]); e.target.value = ''; }} />
           <input ref={many} type="file" multiple accept=".swf,.zip,application/zip,application/x-shockwave-flash" hidden onChange={(e) => { addMany(Array.from(e.target.files ?? [])); e.target.value = ''; }} />

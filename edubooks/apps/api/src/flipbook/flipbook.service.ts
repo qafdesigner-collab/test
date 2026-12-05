@@ -177,7 +177,7 @@ export class FlipbookService {
     const prot = await protectionFor(this.db);
     const token = this.sign(f.id, f.publisherId, exp, prot.protect ? prot.watermark || ' ' : '', this.db.ctx.userId);
     return { url: `/api/flip/${token}/${f.entry.split('/').map(encodeURIComponent).join('/')}`, kind: f.kind, expiresAt: new Date(exp * 1000),
-      id: f.id, units: all.map((x) => ({ id: x.id, title: x.unitTitle })) };
+      id: f.id, units: all.map((x) => ({ id: x.id, title: x.unitTitle, file: fileLabel(x.originalName) })) };
   }
 
   /** Page pictures of the part's HTML5 flipbook (main upload first, then units), for page choosing and reading text. */
@@ -241,6 +241,11 @@ export class FlipbookService {
     const tag = `<script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config=Object.assign({publicPath:${JSON.stringify(base + '/__ruffle/')},autoplay:"on",unmuteOverlay:"hidden",splashScreen:false,warnOnUnsupportedContent:false,letterbox:"on",allowScriptAccess:false,openUrlMode:"deny",contextMenu:"off"},window.RufflePlayer.config||{});</script><script src="${base}/__ruffle/ruffle.js"></script>`;
     return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + tag) : tag + html;
   }
+}
+
+/** “unit_03-ABCD.swf” → “unit 03 ABCD”: the uploaded file's name, shown on the unit buttons under the CD player. */
+export function fileLabel(name?: string | null) {
+  return (name ?? '').replace(/\.(swf|zip|html?)$/i, '').replace(/[_]+/g, ' ').replace(/\s+-\s+|-{2,}/g, ' – ').replace(/\s+/g, ' ').trim().slice(0, 80) || null;
 }
 
 /** Full-screen page that plays one SWF with Ruffle (used when the upload has no index.html). */
