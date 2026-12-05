@@ -1,3 +1,11 @@
+# What's new in Knowledge Gate 1.4.64
+
+## 📘 Book covers from a photo or a PDF, with cropping
+- In **Book packages**, click the cover to upload it. You can now choose a **photo (JPG, PNG, WebP) or a PDF**, up to **10 MB**.
+- **PDF:** the PDF opens in a window — choose the **cover page** (◀ ▶ or type the page number).
+- **Crop:** drag the box and its corners to keep only the cover. Shapes: **Free**, **📘 Book 3:4** or **⬜ Square**; **Whole picture** resets the box.
+- Press **Use as cover**. The cover is **made small automatically** (at most 1200 px, a sharp JPEG) — a 10 MB photo usually becomes 20–200 KB, so book lists open quickly. The message shows the final size.
+
 # What's new in Knowledge Gate 1.4.63
 
 ## 🔢 Intro pages without page numbers
