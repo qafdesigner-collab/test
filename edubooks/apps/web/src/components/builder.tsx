@@ -458,7 +458,13 @@ function FlipbookRow({ comp, editionStatus, readOnly }: { comp: Component; editi
 /** Units of a CD / flipbook uploaded one by one (e.g. one SWF per unit). Readers pick the unit they want. */
 function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; editionStatus: string; readOnly: boolean }) {
   const qc = useQueryClient(); const toast = useToast(); const one = useRef<HTMLInputElement>(null); const many = useRef<HTMLInputElement>(null); const rep = useRef<HTMLInputElement>(null);
-  const units = comp.flipUnits ?? []; const canEdit = !readOnly && editionStatus !== 'ARCHIVED';
+  const canEdit = !readOnly && editionStatus !== 'ARCHIVED';
+  // the order shown here changes at once when units are moved; it is saved in the background
+  const [order, setOrder] = useState<FlipUnit[] | null>(null);
+  useEffect(() => { setOrder(null); }, [comp.flipUnits]);
+  const units = order ?? comp.flipUnits ?? [];
+  // several units can be ticked and moved up / down together
+  const [picked, setPicked] = useState<Set<string>>(new Set()); const lastTick = useRef<number | null>(null);
   const [title, setTitle] = useState(''); const [busy, setBusy] = useState<string | null>(null); const [replaceId, setReplaceId] = useState<string | null>(null);
   const refresh = () => ['edition', 'package'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
   const nextName = (n = units.length) => `Unit ${n + 1}`;
@@ -486,12 +492,29 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
     try { setBusy('Replacing'); await send(file, `replace=${id}`, 'Replacing'); toast('Unit file replaced'); refresh(); } catch (e: any) { toast(e.message, 'err'); } finally { setBusy(null); }
   };
   const patch = async (id: string, d: any) => { try { await api.patch(`/publishing/flipbooks/${id}`, d); refresh(); } catch (e: any) { toast(e.message, 'err'); } };
-  const move = async (i: number, d: number) => {
-    const list = [...units]; const j = i + d; if (j < 0 || j >= list.length) return;
-    [list[i], list[j]] = [list[j], list[i]];
-    await Promise.all(list.map((u, k) => (u.sort !== k + 1 ? api.patch(`/publishing/flipbooks/${u.id}`, { sort: k + 1 }) : null)));
+  const save = async (list: FlipUnit[]) => {
+    const before = new Map(units.map((u, k) => [u.id, k])); setOrder(list);
+    try { await Promise.all(list.map((u, k) => (before.get(u.id) !== k || u.sort !== k + 1 ? api.patch(`/publishing/flipbooks/${u.id}`, { sort: k + 1 }) : null))); }
+    catch (e: any) { toast(e.message, 'err'); }
     refresh();
   };
+  /** Moves the ticked units (or one unit) one place up / down, to the top or to the bottom, keeping their own order. */
+  const moveSet = (ids: Set<string>, to: 'up' | 'down' | 'top' | 'bottom') => {
+    const list = [...units]; const on = (u: FlipUnit) => ids.has(u.id);
+    if (to === 'top' || to === 'bottom') { const a = list.filter(on), b = list.filter((u) => !on(u)); return save(to === 'top' ? [...a, ...b] : [...b, ...a]); }
+    if (to === 'up') { for (let k = 1; k < list.length; k++) if (on(list[k]) && !on(list[k - 1])) [list[k - 1], list[k]] = [list[k], list[k - 1]]; }
+    else { for (let k = list.length - 2; k >= 0; k--) if (on(list[k]) && !on(list[k + 1])) [list[k], list[k + 1]] = [list[k + 1], list[k]]; }
+    return save(list);
+  };
+  const move = (i: number, d: number) => moveSet(new Set([units[i].id]), d < 0 ? 'up' : 'down');
+  const tick = (i: number, shift: boolean) => {
+    const next = new Set(picked); const id = units[i].id; const val = !next.has(id);
+    if (shift && lastTick.current !== null) { const [a, b] = [Math.min(lastTick.current, i), Math.max(lastTick.current, i)]; for (let k = a; k <= b; k++) val ? next.add(units[k].id) : next.delete(units[k].id); }
+    else val ? next.add(id) : next.delete(id);
+    lastTick.current = i; setPicked(next);
+  };
+  const sel = units.filter((u) => picked.has(u.id)); const firstSel = units.findIndex((u) => picked.has(u.id)); const lastSel = units.map((u) => picked.has(u.id)).lastIndexOf(true);
+  const packedTop = sel.length > 0 && lastSel === sel.length - 1; const packedBottom = sel.length > 0 && firstSel === units.length - sel.length;
   const del = async (u: FlipUnit) => { if (!confirm(`Remove “${u.unitTitle}”?`)) return; try { await api.del(`/publishing/flipbooks/${u.id}`); toast('Unit removed'); refresh(); } catch (e: any) { toast(e.message, 'err'); } };
   const preview = async (id: string) => {
     const w = window.open('', '_blank');
@@ -505,12 +528,28 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
         <b className="text-slate-800">{comp.type === 'CD' ? 'CD units' : 'Flipbook units'}</b>
         <span className="text-xs text-slate-600">Upload each unit on its own (one .swf or .zip per unit). Students choose the unit they want.</span>
       </div>
+      {canEdit && units.length > 1 && (
+        <div className={cn('sticky top-0 z-10 flex flex-wrap items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs', sel.length ? 'bg-violet-600 text-white shadow' : 'bg-slate-50 text-slate-600')} role="toolbar" aria-label="Move the ticked units">
+          <label className="flex items-center gap-1.5 font-medium"><input type="checkbox" className="size-4 accent-violet-600" checked={sel.length === units.length} ref={(el) => { if (el) el.indeterminate = sel.length > 0 && sel.length < units.length; }}
+            onChange={() => setPicked(sel.length === units.length ? new Set() : new Set(units.map((u) => u.id)))} aria-label="Tick all units" />
+            {sel.length ? `${sel.length} unit${sel.length === 1 ? '' : 's'} ticked` : 'Tick units to move several together (Shift-click ticks a range)'}</label>
+          {sel.length > 0 && <>
+            <span className="flex-1" />
+            <button type="button" className="rounded-md bg-white/15 px-2 py-1 font-semibold hover:bg-white/25 disabled:opacity-40" disabled={packedTop} onClick={() => moveSet(picked, 'top')}>⤒ To top</button>
+            <button type="button" className="rounded-md bg-white/15 px-2 py-1 font-semibold hover:bg-white/25 disabled:opacity-40" disabled={packedTop} onClick={() => moveSet(picked, 'up')}>↑ Up</button>
+            <button type="button" className="rounded-md bg-white/15 px-2 py-1 font-semibold hover:bg-white/25 disabled:opacity-40" disabled={packedBottom} onClick={() => moveSet(picked, 'down')}>↓ Down</button>
+            <button type="button" className="rounded-md bg-white/15 px-2 py-1 font-semibold hover:bg-white/25 disabled:opacity-40" disabled={packedBottom} onClick={() => moveSet(picked, 'bottom')}>⤓ To bottom</button>
+            <button type="button" className="rounded-md px-2 py-1 hover:bg-white/15" onClick={() => setPicked(new Set())}>Clear</button></>}
+        </div>
+      )}
       {units.length > 0 && (
         <ol className="divide-y divide-slate-100 rounded-lg border border-slate-200">
           {units.map((u, i) => (
-            <li key={u.id} className="flex flex-wrap items-center gap-2 px-2 py-1.5">
+            <li key={u.id} className={cn('flex flex-wrap items-center gap-2 px-2 py-1.5', picked.has(u.id) && 'bg-violet-50')}>
+              {canEdit && units.length > 1 && <input type="checkbox" className="size-4 accent-violet-600" checked={picked.has(u.id)} aria-label={`Tick ${u.unitTitle}`}
+                onChange={(e) => tick(i, !!(e.nativeEvent as MouseEvent).shiftKey)} />}
               <span className="w-6 text-center text-xs font-semibold text-slate-500">{i + 1}</span>
-              {canEdit ? <input defaultValue={u.unitTitle} aria-label="Unit name" maxLength={120} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== u.unitTitle) patch(u.id, { unitTitle: v }); }}
+              {canEdit ? <input key={u.unitTitle} defaultValue={u.unitTitle} aria-label="Unit name" maxLength={120} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== u.unitTitle) patch(u.id, { unitTitle: v }); }}
                 className="min-w-[10rem] flex-1 rounded-md border border-transparent px-2 py-1 font-medium hover:border-slate-200 focus:border-violet-400 focus:outline-none" />
                 : <span className="flex-1 font-medium">{u.unitTitle}</span>}
               <span className="text-xs text-slate-500">{u.kind === 'SWF' ? 'Flash' : 'HTML'} · {u.originalName} · {fmtBytes(u.totalBytes)}</span>

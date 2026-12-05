@@ -1,3 +1,9 @@
+# What's new in Knowledge Gate 1.4.61
+
+## 💿 Move several CD units together
+- In **CD units** (and flipbook units) of the book builder, every unit now has a **tick box**. Tick 3, 4 or more units — **Shift-click** ticks a whole range — then use **↑ Up**, **↓ Down**, **⤒ To top** or **⤓ To bottom** in the purple bar: the ticked units move together and keep their own order.
+- **Tick all** is the box at the start of the bar; **Clear** unticks them. The single ↑ ↓ buttons on each unit still work. The new order is saved at once.
+
 # What's new in Knowledge Gate 1.4.60
 
 ## 👩‍🏫 Teacher tasks: five simple choices
