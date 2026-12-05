@@ -7,6 +7,7 @@ import { PUBLISHER_STAFF, Roles } from '../common/decorators';
 import { DbService } from '../db/db.service';
 import { AuditService } from '../audit/audit.service';
 import { COMPONENT_TYPES } from './publishing.dto';
+import { heavyQueueStatus } from '../common/heavy-queue';
 
 /**
  * Bulk books: many books with their parts (and optionally units and lessons) made from one spreadsheet.
@@ -271,5 +272,7 @@ export class BulkBooksService {
 export class BulkBooksController {
   constructor(private readonly svc: BulkBooksService) {}
   @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Post('books') run(@Body() d: BulkBooksDto, @Query('dryRun') dry?: string) { return this.svc.run(d, dry === '1' || dry === 'true'); }
+  /** Heavy background work after uploads (making PDFs smaller, reading text): how many run now and how many wait. */
+  @Get('background') background() { return heavyQueueStatus(); }
   @Get('waiting') waiting(@Query('search') search?: string) { return this.svc.waiting(search); }
 }

@@ -59,17 +59,17 @@ export default function ProductPage({ params }: { params: Promise<{ id: string }
     <div className="space-y-6">
       <Link href="/admin/products" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"><ArrowLeft className="size-4" />Products</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><div className="flex items-center gap-2"><h1 className="text-2xl font-semibold text-slate-900">{p.name}</h1><Badge tone={p.kind === 'BUNDLE' ? 'info' : 'neutral'}>{p.kind === 'BUNDLE' ? 'Bundle' : 'Single'}</Badge>{p.archived && <Badge tone="ARCHIVED">Archived</Badge>}</div>
+        <div><div className="flex items-center gap-2"><h1 className="text-2xl font-semibold text-slate-900">{p.name}</h1><Badge tone={p.kind === 'BUNDLE' ? 'info' : 'neutral'}>{p.kind === 'BUNDLE' ? 'Bundle' : 'Single'}</Badge>{p.archived && <Badge tone="ARCHIVED">Unpublished</Badge>}</div>
           <p className="font-mono text-sm text-slate-500">{p.sku}</p>{p.description && <p className="mt-1 text-sm text-slate-600">{p.description}</p>}</div>
         {canEdit && <div className="flex gap-2">
           {!p.versions.some((v: any) => v.status === 'DRAFT') && <Button variant="secondary" loading={newVersion.isPending} onClick={() => newVersion.mutate()}><CopyPlus className="size-4" />{p.versions.some((v: any) => v.status === 'ACTIVE' && v.sold) ? 'Change books or price' : 'New version'}</Button>}
           <Button variant="secondary" onClick={() => setEditDetails(true)}><Pencil className="size-4" />Edit details</Button>
-          <Button variant="ghost" onClick={() => archive.mutate(!p.archived)}>{p.archived ? 'Unarchive' : 'Archive'}</Button>
+          <Button variant="ghost" onClick={() => archive.mutate(!p.archived)}>{p.archived ? 'Put on sale' : 'Unpublish'}</Button>
           <Button variant="danger" onClick={() => setAskDelete(true)}><Trash2 className="size-4" />Delete</Button></div>}
       {editDetails && <DetailsDialog p={p} onClose={() => setEditDetails(false)} />}
       <Confirm open={askDelete} onOpenChange={() => setAskDelete(false)} title={`Delete ${p.name}?`} danger confirmLabel="Delete product for ever" loading={remove.isPending} onConfirm={() => remove.mutate()}
         body={<div className="space-y-2"><p>The product and all its versions are <b>removed for ever</b>. The books themselves are not deleted.</p>
-          <p className="text-sm text-slate-600">A product that was ordered or licensed to a school cannot be deleted (those records must stay) — use <b>Archive</b> or <b>Stop selling</b> instead.</p></div>} />
+          <p className="text-sm text-slate-600">A product that was ordered or licensed to a school cannot be deleted (those records must stay) — use <b>Unpublish</b> or <b>Stop selling</b> instead.</p></div>} />
       </div>
       <div className="space-y-4">
         {p.versions.map((v: any) => (

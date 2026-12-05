@@ -32,7 +32,14 @@ export default function WaitingForFilesPage() {
   const pdfParts = useMemo(() => (all.data ?? []).filter((p) => !NO_PDF.has(p.type)), [all.data]);
 
   const refresh = () => ['waitingParts', 'packages', 'package', 'edition'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
-  const sendOne = async (file: File, part: WaitingPart | string, onPct: (n: number) => void) => {
+  // one upload at a time: a file picked while another is uploading waits for it to finish
+  const line = useRef<Promise<unknown>>(Promise.resolve());
+  const sendOne = (file: File, part: WaitingPart | string, onPct: (n: number) => void) => {
+    const run = line.current.catch(() => undefined).then(() => sendNow(file, part, onPct));
+    line.current = run; return run;
+  };
+  const sendNow = async (file: File, part: WaitingPart | string, onPct: (n: number) => void) => {
+    onPct(0);
     const id = typeof part === 'string' ? part : part.id;
     const type = (typeof part === 'string' ? all.data?.find((p) => p.id === id) : part)?.type ?? '';
     await api.patch(`/publishing/components/${id}`, { displayMode: cards && CARD_TYPES.has(type) ? 'CARDS' : mode }).catch(() => undefined);
@@ -79,7 +86,8 @@ export default function WaitingForFilesPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><Link href="/admin/books" className="text-sm text-slate-600 hover:text-slate-900">← Book packages</Link>
           <h1 className="mt-1 text-2xl font-semibold text-slate-900">Waiting for files</h1>
-          <p className="text-sm text-slate-500">Book parts with nothing uploaded yet. Schools don't see a part until it has its file.</p></div>
+          <p className="text-sm text-slate-500">Book parts with nothing uploaded yet. Schools don't see a part until it has its file.</p>
+          <BackgroundWork /></div>
         <Link href="/admin/books/import" className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"><FileSpreadsheet className="size-4" />Bulk books from Excel</Link>
       </div>
 
@@ -160,7 +168,7 @@ export default function WaitingForFilesPage() {
 function PartRow({ p, onSend, onDone }: { p: WaitingPart; onSend: (f: File, p: WaitingPart, onPct: (n: number) => void) => Promise<any>; onDone: () => void }) {
   const toast = useToast(); const input = useRef<HTMLInputElement>(null); const [pct, setPct] = useState<number | null>(null);
   const pick = async (f?: File) => {
-    if (!f) return; setPct(0);
+    if (!f) return; setPct(-1); // waiting in line until the uploads before it are done
     try { const r = await onSend(f, p, setPct); toast(`${p.part} of ${p.book}: uploaded${r?.pages ? ` — ${r.pages} pages` : ''}`); onDone(); }
     catch (e: any) { toast(e.message, 'err'); } finally { setPct(null); }
   };
@@ -168,9 +176,17 @@ function PartRow({ p, onSend, onDone }: { p: WaitingPart; onSend: (f: File, p: W
     <li className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
       <span className="min-w-40 flex-1 font-medium text-slate-800">{p.part}</span>
       {NO_PDF.has(p.type) ? <Link href={`/admin/books/${p.bookId}`} className="text-sm font-medium text-brand-700 hover:underline">{p.type === 'CD' ? 'Add the CD file on the book page' : 'Add the app on the book page'} →</Link> : <>
-        {pct !== null && <span className="text-xs text-slate-600">{pct}%</span>}
+        {pct !== null && <span className="text-xs text-slate-600">{pct < 0 ? '⏳ waiting — one file at a time' : `${pct}%`}</span>}
         <input ref={input} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; pick(f); }} />
         <Button size="sm" variant="secondary" loading={pct !== null} onClick={() => input.current?.click()}><UploadCloud className="size-4" />Upload PDF</Button></>}
     </li>
   );
+}
+
+/** After uploads the server makes each PDF smaller and reads its text — one book at a time, so it never overloads. */
+function BackgroundWork() {
+  const q = useQuery({ queryKey: ['bulkBackground'], queryFn: () => api.get<{ running: number; waiting: number }>('/publishing/bulk/background'), refetchInterval: (x) => ((x.state.data?.running ?? 0) + (x.state.data?.waiting ?? 0) > 0 ? 4000 : 20000) });
+  const d = q.data; if (!d || d.running + d.waiting === 0) return null;
+  return <p role="status" className="mt-2 inline-flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-1.5 text-sm text-amber-900 ring-1 ring-amber-200">
+    <Loader2 className="size-4 animate-spin" />Preparing uploaded books one at a time: {d.running} now{d.waiting ? `, ${d.waiting} waiting` : ''}. You can keep working.</p>;
 }

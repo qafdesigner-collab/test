@@ -22,10 +22,13 @@ export class CommerceService {
     const w: SQL[] = [];
     if (f.search) w.push(or(ilike(products.name, `%${f.search}%`), ilike(products.sku, `%${f.search}%`))!);
     if (f.kind) w.push(eq(products.kind, f.kind));
-    if (f.includeArchived !== 'true') w.push(eq(products.archived, false));
+    if (f.includeArchived === 'true') { /* everything */ }
+    else if (f.withUnpublished === 'true') w.push(sql`NOT EXISTS (SELECT 1 FROM book_packages b WHERE b.id = ${products.packageId} AND b.status = 'ARCHIVED')`);
+    else w.push(eq(products.archived, false));
     const where = w.length ? and(...w) : undefined;
     const items = await this.q.select({
-      id: products.id, sku: products.sku, name: products.name, kind: products.kind, archived: products.archived, description: products.description,
+      id: products.id, sku: products.sku, name: products.name, kind: products.kind, archived: products.archived, description: products.description, packageId: products.packageId,
+      bookArchived: sql<boolean>`EXISTS (SELECT 1 FROM book_packages b WHERE b.id = ${qc(products.packageId)} AND b.status = 'ARCHIVED')`,
       gradeName: grades.name,
       active: sql<any>`(SELECT json_build_object('id', v.id, 'versionNo', v.version_no, 'priceMinor', v.price_minor, 'currency', v.currency,
         'items', (SELECT count(*) FROM bundle_items b WHERE b.product_version_id = v.id))

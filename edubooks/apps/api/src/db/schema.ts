@@ -357,6 +357,8 @@ export const products = pgTable('products', {
   gradeId: uuid('grade_id').references(() => grades.id, { onDelete: 'set null' }),
   description: text('description').notNull().default(''),
   archived: boolean('archived').notNull().default(false),
+  /** Set on the product made automatically for one book (every book is also sold on its own). */
+  packageId: uuid('package_id').references(() => bookPackages.id, { onDelete: 'set null' }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [uniqueIndex('products_sku_uq').on(t.publisherId, t.sku)]);

@@ -30,7 +30,7 @@ function YearDialog({ schoolId, onClose }: { schoolId: string; onClose: () => vo
 }
 
 function AdjustmentDialog({ school, onClose }: { school: any; onClose: () => void }) {
-  const products = useQuery({ queryKey: ['products', 'all'], queryFn: () => api.get('/commerce/products?pageSize=100') });
+  const products = useQuery({ queryKey: ['products', 'all'], queryFn: () => api.get('/commerce/products?pageSize=1000') });
   const [f, setF] = useState({ academicYearId: school.academicYears[0]?.id ?? '', productVersionId: '', seatType: 'TEACHER', quantity: 1, kind: 'COMPLIMENTARY', reason: '' });
   const m = useAction(() => api.post('/licensing/adjustments', { ...f, schoolId: school.id }), { ok: 'Seats issued', keys: ['school', 'pools'], after: onClose });
   return (

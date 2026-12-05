@@ -36,7 +36,7 @@ function NewSchool({ onClose }: { onClose: () => void }) {
 }
 
 function NewDemo({ onClose }: { onClose: () => void }) {
-  const products = useQuery({ queryKey: ['products', 'active'], queryFn: () => api.get('/commerce/products?pageSize=100') });
+  const products = useQuery({ queryKey: ['products', 'active'], queryFn: () => api.get('/commerce/products?pageSize=1000') });
   const [f, setF] = useState({ name: '', city: '', contact: '', days: 14, productVersionIds: [] as string[] });
   const [result, setResult] = useState<any>(null);
   const m = useAction(() => api.post('/schools/demo', f), { ok: 'Demo school ready', keys: ['schools'], after: setResult });

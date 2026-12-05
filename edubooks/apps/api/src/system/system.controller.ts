@@ -9,6 +9,7 @@ import { eq } from 'drizzle-orm';
 import { randomBytes } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
+import { netError } from '../common/net-error';
 import * as path from 'path';
 import { pipeline } from 'stream/promises';
 import { Readable } from 'stream';
@@ -155,7 +156,7 @@ export class SystemController {
       await this.db.withContext(req.ctx, () => this.audit.log('system.update.download', 'system', null, `Downloaded update package from ${new URL(d.url).host}`));
       return info;
     } catch (e: any) {
-      throw new BadRequestException(`Could not get the package: ${e.message}`);
+      throw new BadRequestException(`Could not get the package: ${e?.message === 'fetch failed' || e?.cause || e?.name === 'TimeoutError' ? netError(e, d.url) : e.message}. You can download the .zip yourself and upload it with “Choose the update file” instead.`);
     } finally { fs.rmSync(target, { force: true }); }
   }
 

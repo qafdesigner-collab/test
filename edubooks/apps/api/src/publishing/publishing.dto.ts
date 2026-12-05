@@ -16,7 +16,7 @@ export class PackageQuery extends PageQuery {
   @IsOptional() @IsUUID() gradeId?: string;
   @IsOptional() @IsUUID() curriculumId?: string;
   @IsOptional() @IsUUID() subjectId?: string;
-  @IsOptional() @IsIn(STATUSES) status?: (typeof STATUSES)[number];
+  @IsOptional() @IsIn([...STATUSES, 'CURRENT']) status?: (typeof STATUSES)[number] | 'CURRENT'; // CURRENT = everything except archived books
 }
 
 export class CreatePackageDto {

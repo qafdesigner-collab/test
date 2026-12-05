@@ -15,6 +15,7 @@ import { detectFlipPages } from '../flipbook/flip-pages';
 import { AiProviderService } from './provider.service';
 import { ContentsService } from './contents.service';
 import { appTmp } from '../common/tmp';
+import { heavy } from '../common/heavy-queue';
 
 /** Builds the searchable text index of a book part (book_pages) from its PDF. */
 @Injectable()
@@ -22,7 +23,7 @@ export class IndexerService implements OnModuleInit {
   /** Once after an update: read the real page count of PDFs uploaded before the count came from the PDF itself. */
   onModuleInit() {
     if (process.env.NODE_ENV === 'test' || process.env.DISABLE_JOBS === '1') return;
-    setTimeout(() => this.recountPages().catch((e) => this.log.warn(`page count check failed: ${e.message}`)), 20_000).unref();
+    setTimeout(() => heavy('page count check', () => this.recountPages()).catch((e) => this.log.warn(`page count check failed: ${e.message}`)), 20_000).unref();
   }
   async recountPages(limit = 200) {
     const { rows } = await this.db.root.execute(sql`SELECT * FROM pdf_pages_to_check(${limit})`);
@@ -50,7 +51,8 @@ export class IndexerService implements OnModuleInit {
     // so a fast job can never be overwritten by the RUNNING status committing later.
     await this.db.q.update(bookComponents).set({ indexStatus: 'RUNNING', indexError: null }).where(eq(bookComponents.id, componentId));
     setImmediate(() => {
-      this.db.detached(ctx, () => this.run(componentId))
+      // one heavy job at a time (reading text, OCR): many uploaded books are read one after another
+      heavy(`index ${componentId}`, () => this.db.detached(ctx, () => this.run(componentId)))
         // then find the part's contents (units / lessons and their first pages) from the text just read
         .then(() => this.db.detached(ctx, () => this.contents.auto(componentId)))
         .catch((e) => this.db.detached(ctx, async () => {

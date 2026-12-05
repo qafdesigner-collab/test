@@ -1,3 +1,25 @@
+# What's new in Knowledge Gate 1.4.65
+
+## 🐢➡️ Many books uploaded together no longer overload the server
+- After a PDF is uploaded, the server makes it smaller and reads its text (for search, the AI and the index). With many books at once these jobs used to run **all at the same time**, which could freeze or restart a small server.
+- Now they run **one book at a time** — each starts when the one before it has finished. **Waiting for files** shows “Preparing uploaded books one at a time: 1 now, 7 waiting”, and you can keep working.
+- On the same page, a file picked while another is still uploading **waits its turn** (“⏳ waiting — one file at a time”).
+
+## 📘 Every book is a product automatically
+- When a book is **published**, it appears in **Products & bundles** as a product of its own (marked **📘 Book**), **on sale** right away. Books published before this update were added too; products you had already made for one book are used instead of making a second one.
+- **On sale** tick: untick a product to **unpublish** it — it is no longer offered in new orders (schools that already bought it keep their licences). Tick it again to put it back on sale.
+- **Bundles** are made as before with **New product → Grade bundle**.
+- Publishing a **new edition** of a book moves its product to the new edition (a new version with the same price).
+- A book whose product was never ordered can still be deleted; its product goes with it.
+
+## 🗄 Archived books are hidden
+- **Book packages** shows draft and published books only. A line “🗄 3 archived books hidden — show” (or Status → **Archived**) opens the archived ones.
+- In **Products & bundles**, products of archived books are hidden too; tick **Show archived books** to see them. Restoring a book brings its product back.
+
+## 🔗 Clear message when a download link does not work
+- **Super admin → Updates → “download it from a link”**: when the server cannot get the file, it used to say only **“fetch failed”**. It now says why — the address was not found, the connection was refused or timed out (some hostings block outgoing connections), or the link's certificate is not valid — and reminds you that you can **upload the .zip file instead**.
+- The same clear message is used when adding video compression (ffmpeg) with one click.
+
 # What's new in Knowledge Gate 1.4.64
 
 ## 📘 Book covers from a photo or a PDF, with cropping

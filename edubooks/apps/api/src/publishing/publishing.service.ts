@@ -122,7 +122,8 @@ export class PublishingService {
     if (f.gradeId) w.push(eq(bookPackages.gradeId, f.gradeId));
     if (f.curriculumId) w.push(sql`${bookPackages.gradeId} IN (SELECT g.id FROM grades g WHERE g.curriculum_id = ${f.curriculumId})`);
     if (f.subjectId) w.push(eq(bookPackages.subjectId, f.subjectId));
-    if (f.status) w.push(eq(bookPackages.status, f.status));
+    if (f.status === 'CURRENT') w.push(sql`${bookPackages.status} <> 'ARCHIVED'`);
+    else if (f.status) w.push(eq(bookPackages.status, f.status));
     const where = w.length ? and(...w) : undefined;
     const items = await this.q.select({
       id: bookPackages.id, title: bookPackages.title, slug: bookPackages.slug, status: bookPackages.status, coverUrl: sql<string | null>`CASE WHEN ${bookPackages.coverVersion} IS NOT NULL THEN '/api/covers/' || ${bookPackages.id} || '?v=' || ${bookPackages.coverVersion} END`, coverColor: bookPackages.coverColor,
@@ -137,7 +138,9 @@ export class PublishingService {
       .where(where).orderBy(asc(grades.sort), asc(subjects.sort), asc(bookPackages.title))
       .limit(f.pageSize).offset((f.page - 1) * f.pageSize);
     const [{ n }] = await this.q.select({ n: count() }).from(bookPackages).where(where);
-    return { items, total: n, page: f.page, pageSize: f.pageSize };
+    // how many archived books are hidden (the list shows them with “Archived”)
+    const [{ a }] = await this.q.select({ a: count() }).from(bookPackages).where(eq(bookPackages.status, 'ARCHIVED'));
+    return { items, total: n, page: f.page, pageSize: f.pageSize, archived: a };
   }
 
   async createPackage(dto: CreatePackageDto) {
@@ -195,6 +198,9 @@ export class PublishingService {
       status = n ? 'PUBLISHED' : 'DRAFT';
     }
     await this.q.update(bookPackages).set({ status, updatedAt: new Date() }).where(eq(bookPackages.id, id));
+    // the book's own product is hidden with it (licences already sold stay valid); restoring brings it back
+    await this.q.execute(sql`UPDATE products SET archived = ${archived}, updated_at = now() WHERE package_id = ${id}`);
+    if (!archived) await this.q.execute(sql`SELECT ensure_book_product(${id})`);
     await this.audit.log(archived ? 'publishing.package.archive' : 'publishing.package.restore', 'book_package', id,
       `${archived ? 'Archived' : 'Restored'} "${before.title}"`, { status: before.status }, { status });
     return { status };
@@ -211,6 +217,13 @@ export class PublishingService {
     if (eds.length) {
       const [{ n }] = await this.q.select({ n: count() }).from(accessEntitlements).where(inArray(accessEntitlements.editionId, eds));
       if (n) throw new ConflictException(`Schools have licences for "${p.title}" (${n} user${n === 1 ? '' : 's'}), so it cannot be deleted. Use Archive to hide it instead.`);
+      // the book's own automatic product goes with it when no school ever ordered or licensed it
+      const { rows: auto } = await this.q.execute(sql`SELECT pr.id FROM products pr WHERE pr.package_id = ${id}
+        AND NOT EXISTS (SELECT 1 FROM product_versions v WHERE v.product_id = pr.id AND product_version_sold(v.id))`);
+      for (const r of auto as { id: string }[]) {
+        await this.q.execute(sql`DELETE FROM product_versions WHERE product_id = ${r.id}`);
+        await this.q.execute(sql`DELETE FROM products WHERE id = ${r.id}`);
+      }
       const inProducts = await this.q.selectDistinct({ name: products.name }).from(bundleItems)
         .innerJoin(productVersions, eq(productVersions.id, bundleItems.productVersionId)).innerJoin(products, eq(products.id, productVersions.productId))
         .where(inArray(bundleItems.editionId, eds));
@@ -355,6 +368,8 @@ export class PublishingService {
       .where(eq(bookEditions.id, id)).returning();
     await this.q.update(bookPackages).set({ status: 'PUBLISHED', updatedAt: new Date() })
       .where(and(eq(bookPackages.id, e.packageId), eq(bookPackages.status, 'DRAFT')));
+    // every book is also a product of its own: made (or moved to this edition) automatically
+    await this.q.execute(sql`SELECT ensure_book_product(${e.packageId})`);
     await this.audit.log('publishing.edition.publish', 'book_edition', id, `Published ${row.label}`, { status: e.status }, { status: 'PUBLISHED' });
     return row;
   }

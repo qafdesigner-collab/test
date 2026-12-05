@@ -13,6 +13,7 @@ import { extOf, FILE_TYPES } from './file-types';
 import { scanFile } from './scanner';
 import { ffmpeg, optimizeImage, optimizeOn, optimizePdf, optimizeVideo, sharp } from './media-optimize';
 import { appTmp } from '../common/tmp';
+import { heavy } from '../common/heavy-queue';
 
 export interface UploadedTemp { path: string; originalname: string; size: number }
 
@@ -97,6 +98,8 @@ export class AssetsService {
           if (!row) await new Promise((r) => setTimeout(r, 1000));
         }
         if (!row) return;
+        // one heavy job at a time: many books uploaded together are made smaller one after another
+        await heavy(`compress ${row.originalName}`, async () => {
         await pipeline(await this.driver.read(storageKey), fs.createWriteStream(src));
         let how = '';
         if (what === 'pdf') how = await optimizePdf(src, out);
@@ -109,6 +112,7 @@ export class AssetsService {
         await this.driver.putFile(storageKey, out, mime);
         await this.db.detached(ctx, () => this.db.q.update(digitalAssets).set({ sizeBytes: small }).where(eq(digitalAssets.id, assetId)));
         this.log.log(`${row.originalName} (${how}): ${(size / 1048576).toFixed(1)} MB → ${(small / 1048576).toFixed(1)} MB`);
+        });
       } catch (e: any) { this.log.warn(`${assetId}: not compressed (${e.message})`); }
       finally { fs.rmSync(src, { force: true }); fs.rmSync(out, { force: true }); }
     });

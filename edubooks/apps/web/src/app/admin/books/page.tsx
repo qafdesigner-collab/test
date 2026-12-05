@@ -75,7 +75,7 @@ function NewPackageDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
 function BooksPage() {
   const params = useSearchParams(); const router = useRouter();
   const grades = useGrades(); const subjects = useSubjects();
-  const [filters, setFilters] = useState({ search: '', curriculumId: '', gradeId: '', subjectId: '', status: '', page: 1 });
+  const [filters, setFilters] = useState({ search: '', curriculumId: '', gradeId: '', subjectId: '', status: 'CURRENT', page: 1 });
   const [search, setSearch] = useState('');
   const [newOpen, setNewOpen] = useState(params.get('new') === '1');
   useEffect(() => { const t = setTimeout(() => setFilters((f) => ({ ...f, search, page: 1 })), 300); return () => clearTimeout(t); }, [search]);
@@ -98,7 +98,8 @@ function BooksPage() {
         <Select aria-label="Grade" className="w-40" value={filters.gradeId} onChange={setF('gradeId')} disabled={!filters.curriculumId}><option value="">{filters.curriculumId ? 'All grades' : 'Grade: pick a curriculum'}</option>
           <GradeOptions grades={(grades.data ?? []).filter((g) => g.curriculumId === filters.curriculumId)} /></Select>
         <Select aria-label="Subject" className="w-48" value={filters.subjectId} onChange={setF('subjectId')}><option value="">All subjects</option>{subjects.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
-        <Select aria-label="Status" className="w-40" value={filters.status} onChange={setF('status')}><option value="">Any status</option><option value="DRAFT">Draft</option><option value="PUBLISHED">Published</option><option value="ARCHIVED">Archived</option></Select>
+        <Select aria-label="Status" className="w-48" value={filters.status} onChange={setF('status')}><option value="CURRENT">Draft & published</option><option value="DRAFT">Draft</option><option value="PUBLISHED">Published</option><option value="ARCHIVED">Archived</option><option value="">All, with archived</option></Select>
+        {filters.status === 'CURRENT' && (q.data?.archived ?? 0) > 0 && <button type="button" onClick={() => setFilters({ ...filters, status: 'ARCHIVED', page: 1 })} className="text-sm text-slate-600 underline-offset-2 hover:text-brand-700 hover:underline">🗄 {q.data.archived} archived book{q.data.archived === 1 ? '' : 's'} hidden — show</button>}
         {q.isFetching && <Spinner className="self-center" />}
       </Card>
       {q.error ? <ErrorBox error={q.error} /> : !q.data ? <div className="h-40" /> : q.data.items.length === 0 ? (

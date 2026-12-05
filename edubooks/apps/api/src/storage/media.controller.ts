@@ -1,6 +1,7 @@
 import { BadRequestException, Controller, Get, HttpCode, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import * as fs from 'fs';
+import { netError } from '../common/net-error';
 import * as path from 'path';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
@@ -29,7 +30,7 @@ export class MediaController {
       fs.renameSync(tmp, target); fs.chmodSync(target, 0o755);
     } catch (e: any) {
       fs.rmSync(tmp, { force: true });
-      throw new BadRequestException(`Could not add video compression: ${e.message}`);
+      throw new BadRequestException(`Could not add video compression: ${netError(e, FFMPEG_URL)}`);
     }
     if (!ffmpeg(true)) { fs.rmSync(target, { force: true }); throw new BadRequestException('The video tool was downloaded but does not run on this server.'); }
     return mediaStatus();

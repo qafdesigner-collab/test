@@ -13,7 +13,7 @@ import { PageHeader, Status, Table, Td } from '@/components/common';
 function NewOrder({ schoolId: initialSchool, onClose }: { schoolId?: string; onClose: () => void }) {
   const router = useRouter(); const money = useMoney();
   const schools = useQuery({ queryKey: ['schools', 'pick'], queryFn: () => api.get('/schools?pageSize=100&status=ACTIVE') });
-  const products = useQuery({ queryKey: ['products', 'active'], queryFn: () => api.get('/commerce/products?pageSize=100') });
+  const products = useQuery({ queryKey: ['products', 'active'], queryFn: () => api.get('/commerce/products?pageSize=1000') });
   const [f, setF] = useState({ schoolId: initialSchool ?? '', academicYearId: '', type: 'NEW', notes: '' });
   const school = useQuery({ queryKey: ['school', f.schoolId], queryFn: () => api.get(`/schools/${f.schoolId}`), enabled: !!f.schoolId });
   useEffect(() => { if (school.data && !school.data.academicYears.some((y: any) => y.id === f.academicYearId)) setF((x) => ({ ...x, academicYearId: school.data.academicYears[0]?.id ?? '' })); }, [school.data, f.academicYearId]);

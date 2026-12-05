@@ -21,6 +21,7 @@ import { Logger } from '@nestjs/common';
 import { Matches } from 'class-validator';
 import * as path from 'path';
 import { StorageModule } from '../storage/storage.module';
+import { heavy } from '../common/heavy-queue';
 
 class BrandingDto {
   @IsOptional() @IsString() @MaxLength(60) name?: string;
@@ -152,7 +153,7 @@ export class BrandingService {
       const dir = fs.mkdtempSync(path.join(appTmp('uploads'), 'lv-')); const src = path.join(dir, 'in'); const out = path.join(dir, 'out.mp4');
       try {
         await new Promise<void>(async (ok, fail) => (await this.assets.driver.read(key)).pipe(fs.createWriteStream(src)).on('finish', () => ok()).on('error', fail));
-        await optimizeVideo(src, out);
+        await heavy('login video', () => optimizeVideo(src, out));
         const small = fs.statSync(out).size; if (small >= fs.statSync(src).size * 0.9) return; // not worth it: keep the original
         const nk = key.replace(/\.(mp4|webm)$/, '-web.mp4');
         await this.assets.driver.putFile(nk, out, 'video/mp4');

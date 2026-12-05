@@ -6,9 +6,13 @@ import {
 import { PageQuery } from '../common/pagination';
 
 export class ProductQuery extends PageQuery {
+  /** Every book is a product, so lists for orders can be long. */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1000) declare pageSize: number;
   @IsOptional() @IsString() @MaxLength(100) search?: string;
   @IsOptional() @IsIn(['SINGLE', 'BUNDLE']) kind?: 'SINGLE' | 'BUNDLE';
   @IsOptional() @IsIn(['true', 'false']) includeArchived?: string;
+  /** The products page: unpublished products too (ticked off), but not those of archived books. */
+  @IsOptional() @IsIn(['true', 'false']) withUnpublished?: string;
 }
 export class CreateProductDto {
   @ApiProperty({ example: 'KG-ENG-PKG' }) @IsString() @Matches(/^[A-Za-z0-9._-]{2,40}$/, { message: 'SKU: 2–40 letters, digits, dot, dash or underscore' }) sku: string;
