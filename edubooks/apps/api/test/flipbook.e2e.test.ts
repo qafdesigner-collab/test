@@ -138,6 +138,10 @@ describe('Flipbooks (HTML zip and Flash/SWF)', () => {
     expect(sf).toMatchObject({ entry: 'Menu.swf', total: 4 });
     const link = (await teacher.get(`/api/reader/components/${comp}/flipbook`)).body;
     const base = link.url.replace(/Menu\.swf$/, '');
+    // every file of the package is a button under the player: home first, then the others in order
+    expect(link.files.map((f: any) => f.label)).toEqual(['Menu', 'A', 'B', 'Big']);
+    expect(link.files[0]).toMatchObject({ home: true, url: link.url });
+    expect(link.files[1].url).toBe(`${base}Unit%20A/a.swf`);
     const home = await http().get(link.url).set('Sec-Fetch-Dest', 'iframe');
     expect(home.text).toContain('openUrlMode:"allow"'); expect(home.text).not.toContain('id="kgnav"');
     // the menu opens “unit a/A.SWF” (other case) and fscommand exec “B.exe”: both play, with a way home
@@ -153,5 +157,13 @@ describe('Flipbooks (HTML zip and Flash/SWF)', () => {
     expect((await admin.patch(`/api/publishing/flipbooks/${up.body.id}/start`).send({ file: '../x.swf' })).status).toBe(400);
     expect((await teacher.patch(`/api/publishing/flipbooks/${up.body.id}/start`).send({ file: 'b.swf' })).status).toBe(403);
     expect((await admin.delete(`/api/publishing/components/${comp}/flipbook`)).status).toBe(200);
+  });
+
+  it('orders the buttons of a CD package: home, letters A–Z, end last', () => {
+    const { cdFiles } = require('../src/flipbook/flipbook.service');
+    const files = cdFiles(['B.swf', 'End.swf', 'abc_home.swf', 'A.swf', 'Home.swf', 'Z.swf', 'O.swf', 'notes.txt'], 'Home.swf');
+    expect(files.map((f: any) => f.label)).toEqual(['Home', 'Abc home', 'A', 'B', 'O', 'Z', 'End']);
+    expect(files.find((f: any) => f.label === 'End')).toMatchObject({ end: true, home: false });
+    expect(cdFiles(['unit10.swf', 'unit2.swf', 'menu.swf'], 'menu.swf').map((f: any) => f.path)).toEqual(['menu.swf', 'unit2.swf', 'unit10.swf']);
   });
 });

@@ -85,6 +85,11 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
     return u.file || t || (comp?.type === 'CD' ? 'Main CD' : 'Main flipbook');
   };
   const unitNow = (flip.data as any)?.id as string | undefined;
+  // a whole CD package: each SWF file is a button under the player; the chosen one plays in the player
+  const cdFiles: { path: string; label: string; url: string; home?: boolean; end?: boolean }[] = (flip.data as any)?.files ?? [];
+  const [cdFile, setCdFile] = useState<string>('');
+  useEffect(() => { setCdFile(''); }, [flip.data]);
+  const playUrl = (cdFile && cdFiles.find((f) => f.path === cdFile)?.url) || (flip.data as any)?.url;
   const unitIdx = flipUnits.findIndex((u) => u.id === unitNow);
   // a CD opens with the player as big as possible: the contents list is folded away (the ☰ button brings it back)
   useEffect(() => { if (comp?.type === 'CD' && comp?.flipbook) setToc(false); }, [comp?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -310,9 +315,10 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
           : flipMode ? (flip.error ? <div className="m-auto"><ErrorBox error={flip.error} /></div>
             : !flip.data ? <Spinner className="m-auto size-8" />
               : <div className="absolute inset-0 flex flex-col">
-                  <ContentGuard className="relative min-h-0 flex-1"><iframe ref={flipRef} key={flip.data.url} src={flip.data.url} title={`${comp?.title} — ${flipUnits.length > 1 ? unitLabel(flipUnits[Math.max(0, unitIdx)]) : 'flipbook'}`} className={cn('absolute inset-0 size-full border-0 bg-white', kid && 'rounded-2xl')}
+                  <ContentGuard className="relative min-h-0 flex-1"><iframe ref={flipRef} key={playUrl} src={playUrl} title={`${comp?.title} — ${flipUnits.length > 1 ? unitLabel(flipUnits[Math.max(0, unitIdx)]) : 'flipbook'}`} className={cn('absolute inset-0 size-full border-0 bg-white', kid && 'rounded-2xl')}
                     sandbox="allow-scripts allow-popups allow-forms allow-modals allow-pointer-lock allow-downloads allow-presentation" allow="fullscreen; autoplay" allowFullScreen referrerPolicy="no-referrer" /></ContentGuard>
                   {flipUnits.length > 1 && <UnitBar units={flipUnits.map((u) => ({ id: u.id, label: unitLabel(u) }))} current={unitNow} onPick={setFlipUnit} loading={flip.isFetching} kid={kid} cd={comp?.type === 'CD'} />}
+                  {cdFiles.length > 1 && <UnitBar units={cdFiles.map((f) => ({ id: f.path, label: f.label, badge: f.home ? '🏠' : f.end ? '🏁' : undefined }))} current={cdFile || cdFiles.find((f) => f.url === (flip.data as any).url)?.path || cdFiles[0].path} onPick={setCdFile} kid={kid} cd />}
                 </div>)
           : !comp?.hasPdf ? <div className="m-auto max-w-sm text-center text-slate-500"><FileText className="mx-auto mb-2 size-10" />This part has resources only — see the files listed for it.</div>
             : docError ? <div className="m-auto"><ErrorBox error={new Error(docError)} /></div>
@@ -348,7 +354,7 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
 const UNIT_COLOURS = ['from-orange-400 to-pink-500', 'from-sky-400 to-indigo-500', 'from-emerald-400 to-teal-600', 'from-violet-400 to-fuchsia-500', 'from-amber-400 to-orange-500', 'from-rose-400 to-red-500', 'from-cyan-400 to-blue-600', 'from-lime-400 to-green-600'];
 
 /** The units of a CD / flipbook as big coloured buttons under the player, named after their files; ◀ ▶ go to the unit before / after. */
-function UnitBar({ units, current, onPick, loading, kid, cd }: { units: { id: string; label: string }[]; current?: string; onPick: (id: string) => void; loading?: boolean; kid?: boolean; cd?: boolean }) {
+function UnitBar({ units, current, onPick, loading, kid, cd }: { units: { id: string; label: string; badge?: string }[]; current?: string; onPick: (id: string) => void; loading?: boolean; kid?: boolean; cd?: boolean }) {
   const i = Math.max(0, units.findIndex((u) => u.id === current));
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => { row.current?.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }, [current]);
@@ -361,12 +367,12 @@ function UnitBar({ units, current, onPick, loading, kid, cd }: { units: { id: st
           const on = u.id === current;
           return (
             <button key={u.id} type="button" onClick={() => onPick(u.id)} aria-current={on} title={u.label}
-              className={cn('group flex shrink-0 snap-center items-center gap-2 rounded-2xl py-1.5 pl-1.5 pr-4 font-bold transition-all',
+              className={cn('group flex shrink-0 snap-center items-center gap-2 rounded-2xl py-1.5 pl-1.5 font-bold transition-all', u.label.length <= 2 && !u.badge ? 'pr-1.5' : 'pr-4',
                 on ? `bg-gradient-to-r ${UNIT_COLOURS[k % UNIT_COLOURS.length]} scale-105 text-white shadow-lg ring-2 ring-white` : 'bg-white/95 text-slate-800 hover:-translate-y-0.5 hover:bg-white hover:shadow-md',
                 kid ? 'text-base' : 'text-sm')}>
               <span className={cn('grid size-8 shrink-0 place-items-center rounded-xl text-sm font-black', on ? 'bg-white/25 text-white' : `bg-gradient-to-br ${UNIT_COLOURS[k % UNIT_COLOURS.length]} text-white`)}>
-                {on && loading ? <Spinner className="size-4" /> : k + 1}</span>
-              <span className="max-w-[14rem] truncate">{u.label}</span>
+                {on && loading ? <Spinner className="size-4" /> : u.badge ?? (u.label.length <= 2 ? u.label : k + 1)}</span>
+              {!(u.label.length <= 2 && !u.badge) && <span className="max-w-[14rem] truncate">{u.label}</span>}
             </button>);
         })}
       </div>

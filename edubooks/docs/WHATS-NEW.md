@@ -1,3 +1,14 @@
+# What's new in Knowledge Gate 1.4.59
+
+## 📚 All books for your team
+- New page **All books** in the publisher area, for the **super admin, editors and the sales team**. It shows every book with its cover, curriculum, grade, subject, parts and number of resources, with search and grade / subject filters.
+- **Open book** opens it just as a teacher sees it: every part, units and lessons, teacher guides and all resources, CDs and apps. **👁 Student view** shows what students see. Editors also get **Edit**.
+- Sales can look at everything but cannot change books.
+
+## 💿 Whole CD package with buttons under the player
+- Upload the **whole CD folder as one .zip** (for example Home.swf, abc_home.swf, A.swf … Z.swf, End.swf) on the CD part. It opens on **Home**, and **every file gets its own button under the player**: 🏠 Home, Abc home, A, B, C … Z, 🏁 End. Tap a letter to play it; ◀ ▶ go to the file before or after.
+- Works also for CDs whose files do not link to each other: the buttons take children everywhere. The 🏠 button on each file still goes back home.
+
 # What's new in Knowledge Gate 1.4.58
 
 ## 👩‍🏫 Teachers add their own tasks on book pages

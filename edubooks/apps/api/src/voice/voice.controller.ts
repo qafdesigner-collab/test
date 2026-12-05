@@ -22,7 +22,7 @@ class SettingsDto {
   @IsOptional() @IsObject() voices?: Record<string, string>;
   @IsOptional() @Type(() => Number) @IsNumber() @Min(0.6) @Max(1.5) speed?: number;
 }
-const READERS = ['SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'PARENT', 'PUBLISHER_ADMIN', 'PUBLISHER_EDITOR'];
+const READERS = ['SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'PARENT', 'PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'PUBLISHER_SALES'];
 
 /** Natural reading voice (Piper): pages, Owl's answers and notes are read with a human-like voice made on the server. */
 @ApiTags('voice')

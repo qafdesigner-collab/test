@@ -17,6 +17,23 @@ export class ReaderService {
   private get q() { return this.db.q; }
 
   /** Everything the reader needs for one licensed edition. */
+  /** Publisher team (admin, editors, sales): every book of the publisher, opened like a teacher sees it, with its resources. */
+  async teamLibrary() {
+    const { rows } = await this.q.execute(sql`SELECT e.id AS "editionId", e.label AS "editionLabel", e.status::text AS "editionStatus", p.id AS "packageId", p.title, p.description,
+        CASE WHEN p.cover_version IS NOT NULL THEN '/api/covers/' || p.id || '?v=' || p.cover_version END AS "coverUrl", p.cover_color AS "coverColor",
+        g.name AS grade, s.name AS subject, cu.name AS curriculum,
+        (SELECT count(*)::int FROM teaching_resources r WHERE r.edition_id = e.id) AS resources,
+        -- the parts a reader sees: those with something uploaded (a PDF, flipbook / CD, app or files)
+        (SELECT coalesce(json_agg(x ORDER BY x.sort), '[]') FROM (SELECT c.id, c.title, c.type, c.sort FROM book_components c WHERE c.edition_id = e.id
+          AND (c.book_asset_id IS NOT NULL OR EXISTS (SELECT 1 FROM flipbooks f WHERE f.component_id = c.id) OR EXISTS (SELECT 1 FROM teaching_resources r WHERE r.component_id = c.id)
+            OR EXISTS (SELECT 1 FROM book_apps a WHERE a.component_id = c.id AND (a.asset_id IS NOT NULL OR a.android_url IS NOT NULL OR a.ios_url IS NOT NULL)))) x) AS "partList"
+      FROM book_editions e JOIN book_packages p ON p.id = e.package_id JOIN grades g ON g.id = p.grade_id JOIN subjects s ON s.id = p.subject_id
+        LEFT JOIN curricula cu ON cu.id = g.curriculum_id
+      WHERE e.status <> 'ARCHIVED' AND p.status <> 'ARCHIVED'
+      ORDER BY cu.name NULLS LAST, g.sort, s.sort, p.title, e.label`);
+    return rows.map((r: any) => ({ ...r, parts: r.partList.length }));
+  }
+
   async edition(editionId: string) {
     await this.access.assertEdition(editionId);
     const [ed] = await this.q.select({ id: bookEditions.id, label: bookEditions.label, title: bookPackages.title, coverUrl: sql<string | null>`CASE WHEN ${bookPackages.coverVersion} IS NOT NULL THEN '/api/covers/' || ${bookPackages.id} || '?v=' || ${bookPackages.coverVersion} END`, coverColor: bookPackages.coverColor })

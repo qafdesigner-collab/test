@@ -1,10 +1,11 @@
 'use client';
-import { Trophy, LayoutDashboard, Library, Tags, ScrollText, Package, Building2, KeyRound, Sparkles, Receipt, Gamepad2, RefreshCw, DatabaseBackup, CalendarDays, MessageCircle, Palette, TrendingUp, GraduationCap, LineChart, FlaskConical, Building, Users, Mail, AtSign, UserCog, Presentation } from 'lucide-react';
+import { BookOpen, Trophy, LayoutDashboard, Library, Tags, ScrollText, Package, Building2, KeyRound, Sparkles, Receipt, Gamepad2, RefreshCw, DatabaseBackup, CalendarDays, MessageCircle, Palette, TrendingUp, GraduationCap, LineChart, FlaskConical, Building, Users, Mail, AtSign, UserCog, Presentation } from 'lucide-react';
 import { Shell } from '@/components/shell';
 
 const A = 'PUBLISHER_ADMIN', E = 'PUBLISHER_EDITOR', S = 'PUBLISHER_SALES';
 const NAV = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true, roles: [A, E] },
+  { href: '/admin/library', label: 'All books', icon: BookOpen, roles: [A, E, S] },
   { href: '/admin/books', label: 'Book Packages', icon: Library, roles: [A, E] },
   { href: '/admin/products', label: 'Products & Bundles', icon: Package, roles: [A, E, S] },
   { href: '/admin/schools', label: 'Schools', icon: Building2, roles: [A, E, S] },

@@ -31,13 +31,15 @@ class WorkDto { @IsOptional() @IsString() @MaxLength(1_500_000) image?: string; 
 class CommentDto { @IsOptional() @IsIn(['OK', 'REDO']) verdict?: 'OK' | 'REDO'; @IsOptional() @IsString() @MaxLength(500) comment?: string; @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(3) stars?: number; }
 class UpdateHotspotDto extends PartialType(HotspotDto) {}
 const Id = () => new ParseUUIDPipe();
-const READERS = ['SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'PUBLISHER_ADMIN', 'PUBLISHER_EDITOR'];
+const READERS = ['SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'PUBLISHER_SALES'];
 
 @ApiTags('reader')
 @Roles(...READERS)
 @Controller('reader')
 export class ReaderController {
   constructor(private readonly svc: ReaderService) {}
+  /** the publisher's team sees every book like a teacher (with resources) */
+  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'PUBLISHER_SALES') @Get('team-library') teamLibrary() { return this.svc.teamLibrary(); }
   @Get('editions/:id') edition(@Param('id', Id()) id: string) { return this.svc.edition(id); }
   @Get('flip-sound') async flipSound(@Res() res: Response) {
     const f = await this.svc.flipSoundFile();

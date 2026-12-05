@@ -442,7 +442,7 @@ function FlipbookRow({ comp, editionStatus, readOnly }: { comp: Component; editi
         {f ? <><b>Flipbook ({f.kind === 'SWF' ? 'Flash' : 'HTML'}):</b> <span className="text-slate-700">{f.originalName} · {f.fileCount} files · {fmtBytes(f.totalBytes)} · opens <code className="text-xs">{f.entry}</code></span>
           {f.kind === 'SWF' && f.fileCount > 1 && <StartPicker fid={f.id} readOnly={readOnly || editionStatus === 'ARCHIVED'} />}
           {f.skippedFiles > 0 && <span className="block text-xs text-amber-800">{f.skippedFiles} file(s) of a type that is not allowed were left out.</span>}</>
-          : comp.type === 'CD' ? <span className="text-slate-700">No CD content yet. Upload the CD’s Flash file (<b>.swf</b>), or the <b>whole CD folder as a .zip</b>: it opens on the CD’s home / menu page and its buttons open the other files, just like on the CD. It plays in the browser — no Flash Player needed.</span>
+          : comp.type === 'CD' ? <span className="text-slate-700">No CD content yet. Upload the CD’s Flash file (<b>.swf</b>), or the <b>whole CD folder as a .zip</b>: it opens on the CD’s home / menu page, its buttons open the other files just like on the CD, and <b>every file also gets a button under the player</b> (🏠 Home, A, B, C … End). It plays in the browser — no Flash Player needed.</span>
           : <span className="text-slate-700">No flipbook yet. Upload the flipbook as a <b>.zip</b> (its main page must be <b>index.html</b>) or a Flash <b>.swf</b>.</span>}
         {unpacking && <span className="block text-xs text-slate-700">Unpacking and checking the files…</span>}
       </div>

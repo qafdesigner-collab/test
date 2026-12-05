@@ -190,8 +190,12 @@ export class FlipbookService {
     const exp = Math.floor(Date.now() / 1000) + TOKEN_HOURS * 3600;
     const prot = await protectionFor(this.db);
     const token = this.sign(f.id, f.publisherId, exp, prot.protect ? prot.watermark || ' ' : '', this.db.ctx.userId);
-    return { url: `/api/flip/${token}/${f.entry.split('/').map(encodeURIComponent).join('/')}`, kind: f.kind, expiresAt: new Date(exp * 1000),
-      id: f.id, units: all.map((x) => ({ id: x.id, title: x.unitTitle, file: fileLabel(x.originalName) })) };
+    // a whole CD package (several SWFs): every file becomes a button under the player — home first, the end / exit file last
+    const files = f.kind === 'SWF' ? cdFiles((await this.q.select({ path: flipbookFiles.path }).from(flipbookFiles).where(eq(flipbookFiles.flipbookId, f.id))).map((r) => r.path), f.entry) : [];
+    const enc = (p: string) => p.split('/').map(encodeURIComponent).join('/');
+    return { url: `/api/flip/${token}/${enc(f.entry)}`, kind: f.kind, expiresAt: new Date(exp * 1000),
+      id: f.id, units: all.map((x) => ({ id: x.id, title: x.unitTitle, file: fileLabel(x.originalName) })),
+      files: files.length > 1 ? files.map((x) => ({ ...x, url: `/api/flip/${token}/${enc(x.path)}` })) : [] };
   }
 
   /** Page pictures of the part's HTML5 flipbook (main upload first, then units), for page choosing and reading text. */
@@ -269,6 +273,20 @@ export class FlipbookService {
 /** “unit_03-ABCD.swf” → “unit 03 ABCD”: the uploaded file's name, shown on the unit buttons under the CD player. */
 export function fileLabel(name?: string | null) {
   return (name ?? '').replace(/\.(swf|zip|html?)$/i, '').replace(/[_]+/g, ' ').replace(/\s+-\s+|-{2,}/g, ' – ').replace(/\s+/g, ' ').trim().slice(0, 80) || null;
+}
+
+/**
+ * The SWF files of a CD package in button order: the home file first, then the others in natural order
+ * (A, B … Z; 1, 2 … 10), and end / exit / credits files last. Each with a short label (“abc_home.swf” → “Abc home”).
+ */
+export function cdFiles(paths: string[], entry: string) {
+  const swfs = paths.filter((p) => /\.swf$/i.test(p)).slice(0, 300);
+  const base = (p: string) => path.posix.basename(p).replace(/\.swf$/i, '');
+  const last = (p: string) => /^(end|exit|quit|close|credits?|bye|goodbye|the[ _-]?end)$/i.test(base(p));
+  const home = (p: string) => p === entry ? 0 : /^(index|main|home|menu|start|intro)$/i.test(base(p)) ? 1 : /home|menu|index/i.test(base(p)) ? 2 : 3;
+  const coll = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+  return swfs.sort((a, b) => Number(last(a)) - Number(last(b)) || home(a) - home(b) || coll.compare(base(a), base(b)) || a.localeCompare(b))
+    .map((p) => { const l = fileLabel(base(p)) || base(p); return { path: p, label: l.charAt(0).toUpperCase() + l.slice(1), home: home(p) < 2 && !last(p), end: last(p) }; });
 }
 
 /** The CD's home SWF: one called index / main / home / menu / start… (nearest the top), else the top-most, biggest SWF. */
