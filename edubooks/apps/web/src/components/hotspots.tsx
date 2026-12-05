@@ -16,13 +16,15 @@ import { ColoringBoard } from '@/components/games/coloring';
 import { hasRole, useMe } from '@/lib/session';
 import { Clip, ReadAloud } from '@/components/voice';
 
-export interface Hotspot { id: string; page: number; x: number; y: number; w: number; h: number; kind: Kind; title: string; body: string; url: string | null; gameId: string | null; gameTitle?: string | null; assetId?: string | null; inline?: boolean; mime?: string | null; fileName?: string | null; data?: { paths?: number[][][]; button?: boolean; label?: string } | null; byTeacher?: boolean; mine?: boolean; classIds?: string[] | null; teacher?: string | null }
-type Kind = 'NOTE' | 'AUDIO' | 'VIDEO' | 'IMAGE' | 'LINK' | 'GAME' | 'TRACE' | 'DRAW' | 'READ';
+export interface Hotspot { id: string; page: number; x: number; y: number; w: number; h: number; kind: Kind; title: string; body: string; url: string | null; gameId: string | null; gameTitle?: string | null; assetId?: string | null; inline?: boolean; mime?: string | null; fileName?: string | null; data?: { paths?: number[][][]; button?: boolean; label?: string; toPage?: number } | null; byTeacher?: boolean; mine?: boolean; classIds?: string[] | null; teacher?: string | null }
+type Kind = 'NOTE' | 'AUDIO' | 'VIDEO' | 'IMAGE' | 'LINK' | 'GAME' | 'TRACE' | 'DRAW' | 'READ' | 'GOTO';
 /** What a teacher can add for their own classes (no uploads: those stay with the publisher). */
 const TEACHER_KINDS: Kind[] = ['READ', 'AUDIO', 'DRAW', 'TRACE', 'NOTE'];
 const KINDS: Record<Kind, { icon: string; label: string }> = {
-  NOTE: { icon: '💬', label: 'Note or meaning' }, AUDIO: { icon: '🔊', label: 'Audio / read aloud' }, VIDEO: { icon: '🎬', label: 'Video' }, IMAGE: { icon: '🖼️', label: 'Picture' }, LINK: { icon: '🔗', label: 'Link' }, GAME: { icon: '🎮', label: 'Game' }, TRACE: { icon: '✍️', label: 'Tracing' }, DRAW: { icon: '🖍️', label: 'Drawing area' }, READ: { icon: '🎤', label: 'Read aloud' },
+  NOTE: { icon: '💬', label: 'Note or meaning' }, AUDIO: { icon: '🔊', label: 'Audio / read aloud' }, VIDEO: { icon: '🎬', label: 'Video' }, IMAGE: { icon: '🖼️', label: 'Picture' }, LINK: { icon: '🔗', label: 'Link' }, GAME: { icon: '🎮', label: 'Game' }, TRACE: { icon: '✍️', label: 'Tracing' }, DRAW: { icon: '🖍️', label: 'Drawing area' }, READ: { icon: '🎤', label: 'Read aloud' }, GOTO: { icon: '↪️', label: 'Go to page' },
 };
+/** “Go to page” elements ask the reader to open a page of the book (the printed page number). */
+export const GOTO_EVENT = 'kg-goto-page';
 /** A short-lived link to the publisher's own video / audio / picture (checked against the reader's licence). */
 export function useMedia(assetId?: string | null) {
   return useQuery({ queryKey: ['media', assetId], queryFn: () => api.get<{ url: string }>(`/assets/${assetId}/link`), enabled: !!assetId, staleTime: 120_000 }).data?.url ?? null;
@@ -61,7 +63,9 @@ export function HotspotLayer({ componentId, page, editing, kid, games, noFlip }:
   const box = useRef<HTMLDivElement>(null);
   const here = (q.data ?? []).filter((h) => h.page === page);
   const pos = (e: React.PointerEvent) => { const r = box.current!.getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
-  const activate = (h: Hotspot) => { if (editing) return canEdit(h) ? setForm(h) : undefined; if (h.kind === 'AUDIO') return h.assetId ? void playFile(h.assetId) : speak(h.body);
+  const activate = (h: Hotspot) => { if (editing) return canEdit(h) ? setForm(h) : undefined;
+    if (h.kind === 'GOTO') { if (h.data?.toPage) window.dispatchEvent(new CustomEvent(GOTO_EVENT, { detail: h.data.toPage })); return; }
+    if (h.kind === 'AUDIO') return h.assetId ? void playFile(h.assetId) : speak(h.body);
     // a video opens over the book, as big as the book, with everything behind it dimmed
     if (h.kind === 'VIDEO') { const b = box.current; setStage((b?.closest('[data-kg-book]') ?? b)?.getBoundingClientRect() ?? null); }
     setOpen(h); };
@@ -79,12 +83,12 @@ export function HotspotLayer({ componentId, page, editing, kid, games, noFlip }:
       {!editing && here.filter((h) => !h.inline && h.data?.button).map((h) => (
         <button key={h.id} data-noflip={noFlip ? '' : undefined} onClick={() => (h.kind === 'LINK' && h.url ? void window.open(h.url, '_blank', 'noopener') : activate(h))}
           className={cn('kg-hot-btn focus-ring absolute flex items-center justify-center gap-1.5 overflow-hidden rounded-2xl px-2 font-extrabold text-white shadow-lg ring-2 ring-white/90 transition hover:brightness-110 active:scale-95',
-            h.kind === 'VIDEO' ? 'bg-gradient-to-br from-rose-500 to-orange-500' : h.kind === 'AUDIO' ? 'bg-gradient-to-br from-violet-500 to-sky-500' : 'bg-gradient-to-br from-emerald-500 to-teal-500')}
+            h.kind === 'VIDEO' ? 'bg-gradient-to-br from-rose-500 to-orange-500' : h.kind === 'AUDIO' ? 'bg-gradient-to-br from-violet-500 to-sky-500' : h.kind === 'GOTO' ? 'bg-gradient-to-br from-sky-500 to-indigo-600' : 'bg-gradient-to-br from-emerald-500 to-teal-500')}
           style={{ left: `${h.x * 100}%`, top: `${h.y * 100}%`, width: `${h.w * 100}%`, height: `${h.h * 100}%`, containerType: 'size' } as React.CSSProperties}>
           <span className="kg-hot-shine pointer-events-none absolute inset-0" />
           <span className="relative flex min-w-0 items-center gap-1.5" style={{ fontSize: 'clamp(11px, 22cqh, 26px)' }}>
-            <span className="kg-hot-icon shrink-0">{h.kind === 'VIDEO' ? '▶' : h.kind === 'AUDIO' ? '🔊' : '🔗'}</span>
-            <span className="truncate">{buttonLabel(h).replace(/^(▶|🔊|🔗)\s*/, '')}</span>
+            <span className="kg-hot-icon shrink-0">{h.kind === 'VIDEO' ? '▶' : h.kind === 'AUDIO' ? '🔊' : h.kind === 'GOTO' ? '➜' : '🔗'}</span>
+            <span className="truncate">{buttonLabel(h).replace(/^(▶|🔊|🔗|➜)\s*/, '')}</span>
           </span>
         </button>))}
       {!editing && here.filter((h) => (h.kind === 'DRAW' || h.kind === 'TRACE') && savedFor(h.id)).map((h) => { const w = savedFor(h.id)!; return (
@@ -209,7 +213,7 @@ function PathDrawer({ page, box, value, onChange }: { page?: HTMLCanvasElement |
 }
 
 type SavedWork = { id: string; hotspotId: string; page: number; kind: string; verdict: 'OK' | 'REDO' | null; stars: number | null; comment: string; hasImage: boolean; createdAt: string; tries: number };
-const buttonLabel = (h: Hotspot) => h.data?.label || (h.kind === 'VIDEO' ? '▶ Play video' : h.kind === 'AUDIO' ? '🔊 Play sound' : '🔗 Open link');
+const buttonLabel = (h: Hotspot) => h.data?.label || (h.kind === 'VIDEO' ? '▶ Play video' : h.kind === 'AUDIO' ? '🔊 Play sound' : h.kind === 'GOTO' ? `➜ Go to page ${h.data?.toPage ?? ''}` : '🔗 Open link');
 
 /**
  * Edit mode: an element can be moved (drag it) and made bigger or smaller (drag a corner or side handle).
@@ -319,7 +323,7 @@ function HotspotView({ h, kid, onClose }: { h: Hotspot; kid: boolean; onClose: (
 }
 
 function HotspotForm({ componentId, value, games, page, teacher, onClose }: { componentId: string; value: Partial<Hotspot>; games: { id: string; title: string }[]; page?: HTMLCanvasElement | null; teacher?: boolean; onClose: () => void }) {
-  const [f, setF] = useState<any>({ ...value, kind: teacher && !value.id && value.kind === 'NOTE' ? 'READ' : value.kind, url: value.url ?? '', gameId: value.gameId ?? '', assetId: value.assetId ?? null, inline: !!value.inline, fileName: value.fileName ?? '', button: !!value.data?.button, label: value.data?.label ?? '' });
+  const [f, setF] = useState<any>({ ...value, kind: teacher && !value.id && value.kind === 'NOTE' ? 'READ' : value.kind, url: value.url ?? '', gameId: value.gameId ?? '', assetId: value.assetId ?? null, inline: !!value.inline, fileName: value.fileName ?? '', button: !!value.data?.button, label: value.data?.label ?? '', toPage: value.data?.toPage ?? '' });
   // teachers: the classes / sections this is for (only theirs)
   const myClasses = useQuery({ queryKey: ['classes', 'mine'], queryFn: () => api.get<any[]>('/classes?mine=true'), enabled: !!teacher });
   const [classIds, setClassIds] = useState<string[]>(value.classIds ?? []);
@@ -346,7 +350,7 @@ function HotspotForm({ componentId, value, games, page, teacher, onClose }: { co
     if (teacher && !classIds.length) { setBusy(false); setErr(new Error('Choose at least one class.')); return; }
     const body: any = { page: f.page, x: f.x, y: f.y, w: f.w, h: f.h, kind: f.kind, title: f.title, body: f.body, url: (f.kind === 'VIDEO' && !own) || f.kind === 'LINK' ? f.url : null,
       gameId: f.kind === 'GAME' ? f.gameId || null : null, assetId: own ? f.assetId : null, inline: (f.kind === 'VIDEO' || f.kind === 'IMAGE') && !!f.inline && !(f.kind === 'VIDEO' && f.button),
-      data: f.kind === 'TRACE' && trace === 'PATH' ? { paths } : ['VIDEO', 'AUDIO', 'LINK'].includes(f.kind) && f.button ? { button: true, label: f.label.trim() } : {} };
+      data: f.kind === 'GOTO' ? { toPage: Number(f.toPage), ...(f.button ? { button: true, label: f.label.trim() } : {}) } : f.kind === 'TRACE' && trace === 'PATH' ? { paths } : ['VIDEO', 'AUDIO', 'LINK'].includes(f.kind) && f.button ? { button: true, label: f.label.trim() } : {} };
     if (f.kind === 'TRACE' && trace === 'PRINTED') body.body = '';
     if (teacher) body.classIds = classIds;
     if (f.kind === 'TRACE' && trace === 'PATH' && !paths.length) { setBusy(false); setErr(new Error('Draw the writing path first.')); return; }
@@ -379,6 +383,12 @@ function HotspotForm({ componentId, value, games, page, teacher, onClose }: { co
           </div>)}
         {(f.kind === 'VIDEO' || f.kind === 'IMAGE') && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!f.inline} onChange={(e) => setF({ ...f, inline: e.target.checked })} />
           Show {f.kind === 'VIDEO' ? 'the video' : 'the picture'} on the page itself (instead of a tappable icon)</label>}
+        {f.kind === 'GOTO' && <div className="space-y-2 rounded-lg border border-slate-200 p-3">
+          <Field label="Go to page number" hint="The page number printed in the book (as shown in the reader)"><Input type="number" required min={1} max={5000} className="w-32" value={f.toPage} onChange={(e) => setF({ ...f, toPage: e.target.value })} autoFocus /></Field>
+          <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={!!f.button} onChange={(e) => setF({ ...f, button: e.target.checked })} />Show as a button on the page (➜ Go to page {f.toPage || '…'})</label>
+          {f.button && <Field label="Button text (optional)"><Input maxLength={40} placeholder={`➜ Go to page ${f.toPage || ''}`} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} /></Field>}
+          <p className="text-xs text-slate-500">{f.button ? 'The button fills the area you drew.' : 'Readers tap the area you drew (for example along the bottom of the page) and the book opens at that page.'}</p>
+        </div>}
         {['VIDEO', 'AUDIO', 'LINK'].includes(f.kind) && <div className="rounded-lg border border-slate-200 p-3">
           <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={!!f.button} onChange={(e) => setF({ ...f, button: e.target.checked, inline: e.target.checked ? false : f.inline })} />
             Show as a button on the page ({f.kind === 'VIDEO' ? '▶ Play video' : f.kind === 'AUDIO' ? '🔊 Play sound' : '🔗 Open link'})</label>

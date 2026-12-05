@@ -17,6 +17,7 @@ import { randomBytes as rnd } from 'crypto';
 import {
   CreateComponentDto, CreateEditionDto, CreateLessonDto, CreatePackageDto, CreateUnitDto, PackageQuery, ReorderDto, UpdateUnitDto,
   UpdateComponentDto, UpdateEditionDto, UpdateLessonDto, UpdatePackageDto, UpdateResourceDto, UploadResourcesDto,
+  BulkPackagesDto,
 } from './publishing.dto';
 
 type Edition = typeof bookEditions.$inferSelect;
@@ -116,7 +117,7 @@ export class PublishingService {
   }
 
   // =============== packages ===============
-  async listPackages(f: PackageQuery) {
+  private packageWhere(f: PackageQuery) {
     const w: SQL[] = [];
     if (f.search) w.push(or(ilike(bookPackages.title, `%${f.search}%`), ilike(bookPackages.description, `%${f.search}%`))!);
     if (f.gradeId) w.push(eq(bookPackages.gradeId, f.gradeId));
@@ -124,13 +125,31 @@ export class PublishingService {
     if (f.subjectId) w.push(eq(bookPackages.subjectId, f.subjectId));
     if (f.status === 'CURRENT') w.push(sql`${bookPackages.status} <> 'ARCHIVED'`);
     else if (f.status) w.push(eq(bookPackages.status, f.status));
-    const where = w.length ? and(...w) : undefined;
+    return w.length ? and(...w) : undefined;
+  }
+
+  /** The book before and after this one in the list as the user has it filtered (for Previous / Next book). */
+  async packageNeighbours(id: string, f: PackageQuery) {
+    const rows = await this.q.select({ id: bookPackages.id, title: bookPackages.title }).from(bookPackages)
+      .innerJoin(grades, eq(grades.id, bookPackages.gradeId)).innerJoin(subjects, eq(subjects.id, bookPackages.subjectId))
+      .where(this.packageWhere(f)).orderBy(asc(grades.sort), asc(subjects.sort), asc(bookPackages.title));
+    const i = rows.findIndex((r) => r.id === id);
+    if (i < 0) return { prev: null, next: null, position: null, total: rows.length };
+    return { prev: rows[i - 1] ?? null, next: rows[i + 1] ?? null, position: i + 1, total: rows.length };
+  }
+
+  async listPackages(f: PackageQuery) {
+    const where = this.packageWhere(f);
     const items = await this.q.select({
       id: bookPackages.id, title: bookPackages.title, slug: bookPackages.slug, status: bookPackages.status, coverUrl: sql<string | null>`CASE WHEN ${bookPackages.coverVersion} IS NOT NULL THEN '/api/covers/' || ${bookPackages.id} || '?v=' || ${bookPackages.coverVersion} END`, coverColor: bookPackages.coverColor,
       description: bookPackages.description, updatedAt: bookPackages.updatedAt,
       grade: { id: grades.id, name: grades.name, stage: grades.stage },
       curriculum: sql<string>`(SELECT c.name FROM curricula c WHERE c.id = ${qc(grades.curriculumId)})`, subject: { id: subjects.id, name: subjects.name, color: subjects.color },
       editionCount: sql<number>`(SELECT count(*)::int FROM ${bookEditions} e WHERE e.package_id = ${qc(bookPackages.id)})`,
+      // for bundles made from the list: the edition schools would get
+      publishedEditionId: sql<string | null>`(SELECT e.id FROM ${bookEditions} e WHERE e.package_id = ${qc(bookPackages.id)} AND e.status = 'PUBLISHED' ORDER BY e.published_at DESC NULLS LAST, e.created_at DESC LIMIT 1)`,
+      draftEditionId: sql<string | null>`(SELECT e.id FROM ${bookEditions} e WHERE e.package_id = ${qc(bookPackages.id)} AND e.status = 'DRAFT' ORDER BY e.edition_year DESC, e.created_at DESC LIMIT 1)`,
+      gradeId: bookPackages.gradeId,
       latestEdition: sql<string | null>`(SELECT e.label FROM ${bookEditions} e WHERE e.package_id = ${qc(bookPackages.id)} ORDER BY e.edition_year DESC, e.created_at DESC LIMIT 1)`,
       resourceCount: sql<number>`(SELECT count(*)::int FROM ${teachingResources} r JOIN ${bookEditions} e ON e.id = r.edition_id WHERE e.package_id = ${qc(bookPackages.id)})`,
     }).from(bookPackages)
@@ -187,6 +206,26 @@ export class PublishingService {
     const [row] = await this.q.update(bookPackages).set({ ...dto, updatedAt: new Date() }).where(eq(bookPackages.id, id)).returning();
     await this.audit.log('publishing.package.update', 'book_package', id, `Updated details of "${row.title}"`, before, row);
     return row;
+  }
+
+  /** Several books at once. Each book gets its own result line; one book that cannot be done does not stop the others. */
+  async bulkPackages(d: BulkPackagesDto) {
+    const rows = await this.q.select({ id: bookPackages.id, title: bookPackages.title, status: bookPackages.status }).from(bookPackages).where(inArray(bookPackages.id, [...new Set(d.ids)]));
+    const results: { id: string; title: string; ok: boolean; message: string }[] = [];
+    for (const p of rows) {
+      const done = (ok: boolean, message: string) => results.push({ id: p.id, title: p.title, ok, message });
+      if (d.action === 'archive') { if (p.status === 'ARCHIVED') done(true, 'Already archived'); else { await this.setPackageArchived(p.id, true); done(true, 'Archived'); } continue; }
+      if (d.action === 'restore') { if (p.status !== 'ARCHIVED') done(true, 'Not archived'); else { await this.setPackageArchived(p.id, false); done(true, 'Restored'); } continue; }
+      // publish: the newest draft edition, when it has at least one part
+      if (p.status === 'ARCHIVED') { done(false, 'Archived — restore it first'); continue; }
+      const [draft] = await this.q.select({ id: bookEditions.id, label: bookEditions.label }).from(bookEditions)
+        .where(and(eq(bookEditions.packageId, p.id), eq(bookEditions.status, 'DRAFT'))).orderBy(desc(bookEditions.editionYear), desc(bookEditions.createdAt)).limit(1);
+      if (!draft) { done(p.status === 'PUBLISHED', p.status === 'PUBLISHED' ? 'Already published' : 'No draft edition to publish'); continue; }
+      const [{ n }] = await this.q.select({ n: count() }).from(bookComponents).where(eq(bookComponents.editionId, draft.id));
+      if (!n) { done(false, `${draft.label} has no parts yet`); continue; }
+      await this.publishEdition(draft.id); done(true, `${draft.label} published`);
+    }
+    return { done: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length, results };
   }
 
   async setPackageArchived(id: string, archived: boolean) {

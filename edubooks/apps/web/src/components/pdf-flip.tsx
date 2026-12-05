@@ -47,7 +47,7 @@ export function usePageShapes(doc: PDFDoc | null, around: number) {
 }
 
 /** One PDF page drawn at a given size, with its elements (videos, pictures, notes…) on top. */
-function PageCanvas({ doc, n, w, h, overlay }: { doc: PDFDoc; n?: number; w: number; h: number; overlay?: React.ReactNode }) {
+export function PageCanvas({ doc, n, w, h, overlay }: { doc: PDFDoc; n?: number; w: number; h: number; overlay?: React.ReactNode }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     if (!n || !ref.current || w < 10) return;

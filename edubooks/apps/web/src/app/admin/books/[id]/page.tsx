@@ -4,8 +4,8 @@ import { BookCover, CoverUpload } from '@/components/book-cover';
 import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, ArrowLeft, CopyPlus, Pencil, Rocket, Trash2 } from 'lucide-react';
-import { api, fmtDate } from '@/lib/api';
+import { Archive, ArchiveRestore, ArrowLeft, ChevronLeft, ChevronRight, CopyPlus, Pencil, Rocket, Trash2 } from 'lucide-react';
+import { api, fmtDate, qs } from '@/lib/api';
 import { COVER_COLORS, useGrades, useSubjects } from '@/lib/catalog';
 import { CurriculumGradePicker } from '@/components/curriculum';
 import { Badge, Button, Confirm, Dialog, ErrorBox, Field, Input, PageLoader, Select, StatusBadge, Tabs, Textarea, cn } from '@/components/ui';
@@ -20,6 +20,21 @@ export default function PackageBuilder({ params }: { params: Promise<{ id: strin
   const [editionId, setEditionId] = useState<string>('');
   const [tab, setTab] = useState<Tab>('structure');
   const [dialog, setDialog] = useState<'' | 'details' | 'edition' | 'publish' | 'archiveEd' | 'deleteEd' | 'archivePkg' | 'deletePkg'>('');
+  useEffect(() => { setEditionId(''); }, [id]); // moving to the next / previous book
+  // Previous / next book in the Book packages list, filtered the way it was left there
+  const [listFilter, setListFilter] = useState<Record<string, string> | null>(null);
+  useEffect(() => {
+    let f: Record<string, string> = { status: 'CURRENT' };
+    try { const saved = JSON.parse(localStorage.getItem('kg-books-filters') ?? 'null'); if (saved) f = Object.fromEntries(['search', 'curriculumId', 'gradeId', 'subjectId', 'status'].map((k) => [k, saved[k] ?? ''])); } catch { /* ignore */ }
+    setListFilter(f);
+  }, []);
+  const near = useQuery<{ prev: { id: string; title: string } | null; next: { id: string; title: string } | null; position: number | null; total: number }>({
+    queryKey: ['package-neighbours', id, listFilter], queryFn: () => api.get(`/publishing/packages/${id}/neighbours${qs(listFilter ?? {})}`), enabled: !!listFilter,
+  });
+  useEffect(() => { // ← / → with Alt go to the previous / next book
+    const k = (e: KeyboardEvent) => { if (!e.altKey) return; const to = e.key === 'ArrowLeft' ? near.data?.prev : e.key === 'ArrowRight' ? near.data?.next : null; if (to) { e.preventDefault(); router.push(`/admin/books/${to.id}`); } };
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
+  }, [near.data, router]);
 
   useEffect(() => {
     // Pick a default edition only when none is selected (initial load, or after deleting a draft).
@@ -44,7 +59,17 @@ export default function PackageBuilder({ params }: { params: Promise<{ id: strin
 
   return (
     <div className="space-y-6">
-      <Link href="/admin/books" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"><ArrowLeft className="size-4" />Book packages</Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link href="/admin/books" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"><ArrowLeft className="size-4" />Book packages</Link>
+        {near.data?.position && (
+          <nav aria-label="Other books" className="flex items-center gap-2 text-sm">
+            {near.data.prev ? <Link href={`/admin/books/${near.data.prev.id}`} title={`${near.data.prev.title} (Alt + ←)`} className="inline-flex max-w-[14rem] items-center gap-1 rounded-lg px-2 py-1 font-medium text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 hover:text-slate-900"><ChevronLeft className="size-4 shrink-0" /><span className="truncate">Previous book</span></Link>
+              : <span className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-slate-300 ring-1 ring-slate-100"><ChevronLeft className="size-4" />Previous book</span>}
+            <span className="tabular-nums text-slate-500">{near.data.position} of {near.data.total}</span>
+            {near.data.next ? <Link href={`/admin/books/${near.data.next.id}`} title={`${near.data.next.title} (Alt + →)`} className="inline-flex max-w-[14rem] items-center gap-1 rounded-lg px-2 py-1 font-medium text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 hover:text-slate-900"><span className="truncate">Next book</span><ChevronRight className="size-4 shrink-0" /></Link>
+              : <span className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-slate-300 ring-1 ring-slate-100">Next book<ChevronRight className="size-4" /></span>}
+          </nav>)}
+      </div>
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="h-2" style={{ background: p.coverColor }} />

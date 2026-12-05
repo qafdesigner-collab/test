@@ -12,7 +12,7 @@ type PDFDoc = { numPages: number; getPage: (n: number) => Promise<any> };
 let audioCtx: AudioContext | null = null;
 let ownSound: HTMLAudioElement | null = null;
 /** The page-turn sound: the publisher's own file when there is one, else the built-in swish. */
-function flipSound(url?: string | null) {
+export function flipSound(url?: string | null) {
   if (url) { try { if (!ownSound || ownSound.dataset.src !== url) { ownSound = new Audio(url); ownSound.dataset.src = url; } const a = ownSound.cloneNode() as HTMLAudioElement; a.volume = 0.8; void a.play().catch(() => undefined); return; } catch { /* built-in below */ } }
   builtInSound();
 }

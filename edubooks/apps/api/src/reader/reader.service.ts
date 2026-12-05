@@ -158,6 +158,12 @@ export class ReaderService {
   }
   /** Extra settings of an element: the writing path of a tracing area (lines drawn by the publisher, 0–1 inside the box). */
   private hotspotData(kind: string, d: any) {
+    // “go to page”: an area (or button) that opens another page of the same book
+    if (kind === 'GOTO') {
+      const to = Math.round(Number(d?.toPage));
+      if (!Number.isFinite(to) || to < 1 || to > 5000) throw new BadRequestException('Type the page number to go to');
+      return { toPage: to, ...(d?.button ? { button: true } : {}), ...(typeof d?.label === 'string' && d.label.trim() ? { label: d.label.trim().slice(0, 40) } : {}) };
+    }
     // video, audio and links can be shown as one clear button (“▶ Play video”, “🔊 Play sound”, “🔗 Open link”)
     if (['VIDEO', 'AUDIO', 'LINK'].includes(kind)) return d?.button ? { button: true, ...(typeof d.label === 'string' && d.label.trim() ? { label: d.label.trim().slice(0, 40) } : {}) } : {};
     if (kind !== 'TRACE' || !Array.isArray(d?.paths)) return {};

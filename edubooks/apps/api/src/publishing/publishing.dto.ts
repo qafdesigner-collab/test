@@ -19,6 +19,12 @@ export class PackageQuery extends PageQuery {
   @IsOptional() @IsIn([...STATUSES, 'CURRENT']) status?: (typeof STATUSES)[number] | 'CURRENT'; // CURRENT = everything except archived books
 }
 
+/** Several books at once: publish their draft edition, archive or restore them. */
+export class BulkPackagesDto {
+  @ApiProperty({ type: [String] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @IsUUID('all', { each: true }) ids: string[];
+  @ApiProperty({ enum: ['publish', 'archive', 'restore'] }) @IsIn(['publish', 'archive', 'restore']) action: 'publish' | 'archive' | 'restore';
+}
+
 export class CreatePackageDto {
   @ApiProperty({ example: 'KG English' }) @IsString() @Length(2, 120) title: string;
   @ApiProperty() @IsUUID() gradeId: string;
@@ -57,7 +63,7 @@ export class CreateComponentDto {
   /** flipbook pages: COVER (page 1 alone on the right), PAIRS (1–2, 3–4…) or SINGLE (one page at a time) */
   @ApiPropertyOptional({ enum: ['COVER', 'PAIRS', 'SINGLE'] }) @IsOptional() @IsIn(['COVER', 'PAIRS', 'SINGLE']) flipLayout?: 'COVER' | 'PAIRS' | 'SINGLE';
   /** AUTO (right-to-left when the pages are Arabic / Urdu), LTR or RTL */
-  @ApiPropertyOptional({ enum: ['AUTO', 'LTR', 'RTL'] }) @IsOptional() @IsIn(['AUTO', 'LTR', 'RTL']) readingDirection?: 'AUTO' | 'LTR' | 'RTL';
+  @ApiPropertyOptional({ enum: ['AUTO', 'LTR', 'RTL', 'TOP'] }) @IsOptional() @IsIn(['AUTO', 'LTR', 'RTL', 'TOP']) readingDirection?: 'AUTO' | 'LTR' | 'RTL' | 'TOP';
   /** the PDF page that is page 1 of the printed book (earlier pages are shown as intro pages) */
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(5000) firstPage?: number;
 }

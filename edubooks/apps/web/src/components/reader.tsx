@@ -9,9 +9,10 @@ import { api } from '@/lib/api';
 import { cn, ErrorBox, PageLoader, Spinner } from '@/components/ui';
 import { useToast } from '@/components/ui/toast';
 import { pageName } from '@/components/first-page';
-import { HotspotLayer } from '@/components/hotspots';
+import { GOTO_EVENT, HotspotLayer } from '@/components/hotspots';
 import { PdfFlipbook, spreadOf, stepPage, usePageShapes, type FlipLayout } from '@/components/pdf-flip';
 import { PdfCurlbook } from '@/components/pdf-curl';
+import { PdfTopFlip } from '@/components/pdf-topflip';
 import { CardDeck } from '@/components/card-deck';
 import { TutorPanel, useTutorStatus } from '@/components/tutor';
 import { ContentGuard, useProtection } from '@/components/content-guard';
@@ -157,7 +158,9 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
   const first = Math.min(Math.max(1, comp?.firstPage ?? 1), pages);
   const go = useCallback((n: number) => { readRun.current++; stopVoice(); setSpeaking(false); setPage(Math.min(Math.max(1, n), pages)); }, [pages]);
   // next / previous: a whole spread in the flipbook view
-  const layout: FlipLayout = comp?.flipLayout ?? 'COVER';
+  // TOP: pages turn upwards like a wall calendar, one page at a time
+  const topFlip = comp?.readingDirection === 'TOP';
+  const layout: FlipLayout = topFlip ? 'SINGLE' : comp?.flipLayout ?? 'COVER';
   // right-to-left books (Arabic, Urdu): set on the part, or found from the words on the first pages
   const [autoRtl, setAutoRtl] = useState(false);
   useEffect(() => {
@@ -190,11 +193,18 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
       if ((e.target as HTMLElement)?.tagName === 'INPUT' || showCards) return;
       // in a right-to-left flipbook the left arrow goes forward
       const fwd = pdfFlip && rtl ? 'ArrowLeft' : 'ArrowRight'; const back = pdfFlip && rtl ? 'ArrowRight' : 'ArrowLeft';
-      if (e.key === fwd || e.key === 'PageDown') step(1);
-      if (e.key === back || e.key === 'PageUp') step(-1);
+      // a top-flip book also turns with ↑ (next) and ↓ (back)
+      if (e.key === fwd || e.key === 'PageDown' || (pdfFlip && topFlip && e.key === 'ArrowUp')) { e.preventDefault(); step(1); }
+      if (e.key === back || e.key === 'PageUp' || (pdfFlip && topFlip && e.key === 'ArrowDown')) { e.preventDefault(); step(-1); }
     };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
-  }, [step, pdfFlip, rtl, showCards]);
+  }, [step, pdfFlip, rtl, topFlip, showCards]);
+
+  // a “Go to page” element on a page: open that printed page number
+  useEffect(() => {
+    const to = (e: Event) => { const n = Number((e as CustomEvent).detail); if (n >= 1) go(Math.min(pages || 1, Math.max(1, n + first - 1))); };
+    window.addEventListener(GOTO_EVENT, to); return () => window.removeEventListener(GOTO_EVENT, to);
+  }, [go, pages, first]);
 
   useEffect(() => { const f = () => setFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
   const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : shell.current?.requestFullscreen());
@@ -326,6 +336,8 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
           : !comp?.hasPdf ? <div className="m-auto max-w-sm text-center text-slate-500"><FileText className="mx-auto mb-2 size-10" />This part has resources only — see the files listed for it.</div>
             : docError ? <div className="m-auto"><ErrorBox error={new Error(docError)} /></div>
               : showCards ? (!doc ? <Spinner className="m-auto size-8" /> : <ContentGuard className="absolute inset-0"><CardDeck key={`${comp.id}-${docRev}`} doc={doc} page={page} onPage={setPage} componentId={comp.id} type={comp.type} kid={kid} rtl={rtl} /></ContentGuard>)
+              : pdfFlip && doc && !editHot && topFlip ? <ContentGuard className="absolute inset-0"><PdfTopFlip doc={doc} page={page} pages={pages} onPage={go} shape={shape} componentId={comp.id} kid={kid}
+                  games={(b?.games ?? []).map((g: any) => ({ id: g.id, title: g.title }))} soundUrl={b?.flipSound ? '/api/reader/flip-sound' : null} /></ContentGuard>
               : pdfFlip && doc && !editHot && (shape(page) > 1) === (shape(1) > 1) ? <ContentGuard className="absolute inset-0"><PdfCurlbook doc={doc} page={page} pages={pages} onPage={go} onWide={setWide} layout={layout} shape={shape}
                   componentId={comp.id} kid={kid} games={(b?.games ?? []).map((g: any) => ({ id: g.id, title: g.title }))} onZoom={() => setAsBook(false)}
                   rtl={rtl} soundUrl={b?.flipSound ? '/api/reader/flip-sound' : null} /></ContentGuard>

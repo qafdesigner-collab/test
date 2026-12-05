@@ -18,6 +18,7 @@ import { Matches } from 'class-validator';
 import {
   CreateComponentDto, CreateEditionDto, CreateLessonDto, CreatePackageDto, CreateUnitDto, PackageQuery, ReorderDto, UpdateUnitDto,
   UpdateComponentDto, UpdateEditionDto, UpdateLessonDto, UpdatePackageDto, UpdateResourceDto, UploadResourcesDto,
+  BulkPackagesDto,
 } from './publishing.dto';
 
 const TMP = appTmp('uploads');
@@ -41,10 +42,12 @@ export class PublishingController {
   // packages
   @Get('packages') list(@Query() q: PackageQuery) { return this.svc.listPackages(q); }
   @Post('packages') create(@Body() d: CreatePackageDto) { return this.svc.createPackage(d); }
+  @Get('packages/:id/neighbours') neighbours(@Param('id', Id()) id: string, @Query() q: PackageQuery) { return this.svc.packageNeighbours(id, q); }
   @Get('packages/:id') get(@Param('id', Id()) id: string) { return this.svc.getPackage(id); }
   @Patch('packages/:id') update(@Param('id', Id()) id: string, @Body() d: UpdatePackageDto) { return this.svc.updatePackage(id, d); }
   @Post('packages/:id/archive') archive(@Param('id', Id()) id: string) { return this.svc.setPackageArchived(id, true); }
   @Post('packages/:id/restore') restore(@Param('id', Id()) id: string) { return this.svc.setPackageArchived(id, false); }
+  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Post('packages/bulk') @HttpCode(200) bulk(@Body() d: BulkPackagesDto) { return this.svc.bulkPackages(d); }
   @Delete('packages/:id') delPackage(@Param('id', Id()) id: string) { return this.svc.deletePackage(id); }
 
   // editions

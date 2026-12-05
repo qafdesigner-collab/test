@@ -18,7 +18,7 @@ export interface Lesson { id: string; number: number; title: string; objectives:
 export interface Unit { id: string; number: number; title: string; description: string; componentId: string; lessons: Lesson[]; visibleTo?: Visible }
 export interface Flipbook { id: string; kind: 'HTML' | 'SWF'; entry: string; fileCount: number; totalBytes: number; originalName: string; skippedFiles: number; createdAt: string }
 export interface FlipUnit { id: string; unitTitle: string; sort: number; kind: 'HTML' | 'SWF'; fileCount: number; totalBytes: number; originalName: string; createdAt: string }
-export interface Component { id: string; type: string; title: string; visibleTo?: Visible; partNumber: number | null; description: string; pageCount: number | null; units: Unit[]; bookFile: { id: string; name: string; size: number } | null; flipbook: Flipbook | null; flipUnits?: FlipUnit[]; indexStatus: string; indexedPages: number; indexError: string | null; contentsSuggestion?: FoundContents | null; displayMode?: 'PDF' | 'FLIP' | 'CARDS'; flipLayout?: 'COVER' | 'PAIRS' | 'SINGLE'; readingDirection?: 'AUTO' | 'LTR' | 'RTL'; firstPage?: number }
+export interface Component { id: string; type: string; title: string; visibleTo?: Visible; partNumber: number | null; description: string; pageCount: number | null; units: Unit[]; bookFile: { id: string; name: string; size: number } | null; flipbook: Flipbook | null; flipUnits?: FlipUnit[]; indexStatus: string; indexedPages: number; indexError: string | null; contentsSuggestion?: FoundContents | null; displayMode?: 'PDF' | 'FLIP' | 'CARDS'; flipLayout?: 'COVER' | 'PAIRS' | 'SINGLE'; readingDirection?: 'AUTO' | 'LTR' | 'RTL' | 'TOP'; firstPage?: number }
 export interface FoundContents { source: 'AI' | 'HEADINGS'; units: { number: number; title: string; page: number; lessons: { number: number; title: string; page: number; pageEnd?: number }[] }[]; foundAt: string; applied?: boolean; result?: string; running?: boolean; error?: string }
 export interface Resource {
   id: string; title: string; resourceType: string; audience: string; componentId: string | null; unitId: string | null; lessonId: string | null;
@@ -297,12 +297,12 @@ function BookPdf({ comp, editionId, editionStatus, readOnly }: { comp: Component
   // which PDF page is page 1 of the printed book (asked after every upload; can be changed later)
   const [firstAsk, setFirstAsk] = useState<null | 'upload' | 'edit'>(null);
   // the second, simple step for a flipbook: reading direction, page shape and cover
-  const [flipQs, setFlipQs] = useState<{ dir: 'LTR' | 'RTL'; shape: 'PORTRAIT' | 'LANDSCAPE'; cover: boolean } | null>(null);
+  const [flipQs, setFlipQs] = useState<{ dir: 'LTR' | 'RTL' | 'TOP'; shape: 'PORTRAIT' | 'LANDSCAPE'; cover: boolean } | null>(null);
   useEffect(() => { if (!asking) setFlipQs(null); }, [asking]);
-  const setDir = useBuilderMutation((d: 'AUTO' | 'LTR' | 'RTL') => api.patch(`/publishing/components/${comp.id}`, { readingDirection: d }), 'Reading direction saved');
+  const setDir = useBuilderMutation((d: 'AUTO' | 'LTR' | 'RTL' | 'TOP') => api.patch(`/publishing/components/${comp.id}`, { readingDirection: d }), 'Reading direction saved');
   const setMode = useBuilderMutation((m: 'PDF' | 'FLIP' | 'CARDS') => api.patch(`/publishing/components/${comp.id}`, { displayMode: m }), undefined);
   const setLayout = useBuilderMutation((l: 'COVER' | 'PAIRS' | 'SINGLE') => api.patch(`/publishing/components/${comp.id}`, { flipLayout: l }), 'Page layout saved');
-  const upload = async (file?: File, mode?: 'PDF' | 'FLIP' | 'CARDS', q?: { dir: 'LTR' | 'RTL'; shape: 'PORTRAIT' | 'LANDSCAPE'; cover: boolean } | null) => {
+  const upload = async (file?: File, mode?: 'PDF' | 'FLIP' | 'CARDS', q?: { dir: 'LTR' | 'RTL' | 'TOP'; shape: 'PORTRAIT' | 'LANDSCAPE'; cover: boolean } | null) => {
     if (!file) return;
     setAsking(null); setPct(0);
     const extra = mode === 'FLIP' && q ? { readingDirection: q.dir, flipLayout: q.shape === 'LANDSCAPE' ? 'SINGLE' : q.cover ? 'COVER' : 'PAIRS' } : {};
@@ -350,7 +350,7 @@ function BookPdf({ comp, editionId, editionStatus, readOnly }: { comp: Component
             <span className="w-full" />
             <span className="font-medium text-slate-700">Reading direction:</span>
             <div role="radiogroup" aria-label="Reading direction" className="flex flex-wrap rounded-lg bg-white p-0.5 ring-1 ring-slate-200">
-              {([['AUTO', '🔤 Automatic'], ['LTR', '➡️ Left to right'], ['RTL', '⬅️ Right to left (Arabic, Urdu)']] as const).map(([d, t]) => (
+              {([['AUTO', '🔤 Automatic'], ['LTR', '➡️ Left to right'], ['RTL', '⬅️ Right to left (Arabic, Urdu)'], ['TOP', '⬆️ Top flip (like a calendar)']] as const).map(([d, t]) => (
                 <button key={d} type="button" role="radio" aria-checked={(comp.readingDirection ?? 'AUTO') === d} disabled={readOnly || setDir.isPending} onClick={() => setDir.mutate(d)}
                   className={cn('rounded-md px-2.5 py-1 font-medium', (comp.readingDirection ?? 'AUTO') === d ? 'bg-violet-600 text-white' : 'text-slate-700 hover:bg-slate-50')}>{t}</button>))}
             </div>
@@ -378,15 +378,15 @@ function BookPdf({ comp, editionId, editionStatus, readOnly }: { comp: Component
           {flipQs && (
             <div className="space-y-4 sm:col-span-2">
               {([
-                ['How is the book read?', 'dir', [['LTR', '➡️ Left to right', 'English, French…'], ['RTL', '⬅️ Right to left', 'Arabic, Urdu']]],
+                ['How is the book read?', 'dir', [['LTR', '➡️ Left to right', 'English, French…'], ['RTL', '⬅️ Right to left', 'Arabic, Urdu'], ['TOP', '⬆️ Top flip', 'Pages turn upwards, like a calendar']]],
                 ['Page shape', 'shape', [['PORTRAIT', '📕 Portrait', 'tall pages'], ['LANDSCAPE', '📒 Landscape', 'wide pages, shown one at a time']]],
               ] as const).map(([q, key, opts]) => (
                 <div key={key}><p className="mb-1.5 font-semibold text-slate-800">{q}</p>
-                  <div className="grid grid-cols-2 gap-2">{opts.map(([v, l, d]) => (
+                  <div className={cn('grid gap-2', opts.length > 2 ? 'grid-cols-3' : 'grid-cols-2')}>{opts.map(([v, l, d]) => (
                     <button key={v} type="button" onClick={() => setFlipQs({ ...flipQs, [key]: v } as any)}
                       className={cn('rounded-xl border-2 p-3 text-left', (flipQs as any)[key] === v ? 'border-brand-600 bg-brand-50' : 'border-slate-200 hover:border-slate-400')}>
                       <div className="font-bold text-slate-900">{l}</div><div className="text-xs text-slate-500">{d}</div></button>))}</div></div>))}
-              {flipQs.shape === 'PORTRAIT' && <div><p className="mb-1.5 font-semibold text-slate-800">First page</p>
+              {flipQs.shape === 'PORTRAIT' && flipQs.dir !== 'TOP' && <div><p className="mb-1.5 font-semibold text-slate-800">First page</p>
                 <div className="grid grid-cols-2 gap-2">{([[true, '📘 Cover alone', 'page 1 alone, then 2–3, 4–5…'], [false, '📖 Pages in pairs', '1–2, 3–4… (no cover page)']] as const).map(([v, l, d]) => (
                   <button key={String(v)} type="button" onClick={() => setFlipQs({ ...flipQs, cover: v })}
                     className={cn('rounded-xl border-2 p-3 text-left', flipQs.cover === v ? 'border-brand-600 bg-brand-50' : 'border-slate-200 hover:border-slate-400')}>

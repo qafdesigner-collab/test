@@ -1,3 +1,25 @@
+# What's new in Knowledge Gate 1.4.66
+
+## 📚 Book packages: more books per page, filters remembered
+- Choose **12, 24, 48 or 96 books per page** next to the filters.
+- Your search, curriculum, grade, subject, status, page and page size are **remembered** — open a book, come back, and the list is exactly where you left it (also after signing in again on the same computer). **Reset filters** clears them.
+
+## ☑️ Tick several books and act on all of them at once
+- Every book card has a **tick box**; **Tick all on this page** ticks the whole page. Ticks stay while you move between pages.
+- A bar at the bottom shows how many are ticked, with:
+  - **Publish** — publishes each ticked book's newest draft edition. Books that cannot be published (no parts yet, archived, already published) are listed with the reason.
+  - **Make a bundle** — one product with all the ticked published books: give it a name, code and (optionally) a price. It opens on the products page as a draft so you can check it and put it on sale.
+  - **Archive** / **Restore** — for all ticked books together.
+
+## ◀ ▶ Previous book / Next book
+- An opened book now has **◀ Previous book** and **Next book ▶** at the top, next to **← Book packages**, with “5 of 38”. They follow the Book packages list exactly as you left it (same filters, same order). Keyboard: **Alt + ←** / **Alt + →**.
+
+## ⬆️ Top flip for flipbooks
+- **Reading direction** has a new choice, **⬆️ Top flip (like a calendar)** — also asked when you upload a PDF as a flipbook. Each page is held at its top edge and flips **upwards** to show the next page; going back, it comes down again. Swipe up/down (or left/right), use the ⬆ ⬇ buttons, or the arrow keys.
+
+## ↪️ “Go to page” element
+- In **✏️ Add videos & elements**, the new **↪️ Go to page** element: draw an area (for example along the bottom of the page), type the page number, and readers who tap it are taken to that page. It can also be shown as a button (“➜ Go to page 12”, or your own text such as “Back to contents”). The number is the page number printed in the book.
+
 # What's new in Knowledge Gate 1.4.65
 
 ## 🐢➡️ Many books uploaded together no longer overload the server
