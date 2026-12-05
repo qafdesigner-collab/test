@@ -75,12 +75,8 @@ export class FlipbookService {
       const htmls = files.filter((f) => ['html', 'htm'].includes(extOf(f.path)));
       if (!entry) entry = htmls.filter((f) => /^(start|default|main|book|flipbook)\.html?$/i.test(path.posix.basename(f.path))).sort(byDepth)[0]?.path;
       if (!entry && htmls.length === 1) entry = htmls[0].path;
-      if (!entry && swfs.length) {
-        const main = swfs.find((s) => /(^|\/)(index|main|book|flipbook)\.swf$/i.test(s.path)) ?? swfs[0];
-        entry = '__player.html';
-        fs.writeFileSync(path.join(tmp, entry), playerPage(main.path));
-        files.push({ path: entry, size: fs.statSync(path.join(tmp, entry)).size });
-      }
+      // a Flash CD: it opens on its home / menu SWF; the SWFs it links to open when clicked (see playerPage)
+      if (!entry && swfs.length) entry = mainSwf(swfs.map((x) => x.path));
       if (!entry) throw new BadRequestException(htmls.length
         ? `Could not tell which page opens the flipbook. Rename the main page to index.html (found: ${htmls.slice(0, 5).map((h) => h.path).join(', ')}${htmls.length > 5 ? ', …' : ''}).`
         : 'No index.html found. The main page of the flipbook must be called index.html.');
@@ -130,6 +126,24 @@ export class FlipbookService {
   async list(componentId: string) {
     const rows = await this.q.select().from(flipbooks).where(eq(flipbooks.componentId, componentId));
     return rows.sort((a, b) => Number(!!a.unitTitle) - Number(!!b.unitTitle) || a.sort - b.sort || +a.createdAt - +b.createdAt).map((f) => this.summary(f));
+  }
+
+  /** The SWF files of a CD package, and the one it opens on (the publisher can choose another). */
+  async startFiles(id: string) {
+    const [f] = await this.q.select().from(flipbooks).where(eq(flipbooks.id, id));
+    if (!f) throw new NotFoundException('Unit not found');
+    const rows = await this.q.select({ path: flipbookFiles.path }).from(flipbookFiles).where(eq(flipbookFiles.flipbookId, id));
+    const swfs = rows.map((r) => r.path).filter((p) => /\.swf$/i.test(p)).sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
+    return { entry: f.entry, swfs: swfs.slice(0, 500), total: swfs.length };
+  }
+  async setStart(id: string, file: string) {
+    const [f] = await this.q.select().from(flipbooks).where(eq(flipbooks.id, id));
+    if (!f) throw new NotFoundException('Unit not found');
+    const [ok] = await this.q.select({ path: flipbookFiles.path }).from(flipbookFiles).where(and(eq(flipbookFiles.flipbookId, id), eq(flipbookFiles.path, file)));
+    if (!ok || !/\.(swf|html?)$/i.test(file)) throw new BadRequestException('Choose a .swf or .html file of this CD');
+    const [row] = await this.q.update(flipbooks).set({ entry: file }).where(eq(flipbooks.id, id)).returning();
+    await this.audit.log('publishing.flipbook.start', 'book_component', f.componentId, `CD now opens on “${file}”`, { entry: f.entry }, { entry: file });
+    return this.summary(row);
   }
 
   async updateUnit(id: string, d: { unitTitle?: string; sort?: number }) {
@@ -221,11 +235,20 @@ export class FlipbookService {
   async file(token: string, rel: string) {
     const t = this.verify(token);
     return this.db.withContext({ userId: '', publisherId: t.pub, schoolId: null, roles: [], staff: false }, async () => {
-      const [f] = await this.q.select({ prefix: flipbooks.storagePrefix, kind: flipbooks.kind }).from(flipbooks).where(eq(flipbooks.id, t.id));
+      const [f] = await this.q.select({ prefix: flipbooks.storagePrefix, kind: flipbooks.kind, entry: flipbooks.entry }).from(flipbooks).where(eq(flipbooks.id, t.id));
       if (!f) throw new NotFoundException();
-      const [file] = await this.q.select().from(flipbookFiles).where(and(eq(flipbookFiles.flipbookId, t.id), eq(flipbookFiles.path, rel)));
+      let [file] = await this.q.select().from(flipbookFiles).where(and(eq(flipbookFiles.flipbookId, t.id), eq(flipbookFiles.path, rel)));
+      if (!file && f.kind === 'SWF') {
+        // CDs were made on Windows: a menu may ask for “Unit1\\A.SWF” or start “A.exe” (a projector) — find the SWF by name
+        const want = rel.replace(/\\/g, '/').toLowerCase(); const asSwf = want.replace(/\.(exe|app)$/, '.swf');
+        const base = path.posix.basename(asSwf);
+        const rows = await this.q.select().from(flipbookFiles).where(and(eq(flipbookFiles.flipbookId, t.id),
+          sql`(lower(${flipbookFiles.path}) IN (${want}, ${asSwf}) OR lower(${flipbookFiles.path}) = ${base} OR right(lower(${flipbookFiles.path}), ${base.length + 1}) = ${'/' + base})`));
+        file = rows.find((r) => r.path.toLowerCase() === want) ?? rows.find((r) => r.path.toLowerCase() === asSwf)
+          ?? rows.sort((a, b) => a.path.split('/').length - b.path.split('/').length)[0];
+      }
       if (!file) throw new NotFoundException();
-      return { key: `${f.prefix}/${file.path}`, mime: file.mimeType, size: file.sizeBytes, kind: f.kind };
+      return { key: `${f.prefix}/${file.path}`, path: file.path, mime: file.mimeType, size: file.sizeBytes, kind: f.kind, entry: f.entry };
     });
   }
 
@@ -238,7 +261,7 @@ export class FlipbookService {
 
   /** Adds the Flash player (Ruffle) to pages of SWF flipbooks, so <object>/<embed> SWFs play without Flash. */
   injectRuffle(html: string, base: string) {
-    const tag = `<script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config=Object.assign({publicPath:${JSON.stringify(base + '/__ruffle/')},autoplay:"on",unmuteOverlay:"hidden",splashScreen:false,warnOnUnsupportedContent:false,letterbox:"on",allowScriptAccess:false,openUrlMode:"deny",contextMenu:"off"},window.RufflePlayer.config||{});</script><script src="${base}/__ruffle/ruffle.js"></script>`;
+    const tag = `<script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config=Object.assign({publicPath:${JSON.stringify(base + '/__ruffle/')},autoplay:"on",unmuteOverlay:"hidden",splashScreen:false,warnOnUnsupportedContent:false,letterbox:"on",allowScriptAccess:true,openUrlMode:"allow",contextMenu:"off"},window.RufflePlayer.config||{});(function(){var o=window.open;window.open=function(u){if(u&&!/^[a-z]+:/i.test(String(u))){location.href=u;return null}return o.apply(window,arguments)}})();</script><script src="${base}/__ruffle/ruffle.js"></script>`;
     return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + tag) : tag + html;
   }
 }
@@ -248,12 +271,29 @@ export function fileLabel(name?: string | null) {
   return (name ?? '').replace(/\.(swf|zip|html?)$/i, '').replace(/[_]+/g, ' ').replace(/\s+-\s+|-{2,}/g, ' – ').replace(/\s+/g, ' ').trim().slice(0, 80) || null;
 }
 
-/** Full-screen page that plays one SWF with Ruffle (used when the upload has no index.html). */
-function playerPage(swf: string) {
-  const src = swf.split('/').map(encodeURIComponent).join('/');
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Flipbook</title>
-<style>html,body{margin:0;height:100%;background:#1e1b4b}#player{width:100%;height:100%}#player ruffle-player,#player ruffle-object,#player>*{width:100%!important;height:100%!important}</style></head>
-<body><div id="player"></div><script>
-window.addEventListener('load',function(){var r=window.RufflePlayer.newest();var p=r.createPlayer();document.getElementById('player').appendChild(p);p.load({url:${JSON.stringify(src)}});});
+/** The CD's home SWF: one called index / main / home / menu / start… (nearest the top), else the top-most, biggest SWF. */
+export function mainSwf(paths: string[]) {
+  const depth = (p: string) => p.split('/').length;
+  const named = paths.filter((p) => /(^|\/)(index|main|home|menu|start|intro|default|autorun|launcher|book|flipbook)\.swf$/i.test(p)).sort((a, b) => depth(a) - depth(b));
+  return named[0] ?? paths[0];
+}
+
+/**
+ * Full-screen page that plays one SWF with Ruffle. In a CD package the home SWF's buttons open the other SWFs:
+ * getURL / window.open to a .swf, fscommand("exec", "A.exe") and loadMovie all land here, and a 🏠 button goes back home.
+ */
+export function playerPage(swf: string, home?: string) {
+  const nav = home ? `<nav id="kgnav"><a href=${JSON.stringify(home)} title="Home" aria-label="Home">🏠</a><button type="button" onclick="history.back()" title="Back" aria-label="Back">◀</button></nav>` : '';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CD</title>
+<style>html,body{margin:0;height:100%;background:#1e1b4b;overflow:hidden}#player{width:100%;height:100%}#player ruffle-player,#player ruffle-object,#player>*{width:100%!important;height:100%!important}
+#kgnav{position:fixed;left:10px;top:10px;z-index:10;display:flex;gap:6px;opacity:.55;transition:opacity .2s}#kgnav:hover{opacity:1}
+#kgnav a,#kgnav button{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;border:2px solid #fff;background:linear-gradient(135deg,#f97316,#ec4899);color:#fff;font:700 18px system-ui;text-decoration:none;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+#kgnav button{background:linear-gradient(135deg,#38bdf8,#6366f1)}</style></head>
+<body><div id="player"></div>${nav}<script>
+var HOME=${JSON.stringify(home ?? null)};
+function kgGo(u){if(!u)return;u=String(u).replace(/\\\\/g,'/').replace(/^\\.?\\//,'');if(/^[a-z]+:/i.test(u))return;location.href=u.split('/').map(encodeURIComponent).join('/');}
+window.addEventListener('load',function(){var r=window.RufflePlayer.newest();var p=r.createPlayer();
+p.onFSCommand=function(c,a){c=String(c||'').toLowerCase();if(c==='exec'||c==='open'||c==='launch'||c==='run'){kgGo(a);return true}if(c==='quit'||c==='exit'||c==='home'){if(HOME)location.href=HOME;return true}return false};
+document.getElementById('player').appendChild(p);p.load({url:${JSON.stringify(swf)}});});
 </script></body></html>`;
 }

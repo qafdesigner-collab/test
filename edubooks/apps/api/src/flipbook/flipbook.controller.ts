@@ -20,7 +20,7 @@ import { ManualTx, PUBLISHER_STAFF, Public, Roles } from '../common/decorators';
 import { DbService } from '../db/db.service';
 import { LmsModule } from '../lms/lms.module';
 import { StorageModule } from '../storage/storage.module';
-import { FlipbookService } from './flipbook.service';
+import { FlipbookService, playerPage } from './flipbook.service';
 import { appTmp } from '../common/tmp';
 
 const TMP = appTmp('uploads');
@@ -34,6 +34,8 @@ function flipHeaders(res: Response, mime: string) {
   res.setHeader('Access-Control-Allow-Origin', '*');              // no cookies are ever sent or needed
   res.setHeader('Cache-Control', 'private, max-age=3600');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  // a CD's SWF is the Flash file when the player loads it, and a player page when a menu opens it: never mix the two up in the cache
+  res.setHeader('Vary', 'Sec-Fetch-Dest');
   const active = /html|svg|xml/.test(mime);
   res.setHeader('Content-Security-Policy', active
     ? "sandbox allow-scripts allow-popups allow-forms allow-modals allow-pointer-lock allow-downloads allow-presentation; frame-ancestors 'self'"
@@ -42,6 +44,7 @@ function flipHeaders(res: Response, mime: string) {
 
 class UploadQuery { @IsOptional() @IsString() @Length(1, 120) unit?: string; @IsOptional() @IsUUID() replace?: string; }
 class LinkQuery { @IsOptional() @IsUUID() unit?: string; }
+class StartDto { @IsString() @Length(1, 500) file!: string; }
 class UnitDto { @IsOptional() @IsString() @Length(0, 120) unitTitle?: string; @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10000) sort?: number; }
 
 @ApiTags('flipbooks')
@@ -72,6 +75,11 @@ export class FlipbookController {
   list(@Param('id', ParseUUIDPipe) id: string) { return this.svc.list(id); }
   @Roles(...PUBLISHER_STAFF) @Patch('publishing/flipbooks/:fid')
   updateUnit(@Param('fid', ParseUUIDPipe) fid: string, @Body() d: UnitDto) { return this.svc.updateUnit(fid, d); }
+  /** A CD package: its SWF files, and the one it opens on. */
+  @Roles(...PUBLISHER_STAFF) @Get('publishing/flipbooks/:fid/start-files')
+  startFiles(@Param('fid', ParseUUIDPipe) fid: string) { return this.svc.startFiles(fid); }
+  @Roles(...PUBLISHER_STAFF) @Patch('publishing/flipbooks/:fid/start')
+  setStart(@Param('fid', ParseUUIDPipe) fid: string, @Body() d: StartDto) { return this.svc.setStart(fid, d.file); }
   @Roles(...PUBLISHER_STAFF) @Delete('publishing/flipbooks/:fid')
   removeOne(@Param('fid', ParseUUIDPipe) fid: string) { return this.svc.removeOne(fid); }
 
@@ -119,6 +127,15 @@ export class FlipbookController {
     // Protected readers: the flipbook works only inside the reader's frame, not opened as a page of its own.
     if (t.protect && String(req.headers['sec-fetch-dest'] ?? '') === 'document') { res.status(403).type('text/plain').send('This book can only be read inside the platform.'); return; }
     const f = await this.svc.file(token, segs.join('/'));
+    // a SWF opened as a page (the CD's home, or a SWF its menu links to) gets the Flash player around it
+    if (/\.swf$/i.test(f.path) && ['iframe', 'frame', 'document'].includes(dest)) {
+      const enc = (p: string) => `${base}/${p.split('/').map(encodeURIComponent).join('/')}`;
+      let html = this.svc.injectRuffle(playerPage(enc(f.path), f.path === f.entry ? undefined : enc(f.entry)), base);
+      if (t.protect) html = html.replace(/<head[^>]*>/i, (m) => m + guardScript(t.watermark));
+      flipHeaders(res, 'text/html; charset=utf-8'); res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Length', String(Buffer.byteLength(html)));
+      return res.end(html);
+    }
     flipHeaders(res, f.mime);
     if (t.protect) res.setHeader('Cache-Control', 'no-store');
     const stream = await this.svc['assets'].driver.read(f.key);

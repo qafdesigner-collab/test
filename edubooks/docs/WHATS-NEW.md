@@ -1,3 +1,11 @@
+# What's new in Knowledge Gate 1.4.57
+
+## 💿 Whole CD packages (home page + everything it opens)
+- Zip the **whole CD folder** and upload it on the CD part. It opens on the CD's **home / menu page** (a file called menu, home, index, main, start…), and **clicking A on the home page opens the A file, B opens B** — just like the CD on a computer.
+- Works with the usual ways CD menus open files: links to another .swf, files in sub-folders, names in other capital letters, and menus that start **.exe** files (the .swf of the same name is opened instead — keep the .swf files in the zip).
+- Every opened file shows a small **🏠 Home** button (back to the home page) and **◀ Back**.
+- Opened on the wrong file? On the book page choose **💿 Opens on → the home file**.
+
 # What's new in Knowledge Gate 1.4.56
 
 ## 💿 CD player: unit buttons under the player

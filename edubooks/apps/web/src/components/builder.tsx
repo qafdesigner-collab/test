@@ -7,7 +7,7 @@ import {
 import { fmtDuration, uploadBig } from '@/lib/big-upload';
 import { api, fmtBytes, fmtDate, qs } from '@/lib/api';
 import { AUDIENCES, COMPONENT_TYPES, RESOURCE_TYPES } from '@/lib/catalog';
-import { Badge, Button, Card, Confirm, Dialog, EmptyState, ErrorBox, Field, Input, Select, Textarea, cn } from '@/components/ui';
+import { Badge, Button, Card, Confirm, Dialog, EmptyState, ErrorBox, Field, Input, Select, Spinner, Textarea, cn } from '@/components/ui';
 import { useToast } from '@/components/ui/toast';
 import { IndexMaker } from '@/components/index-maker';
 
@@ -390,6 +390,30 @@ function BookPdf({ comp, editionId, editionStatus, readOnly }: { comp: Component
 
 const CARD_TYPES = new Set(['FLASHCARDS', 'DANGLERS', 'TEACHER_CARDS', 'POSTERS']);
 
+/**
+ * A whole CD package (a zip with a home / menu SWF and the SWFs it opens): which SWF it opens on.
+ * Clicking in the home SWF opens the other SWFs of the package; a 🏠 button brings readers back.
+ */
+function StartPicker({ fid, readOnly }: { fid: string; readOnly: boolean }) {
+  const qc = useQueryClient(); const toast = useToast(); const [open, setOpen] = useState(false);
+  const q = useQuery({ queryKey: ['startFiles', fid], queryFn: () => api.get<{ entry: string; swfs: string[]; total: number }>(`/publishing/flipbooks/${fid}/start-files`), enabled: open });
+  const save = async (file: string) => {
+    try { await api.patch(`/publishing/flipbooks/${fid}/start`, { file }); toast(`The CD now opens on ${file}`); ['startFiles', 'edition', 'package'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); }
+    catch (e: any) { toast(e.message, 'err'); }
+  };
+  if (!open) return <span className="block text-xs text-slate-600">💿 CD package — clicking on its home page opens the other files. {!readOnly && <button type="button" onClick={() => setOpen(true)} className="font-semibold text-violet-700 underline">Choose the home page</button>}</span>;
+  return (
+    <label className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-700">💿 Opens on
+      {!q.data ? <Spinner className="size-4" /> : (
+        <select value={q.data.entry} onChange={(e) => save(e.target.value)} className="max-w-[22rem] rounded-md border border-slate-300 bg-white px-2 py-1 text-xs">
+          {!q.data.swfs.includes(q.data.entry) && <option value={q.data.entry}>{q.data.entry}</option>}
+          {q.data.swfs.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>)}
+      <span className="text-slate-500">— the home / menu file; its buttons open the others.</span>
+    </label>
+  );
+}
+
 /** Flipbook of the part: an HTML flipbook (zip whose main page is index.html) or a Flash flipbook (.swf, played with Ruffle). */
 function FlipbookRow({ comp, editionStatus, readOnly }: { comp: Component; editionStatus: string; readOnly: boolean }) {
   const qc = useQueryClient(); const toast = useToast(); const input = useRef<HTMLInputElement>(null);
@@ -416,8 +440,9 @@ function FlipbookRow({ comp, editionStatus, readOnly }: { comp: Component; editi
       <span className="text-xl" aria-hidden>📖</span>
       <div className="min-w-[16rem] flex-1 break-words">
         {f ? <><b>Flipbook ({f.kind === 'SWF' ? 'Flash' : 'HTML'}):</b> <span className="text-slate-700">{f.originalName} · {f.fileCount} files · {fmtBytes(f.totalBytes)} · opens <code className="text-xs">{f.entry}</code></span>
+          {f.kind === 'SWF' && f.fileCount > 1 && <StartPicker fid={f.id} readOnly={readOnly || editionStatus === 'ARCHIVED'} />}
           {f.skippedFiles > 0 && <span className="block text-xs text-amber-800">{f.skippedFiles} file(s) of a type that is not allowed were left out.</span>}</>
-          : comp.type === 'CD' ? <span className="text-slate-700">No CD content yet. Upload the CD’s Flash file (<b>.swf</b>), or a <b>.zip</b> of the CD folder. It plays in the browser — no Flash Player needed.</span>
+          : comp.type === 'CD' ? <span className="text-slate-700">No CD content yet. Upload the CD’s Flash file (<b>.swf</b>), or the <b>whole CD folder as a .zip</b>: it opens on the CD’s home / menu page and its buttons open the other files, just like on the CD. It plays in the browser — no Flash Player needed.</span>
           : <span className="text-slate-700">No flipbook yet. Upload the flipbook as a <b>.zip</b> (its main page must be <b>index.html</b>) or a Flash <b>.swf</b>.</span>}
         {unpacking && <span className="block text-xs text-slate-700">Unpacking and checking the files…</span>}
       </div>
@@ -489,6 +514,7 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
                 className="min-w-[10rem] flex-1 rounded-md border border-transparent px-2 py-1 font-medium hover:border-slate-200 focus:border-violet-400 focus:outline-none" />
                 : <span className="flex-1 font-medium">{u.unitTitle}</span>}
               <span className="text-xs text-slate-500">{u.kind === 'SWF' ? 'Flash' : 'HTML'} · {u.originalName} · {fmtBytes(u.totalBytes)}</span>
+              {u.kind === 'SWF' && u.fileCount > 1 && <StartPicker fid={u.id} readOnly={!canEdit} />}
               <Button size="sm" variant="ghost" onClick={() => preview(u.id)} aria-label={`Preview ${u.unitTitle}`}><ExternalLink className="size-4" /></Button>
               {canEdit && <>
                 <Button size="sm" variant="ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">↑</Button>

@@ -83,13 +83,14 @@ describe('Flipbooks (HTML zip and Flash/SWF)', () => {
   it('plays a Flash (SWF) flipbook with Ruffle, replacing the previous flipbook', async () => {
     const swf = Buffer.concat([Buffer.from('FWS'), Buffer.from([10, 30, 0, 0, 0]), Buffer.alloc(22)]);
     const up = await admin.post(`/api/publishing/components/${comp}/flipbook`).attach('file', swf, 'Grade 1 Book.swf');
-    expect(up.body).toMatchObject({ kind: 'SWF', entry: '__player.html', fileCount: 2 });
+    expect(up.body).toMatchObject({ kind: 'SWF', entry: 'Grade_1_Book.swf', fileCount: 1 });
     const link = (await teacher.get(`/api/reader/components/${comp}/flipbook`)).body;
     expect(link.kind).toBe('SWF');
-    const page = await http().get(link.url);
+    const page = await http().get(link.url).set('Sec-Fetch-Dest', 'iframe'); // opened in the reader's frame: the player page
+    expect(page.headers['content-type']).toMatch(/text\/html/);
     expect(page.text).toContain('__ruffle/ruffle.js');
     expect(page.text).toContain('Grade_1_Book.swf');
-    const base = link.url.replace(/__player\.html$/, '');
+    const base = link.url.replace(/Grade_1_Book\.swf$/, '');
     const rjs = await http().get(base + '__ruffle/ruffle.js');
     expect([rjs.status, rjs.headers['content-type']]).toEqual([200, 'text/javascript; charset=utf-8']);
     const sw = await http().get(base + 'Grade_1_Book.swf');
@@ -126,5 +127,31 @@ describe('Flipbooks (HTML zip and Flash/SWF)', () => {
     expect((await admin.delete(`/api/publishing/flipbooks/${u2.body.id}`)).status).toBe(200);
     expect((await admin.delete(`/api/publishing/flipbooks/${rep.body.id}`)).status).toBe(200);
     expect((await teacher.get(`/api/reader/components/${comp}/flipbook`)).status).toBe(404);
+  });
+
+  it('a whole CD package: opens on its menu, and the files the menu opens play too (any case, .exe → .swf, 🏠 home)', async () => {
+    const swf = (n: number) => Buffer.concat([Buffer.from('FWS'), Buffer.from([10, 30, 0, 0, 0]), Buffer.alloc(22 + n)]);
+    const zip = makeZip({ 'big.swf': swf(500), 'Menu.swf': swf(1), 'Unit A/a.swf': swf(2), 'b.swf': swf(3) });
+    const up = await admin.post(`/api/publishing/components/${comp}/flipbook`).attach('file', zip, 'Full CD.zip');
+    expect(up.body).toMatchObject({ kind: 'SWF', entry: 'Menu.swf', fileCount: 4 });
+    const sf = (await admin.get(`/api/publishing/flipbooks/${up.body.id}/start-files`)).body;
+    expect(sf).toMatchObject({ entry: 'Menu.swf', total: 4 });
+    const link = (await teacher.get(`/api/reader/components/${comp}/flipbook`)).body;
+    const base = link.url.replace(/Menu\.swf$/, '');
+    const home = await http().get(link.url).set('Sec-Fetch-Dest', 'iframe');
+    expect(home.text).toContain('openUrlMode:"allow"'); expect(home.text).not.toContain('id="kgnav"');
+    // the menu opens “unit a/A.SWF” (other case) and fscommand exec “B.exe”: both play, with a way home
+    const a = await http().get(base + 'unit%20a/A.SWF').set('Sec-Fetch-Dest', 'iframe');
+    expect(a.status).toBe(200); expect(a.text).toContain('Unit%20A/a.swf'); expect(a.text).toContain('id="kgnav"'); expect(a.text).toContain(`${base}Menu.swf`);
+    expect(a.headers.vary).toMatch(/Sec-Fetch-Dest/);
+    const b = await http().get(base + 'unit%20a/B.exe').set('Sec-Fetch-Dest', 'iframe');
+    expect(b.status).toBe(200); expect(b.text).toContain('/b.swf');
+    const raw = await http().get(base + 'b.swf'); // the player loading the Flash file itself
+    expect(raw.headers['content-type']).toBe('application/x-shockwave-flash');
+    // the publisher can choose another file to open on, only one of this CD
+    expect((await admin.patch(`/api/publishing/flipbooks/${up.body.id}/start`).send({ file: 'b.swf' })).body.entry).toBe('b.swf');
+    expect((await admin.patch(`/api/publishing/flipbooks/${up.body.id}/start`).send({ file: '../x.swf' })).status).toBe(400);
+    expect((await teacher.patch(`/api/publishing/flipbooks/${up.body.id}/start`).send({ file: 'b.swf' })).status).toBe(403);
+    expect((await admin.delete(`/api/publishing/components/${comp}/flipbook`)).status).toBe(200);
   });
 });
