@@ -26,6 +26,17 @@ import { appTmp } from '../common/tmp';
 const TMP = appTmp('uploads');
 const MAX_MB = Number(process.env.FLIPBOOK_MAX_MB || 1024);
 
+/** Sends a Flash player file (compressed when the browser takes it); usable from the sandboxed CD player frame. */
+function sendRuffle(svc: FlipbookService, file: string, req: Request, res: Response, cache: string) {
+  const r = svc.ruffleFile(file, String(req.headers['accept-encoding'] ?? ''));
+  res.setHeader('Content-Type', r.mime); res.setHeader('Cache-Control', cache); res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); res.setHeader('Vary', 'Accept-Encoding');
+  // the real size too, so the CD player's loading bar shows true progress while a compressed copy arrives
+  if (r.encoding) { res.setHeader('Content-Encoding', r.encoding); res.setHeader('X-Raw-Length', String(fs.statSync(r.raw).size)); res.setHeader('Access-Control-Expose-Headers', 'X-Raw-Length'); }
+  res.setHeader('Content-Length', String(fs.statSync(r.path).size));
+  fs.createReadStream(r.path).on('error', () => res.destroy()).pipe(res);
+}
+
 /** Headers for every flipbook response: framed only by the LMS, scripts sandboxed into an opaque origin. */
 function flipHeaders(res: Response, mime: string) {
   res.setHeader('Content-Type', mime);
@@ -97,11 +108,10 @@ export class FlipbookController {
 
   /** The Flash player (Ruffle) itself, for SWF resources opened in the platform's viewer. Open-source player files only. */
   @Public() @SkipThrottle() @ManualTx() @Get('ruffle/:file')
-  ruffle(@Param('file') file: string, @Res() res: Response) {
-    const r = this.svc.ruffleFile(file);
-    res.setHeader('Content-Type', r.mime); res.setHeader('Cache-Control', 'public, max-age=604800'); res.setHeader('X-Content-Type-Options', 'nosniff');
-    fs.createReadStream(r.path).on('error', () => res.destroy()).pipe(res);
-  }
+  ruffle(@Param('file') file: string, @Req() req: Request, @Res() res: Response) { sendRuffle(this.svc, file, req, res, 'public, max-age=604800'); }
+  /** The same, at an address with the player's version: kept by browsers for a year (a new version gets a new address). */
+  @Public() @SkipThrottle() @ManualTx() @Get('ruffle/:ver/:file')
+  ruffleV(@Param('file') file: string, @Req() req: Request, @Res() res: Response) { sendRuffle(this.svc, file, req, res, 'public, max-age=31536000, immutable'); }
 
   @Public() @SkipThrottle() @ManualTx()
   @Get('flip/:token/*path')
@@ -112,10 +122,7 @@ export class FlipbookController {
     const base = `/api/flip/${token}`;
     if (segs[0] === '__ruffle' && segs.length === 2) {
       this.svc.verify(token);
-      const r = this.svc.ruffleFile(segs[1]);
-      flipHeaders(res, r.mime);
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-      return fs.createReadStream(r.path).on('error', () => res.destroy()).pipe(res);
+      return sendRuffle(this.svc, segs[1], req, res, 'public, max-age=86400');
     }
     const t = this.svc.verify(token);
     // The link belongs to the person it was made for. Opened as a page (copied into another browser, a private window
@@ -130,7 +137,7 @@ export class FlipbookController {
     // a SWF opened as a page (the CD's home, or a SWF its menu links to) gets the Flash player around it
     if (/\.swf$/i.test(f.path) && ['iframe', 'frame', 'document'].includes(dest)) {
       const enc = (p: string) => `${base}/${p.split('/').map(encodeURIComponent).join('/')}`;
-      let html = this.svc.injectRuffle(playerPage(enc(f.path), f.path === f.entry ? undefined : enc(f.entry)), base);
+      let html = this.svc.injectRuffle(playerPage(enc(f.path), f.path === f.entry ? undefined : enc(f.entry), { prefetch: !t.protect }), base);
       if (t.protect) html = html.replace(/<head[^>]*>/i, (m) => m + guardScript(t.watermark));
       flipHeaders(res, 'text/html; charset=utf-8'); res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Content-Length', String(Buffer.byteLength(html)));

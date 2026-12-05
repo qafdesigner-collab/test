@@ -1,3 +1,10 @@
+# What's new in Knowledge Gate 1.4.62
+
+## 💿 CDs open much faster, with a loading animation
+- The Flash player inside the CD (14 MB) was downloaded **again every time** a CD or unit was opened. Now it is sent **compressed (about 4 MB)** and the browser **keeps it**: after the first time it opens straight from the device.
+- The CD's own files (Home, A, B …) are also kept by the browser for some hours, so going back to a unit is quick.
+- While a CD loads, children see a colourful **spinning disc with a loading bar and the percentage** (“Loading… 45%”), instead of an empty screen.
+
 # What's new in Knowledge Gate 1.4.61
 
 ## 💿 Move several CD units together

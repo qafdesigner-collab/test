@@ -88,7 +88,12 @@ describe('Flipbooks (HTML zip and Flash/SWF)', () => {
     expect(link.kind).toBe('SWF');
     const page = await http().get(link.url).set('Sec-Fetch-Dest', 'iframe'); // opened in the reader's frame: the player page
     expect(page.headers['content-type']).toMatch(/text\/html/);
-    expect(page.text).toContain('__ruffle/ruffle.js');
+    // the player comes from one fixed, versioned address (kept by the browser), not from inside the signed link
+    const rv = page.text.match(/src="(\/api\/ruffle\/v[^"]+\/)ruffle\.js"/)![1];
+    const r1 = await http().get(rv + 'ruffle.js').set('Accept-Encoding', 'identity');
+    expect([r1.status, r1.headers['cache-control'], r1.headers['access-control-allow-origin']]).toEqual([200, 'public, max-age=31536000, immutable', '*']);
+    expect(page.text).toContain('id="kgload"'); // loading animation
+    expect(link.url).toBe((await teacher.get(`/api/reader/components/${comp}/flipbook`)).body.url); // same link again: the browser's cache works
     expect(page.text).toContain('Grade_1_Book.swf');
     const base = link.url.replace(/Grade_1_Book\.swf$/, '');
     const rjs = await http().get(base + '__ruffle/ruffle.js');

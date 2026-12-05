@@ -4,6 +4,7 @@ import { detectFlipPages } from './flip-pages';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import * as fs from 'fs';
+import * as zlib from 'zlib';
 import * as os from 'os';
 import * as path from 'path';
 import { config } from '../config';
@@ -32,7 +33,7 @@ const TOKEN_HOURS = 6;
 @Injectable()
 export class FlipbookService {
   private readonly log = new Logger('Flipbook');
-  constructor(private readonly db: DbService, private readonly assets: AssetsService, private readonly audit: AuditService, private readonly access: AccessService) {}
+  constructor(private readonly db: DbService, private readonly assets: AssetsService, private readonly audit: AuditService, private readonly access: AccessService) { warmRuffle(); }
   private get q() { return this.db.q; }
 
   // ---------------------------------------------------------------- upload (publisher staff)
@@ -187,7 +188,8 @@ export class FlipbookService {
       await this.access.assertEdition(c.editionId);
       if (!sees(visibleFor(this.db.ctx), c.visibleTo)) throw new ForbiddenException(`This part is for ${c.visibleTo === 'TEACHER' ? 'teachers' : 'students'} only`);
     }
-    const exp = Math.floor(Date.now() / 1000) + TOKEN_HOURS * 3600;
+    // the link stays the same for 3 hours (it is valid 6–9 hours), so the CD's files can come from the browser's cache when opened again
+    const step = 3 * 3600; const exp = (Math.floor(Date.now() / 1000 / step) + 1) * step + (TOKEN_HOURS - 3) * 3600;
     const prot = await protectionFor(this.db);
     const token = this.sign(f.id, f.publisherId, exp, prot.protect ? prot.watermark || ' ' : '', this.db.ctx.userId);
     // a whole CD package (several SWFs): every file becomes a button under the player — home first, the end / exit file last
@@ -256,18 +258,50 @@ export class FlipbookService {
     });
   }
 
-  ruffleFile(name: string) {
+  ruffleFile(name: string, acceptEncoding = '') {
     if (!/^(ruffle\.js|[\w.-]+\.wasm)$/.test(name)) throw new NotFoundException();
     const p = path.join(RUFFLE_DIR, name);
     if (!fs.existsSync(p)) throw new NotFoundException();
-    return { path: p, mime: name.endsWith('.wasm') ? 'application/wasm' : 'text/javascript; charset=utf-8' };
+    const mime = name.endsWith('.wasm') ? 'application/wasm' : 'text/javascript; charset=utf-8';
+    // the player is big (the .wasm is ~14 MB): send a compressed copy (~4 MB) when the browser takes one
+    for (const [enc, ext] of [['br', '.br'], ['gzip', '.gz']] as const) {
+      if (!new RegExp(`\\b${enc}\\b`).test(acceptEncoding)) continue;
+      const z = ruffleCompressed(name, ext);
+      if (z) return { path: z, raw: p, mime, encoding: enc };
+    }
+    return { path: p, raw: p, mime, encoding: null as string | null };
   }
 
   /** Adds the Flash player (Ruffle) to pages of SWF flipbooks, so <object>/<embed> SWFs play without Flash. */
   injectRuffle(html: string, base: string) {
-    const tag = `<script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config=Object.assign({publicPath:${JSON.stringify(base + '/__ruffle/')},autoplay:"on",unmuteOverlay:"hidden",splashScreen:false,warnOnUnsupportedContent:false,letterbox:"on",allowScriptAccess:true,openUrlMode:"allow",contextMenu:"off"},window.RufflePlayer.config||{});(function(){var o=window.open;window.open=function(u){if(u&&!/^[a-z]+:/i.test(String(u))){location.href=u;return null}return o.apply(window,arguments)}})();</script><script src="${base}/__ruffle/ruffle.js"></script>`;
+    // the player comes from one fixed address (not inside the signed link), so the browser keeps it and does not download 14 MB again
+    void base;
+    const pub = `/api/ruffle/v${RUFFLE_VERSION}/`;
+    const tag = `<script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config=Object.assign({publicPath:${JSON.stringify(pub)},autoplay:"on",unmuteOverlay:"hidden",splashScreen:false,warnOnUnsupportedContent:false,letterbox:"on",allowScriptAccess:true,openUrlMode:"allow",contextMenu:"off"},window.RufflePlayer.config||{});(function(){var o=window.open;window.open=function(u){if(u&&!/^[a-z]+:/i.test(String(u))){location.href=u;return null}return o.apply(window,arguments)}})();</script><script src="${pub}ruffle.js"></script>`;
     return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + tag) : tag + html;
   }
+}
+
+/** Version of the Flash player files: part of their address, so browsers keep them for a year and fetch them again only after an update. */
+export const RUFFLE_VERSION = (() => { try { return String(JSON.parse(fs.readFileSync(path.join(RUFFLE_DIR, 'package.json'), 'utf8')).version).replace(/[^\w.-]/g, ''); } catch { return '1'; } })();
+const ruffleZ = new Map<string, 'busy' | string>();
+/** Compressed copies of the player files, made once in the background (served plain until ready). */
+function ruffleCompressed(name: string, ext: '.br' | '.gz'): string | null {
+  const key = name + ext; const have = ruffleZ.get(key);
+  if (have && have !== 'busy') return have;
+  if (have === 'busy') return null;
+  const dir = appTmp(`ruffle-${RUFFLE_VERSION}`); const out = path.join(dir, key);
+  if (fs.existsSync(out)) { ruffleZ.set(key, out); return out; }
+  ruffleZ.set(key, 'busy');
+  const src = fs.createReadStream(path.join(RUFFLE_DIR, name)); const tmp = `${out}.${process.pid}.tmp`;
+  const z = ext === '.br' ? zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: fs.statSync(path.join(RUFFLE_DIR, name)).size } }) : zlib.createGzip({ level: 9 });
+  src.pipe(z).pipe(fs.createWriteStream(tmp)).on('finish', () => { try { fs.renameSync(tmp, out); ruffleZ.set(key, out); } catch { ruffleZ.delete(key); } })
+    .on('error', () => { ruffleZ.delete(key); fs.rmSync(tmp, { force: true }); });
+  return null;
+}
+/** Starts making the compressed player files (called once at start-up). */
+export function warmRuffle() {
+  try { for (const f of fs.readdirSync(RUFFLE_DIR)) if (/^(ruffle\.js|[\w.-]+\.wasm)$/.test(f)) { ruffleCompressed(f, '.br'); ruffleCompressed(f, '.gz'); } } catch { /* no player installed */ }
 }
 
 /** “unit_03-ABCD.swf” → “unit 03 ABCD”: the uploaded file's name, shown on the unit buttons under the CD player. */
@@ -300,18 +334,44 @@ export function mainSwf(paths: string[]) {
  * Full-screen page that plays one SWF with Ruffle. In a CD package the home SWF's buttons open the other SWFs:
  * getURL / window.open to a .swf, fscommand("exec", "A.exe") and loadMovie all land here, and a 🏠 button goes back home.
  */
-export function playerPage(swf: string, home?: string) {
+export function playerPage(swf: string, home?: string, opts: { prefetch?: boolean } = {}) {
+  // the player's files and the lesson are fetched first with a progress bar; the player then takes them from the browser's cache
+  const wasm = (() => { try { const w = fs.readdirSync(RUFFLE_DIR).filter((f) => f.endsWith('.wasm')); return w.find((f) => !/mvp/.test(f)) ?? w[0] ?? null; } catch { return null; } })();
+  const pre = [...(opts.prefetch !== false ? [swf] : []), ...(wasm ? [`/api/ruffle/v${RUFFLE_VERSION}/${wasm}`] : [])];
+  const loader = `<div id="kgload" role="status" aria-live="polite"><div class="disc"><span></span></div><div class="dots"><i></i><i></i><i></i></div>
+<p id="kgmsg">Loading…</p><div class="bar"><div id="kgbar"></div></div></div>`;
+  const loaderCss = `#kgload{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 50% 40%,#4338ca,#1e1b4b 70%);color:#fff;font:700 18px system-ui,sans-serif;transition:opacity .4s}
+#kgload.done{opacity:0;pointer-events:none}
+#kgload .disc{width:92px;height:92px;border-radius:50%;background:conic-gradient(#f97316,#ec4899,#8b5cf6,#38bdf8,#22c55e,#facc15,#f97316);animation:kgspin 1.4s linear infinite;display:grid;place-items:center;box-shadow:0 0 40px rgba(236,72,153,.55)}
+#kgload .disc span{width:26px;height:26px;border-radius:50%;background:#1e1b4b;border:4px solid #e0e7ff}
+#kgload .dots{display:flex;gap:8px}#kgload .dots i{width:12px;height:12px;border-radius:50%;background:#facc15;animation:kgbounce 1s ease-in-out infinite}
+#kgload .dots i:nth-child(2){background:#f472b6;animation-delay:.15s}#kgload .dots i:nth-child(3){background:#38bdf8;animation-delay:.3s}
+#kgload .bar{width:min(320px,70vw);height:12px;border-radius:99px;background:rgba(255,255,255,.18);overflow:hidden}
+#kgbar{height:100%;width:8%;border-radius:99px;background:linear-gradient(90deg,#facc15,#f472b6,#38bdf8);transition:width .3s}
+#kgbar.indef{width:35%;animation:kgslide 1.2s ease-in-out infinite}
+@keyframes kgspin{to{transform:rotate(360deg)}}@keyframes kgbounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}@keyframes kgslide{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+@media (prefers-reduced-motion:reduce){#kgload .disc,#kgload .dots i,#kgbar.indef{animation:none}}`;
   const nav = home ? `<nav id="kgnav"><a href=${JSON.stringify(home)} title="Home" aria-label="Home">🏠</a><button type="button" onclick="history.back()" title="Back" aria-label="Back">◀</button></nav>` : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CD</title>
 <style>html,body{margin:0;height:100%;background:#1e1b4b;overflow:hidden}#player{width:100%;height:100%}#player ruffle-player,#player ruffle-object,#player>*{width:100%!important;height:100%!important}
 #kgnav{position:fixed;left:10px;top:10px;z-index:10;display:flex;gap:6px;opacity:.55;transition:opacity .2s}#kgnav:hover{opacity:1}
 #kgnav a,#kgnav button{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;border:2px solid #fff;background:linear-gradient(135deg,#f97316,#ec4899);color:#fff;font:700 18px system-ui;text-decoration:none;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.35)}
-#kgnav button{background:linear-gradient(135deg,#38bdf8,#6366f1)}</style></head>
-<body><div id="player"></div>${nav}<script>
+#kgnav button{background:linear-gradient(135deg,#38bdf8,#6366f1)}${loaderCss}</style></head>
+<body><div id="player"></div>${nav}${loader}<script>
 var HOME=${JSON.stringify(home ?? null)};
 function kgGo(u){if(!u)return;u=String(u).replace(/\\\\/g,'/').replace(/^\\.?\\//,'');if(/^[a-z]+:/i.test(u))return;location.href=u.split('/').map(encodeURIComponent).join('/');}
-window.addEventListener('load',function(){var r=window.RufflePlayer.newest();var p=r.createPlayer();
+var PRE=${JSON.stringify(pre)},L=document.getElementById('kgload'),M=document.getElementById('kgmsg'),BAR=document.getElementById('kgbar');
+function kgDone(){if(L&&!L.classList.contains('done')){L.classList.add('done');setTimeout(function(){L.remove()},500)}}
+function kgPct(n){BAR.classList.remove('indef');BAR.style.width=Math.max(8,Math.min(100,n))+'%';M.textContent='Loading… '+Math.round(n)+'%'}
+/* fetches the files with progress; the player then finds them in the browser's cache */
+function kgPrefetch(){if(!PRE.length||!window.fetch||!window.ReadableStream){BAR.classList.add('indef');return Promise.resolve()}
+var got=PRE.map(function(){return 0}),tot=PRE.map(function(){return 0});
+function show(){var t=0,g=0;for(var i=0;i<PRE.length;i++){t+=tot[i]||0;g+=got[i]}if(t)kgPct(Math.min(99,g/t*100))}
+return Promise.all(PRE.map(function(u,i){return fetch(u,{credentials:'omit'}).then(function(r){tot[i]=+(r.headers.get('x-raw-length')||r.headers.get('content-length'))||0;if(!r.body||!tot[i])return r.arrayBuffer();var rd=r.body.getReader();
+function step(){return rd.read().then(function(x){if(x.done)return;got[i]+=x.value.length;show();return step()})}return step()}).catch(function(){})})).then(function(){kgPct(100);M.textContent='Starting…'})}
+window.addEventListener('load',function(){kgPrefetch().then(function(){var r=window.RufflePlayer.newest();var p=r.createPlayer();
 p.onFSCommand=function(c,a){c=String(c||'').toLowerCase();if(c==='exec'||c==='open'||c==='launch'||c==='run'){kgGo(a);return true}if(c==='quit'||c==='exit'||c==='home'){if(HOME)location.href=HOME;return true}return false};
-document.getElementById('player').appendChild(p);p.load({url:${JSON.stringify(swf)}});});
+p.addEventListener('loadedmetadata',kgDone);p.addEventListener('loadeddata',kgDone);setTimeout(kgDone,45000);
+document.getElementById('player').appendChild(p);p.load({url:${JSON.stringify(swf)}}).catch(function(){M.textContent='This file could not be played.';BAR.style.width='0'});});});
 </script></body></html>`;
 }
