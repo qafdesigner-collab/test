@@ -19,7 +19,7 @@ import { Clip, ReadAloud } from '@/components/voice';
 export interface Hotspot { id: string; page: number; x: number; y: number; w: number; h: number; kind: Kind; title: string; body: string; url: string | null; gameId: string | null; gameTitle?: string | null; assetId?: string | null; inline?: boolean; mime?: string | null; fileName?: string | null; data?: { paths?: number[][][]; button?: boolean; label?: string } | null; byTeacher?: boolean; mine?: boolean; classIds?: string[] | null; teacher?: string | null }
 type Kind = 'NOTE' | 'AUDIO' | 'VIDEO' | 'IMAGE' | 'LINK' | 'GAME' | 'TRACE' | 'DRAW' | 'READ';
 /** What a teacher can add for their own classes (no uploads: those stay with the publisher). */
-const TEACHER_KINDS: Kind[] = ['READ', 'DRAW', 'TRACE', 'GAME', 'AUDIO', 'NOTE', 'VIDEO', 'LINK'];
+const TEACHER_KINDS: Kind[] = ['READ', 'AUDIO', 'DRAW', 'TRACE', 'NOTE'];
 const KINDS: Record<Kind, { icon: string; label: string }> = {
   NOTE: { icon: '💬', label: 'Note or meaning' }, AUDIO: { icon: '🔊', label: 'Audio / read aloud' }, VIDEO: { icon: '🎬', label: 'Video' }, IMAGE: { icon: '🖼️', label: 'Picture' }, LINK: { icon: '🔗', label: 'Link' }, GAME: { icon: '🎮', label: 'Game' }, TRACE: { icon: '✍️', label: 'Tracing' }, DRAW: { icon: '🖍️', label: 'Drawing area' }, READ: { icon: '🎤', label: 'Read aloud' },
 };
@@ -318,12 +318,10 @@ function HotspotView({ h, kid, onClose }: { h: Hotspot; kid: boolean; onClose: (
   );
 }
 
-function HotspotForm({ componentId, value, games: bookGames, page, teacher, onClose }: { componentId: string; value: Partial<Hotspot>; games: { id: string; title: string }[]; page?: HTMLCanvasElement | null; teacher?: boolean; onClose: () => void }) {
+function HotspotForm({ componentId, value, games, page, teacher, onClose }: { componentId: string; value: Partial<Hotspot>; games: { id: string; title: string }[]; page?: HTMLCanvasElement | null; teacher?: boolean; onClose: () => void }) {
   const [f, setF] = useState<any>({ ...value, kind: teacher && !value.id && value.kind === 'NOTE' ? 'READ' : value.kind, url: value.url ?? '', gameId: value.gameId ?? '', assetId: value.assetId ?? null, inline: !!value.inline, fileName: value.fileName ?? '', button: !!value.data?.button, label: value.data?.label ?? '' });
-  // teachers: the classes / sections this is for (only theirs), and their school's own games too
+  // teachers: the classes / sections this is for (only theirs)
   const myClasses = useQuery({ queryKey: ['classes', 'mine'], queryFn: () => api.get<any[]>('/classes?mine=true'), enabled: !!teacher });
-  const schoolGames = useQuery({ queryKey: ['teacher-games'], queryFn: () => api.get<any[]>('/teacher/games'), enabled: !!teacher });
-  const games = [...bookGames, ...(schoolGames.data ?? []).filter((g) => g.schoolId && !bookGames.some((b) => b.id === g.id)).map((g) => ({ id: g.id, title: `${g.title} (my school)` }))];
   const [classIds, setClassIds] = useState<string[]>(value.classIds ?? []);
   useEffect(() => { if (teacher && !value.id && !classIds.length && myClasses.data?.length === 1) setClassIds([myClasses.data[0].id]); }, [myClasses.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const [paths, setPaths] = useState<number[][][]>(value.data?.paths ?? []);

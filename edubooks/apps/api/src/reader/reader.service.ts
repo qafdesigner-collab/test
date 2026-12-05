@@ -132,7 +132,8 @@ export class ReaderService {
     return want;
   }
   private teacherMode() { return !this.db.ctx.staff && this.access.is('TEACHER'); }
-  private static TEACHER_KINDS = ['NOTE', 'AUDIO', 'VIDEO', 'LINK', 'GAME', 'TRACE', 'DRAW', 'READ'];
+  /** What a teacher may add for their classes: read aloud, audio (typed words read aloud), drawing area, tracing, note or meaning. */
+  private static TEACHER_KINDS = ['READ', 'AUDIO', 'DRAW', 'TRACE', 'NOTE'];
   private async hotspotValues(d: { kind?: string; url?: string | null; gameId?: string | null; assetId?: string | null; x?: number; y?: number; w?: number; h?: number }, editionId: string) {
     if (d.x !== undefined && d.w !== undefined && d.x + d.w > 1.0001) throw new BadRequestException('The area goes past the right edge of the page');
     if (d.y !== undefined && d.h !== undefined && d.y + d.h > 1.0001) throw new BadRequestException('The area goes past the bottom of the page');
@@ -169,7 +170,7 @@ export class ReaderService {
     const c = await this.component(componentId);
     if (outOfRange(c, d.page)) throw new BadRequestException('Page out of range');
     const teacher = this.teacherMode();
-    if (teacher && !ReaderService.TEACHER_KINDS.includes(d.kind)) throw new BadRequestException('Teachers can add notes, read aloud, video links, links, games, tracing, colouring and reading tasks');
+    if (teacher && !ReaderService.TEACHER_KINDS.includes(d.kind)) throw new BadRequestException('Teachers can add read aloud, audio, drawing area, tracing and note or meaning');
     const classIds = teacher ? await this.teacherClasses(d.classIds) : null;
     const v = await this.hotspotValues(d, c.editionId);
     if ((d.kind === 'NOTE' || (d.kind === 'AUDIO' && !v.assetId)) && !d.body?.trim()) throw new BadRequestException(d.kind === 'AUDIO' ? 'Type the words to read aloud, or upload an audio file' : 'Type the note');

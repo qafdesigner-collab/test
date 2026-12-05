@@ -39,6 +39,10 @@ describe('Teachers add their own elements on book pages, only for their own clas
     expect((await teacher.post(`/api/reader/components/${part1}/hotspots`).send({ ...box, kind: 'READ', title: 'Read this' })).status).toBe(400); // no class chosen
     expect((await teacher.post(`/api/reader/components/${part1}/hotspots`).send({ ...box, kind: 'READ', classIds: [kgC] })).status).toBe(403); // not their class
     expect((await teacher.post(`/api/reader/components/${part1}/hotspots`).send({ ...box, kind: 'IMAGE', classIds: [kgB] })).status).toBe(400); // publisher-only kind
+    // teachers have five kinds only: read aloud, audio, drawing area, tracing, note or meaning
+    for (const kind of ['GAME', 'VIDEO', 'LINK']) expect((await teacher.post(`/api/reader/components/${part1}/hotspots`).send({ ...box, kind, url: 'https://www.youtube.com/watch?v=abc', classIds: [kgB] })).status).toBe(400);
+    const au = await teacher.post(`/api/reader/components/${part1}/hotspots`).send({ ...box, page: 5, kind: 'AUDIO', body: 'Listen: the sun is hot.', classIds: [kgB] });
+    expect(au.status).toBe(201); made.push(au.body.id);
     const r = await teacher.post(`/api/reader/components/${part1}/hotspots`).send({ ...box, kind: 'READ', title: 'Read this aloud', classIds: [kgB] });
     expect(r.status).toBe(201); made.push(r.body.id);
 

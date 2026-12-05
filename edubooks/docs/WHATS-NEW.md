@@ -1,3 +1,9 @@
+# What's new in Knowledge Gate 1.4.60
+
+## 👩‍🏫 Teacher tasks: five simple choices
+- When a teacher adds a task on a book page (**✏️ Add task**), the choices are now only: **🎤 Read aloud**, **🔊 Audio / read aloud**, **🖍️ Drawing area**, **✍️ Tracing** and **💬 Note or meaning**.
+- Games, videos, links and pictures stay with the publisher.
+
 # What's new in Knowledge Gate 1.4.59
 
 ## 📚 All books for your team
