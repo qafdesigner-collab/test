@@ -158,6 +158,12 @@ export class ReaderService {
   }
   /** Extra settings of an element: the writing path of a tracing area (lines drawn by the publisher, 0–1 inside the box). */
   private hotspotData(kind: string, d: any) {
+    const out: Record<string, unknown> = this.kindData(kind, d);
+    // a “master” element shows on every page of the part (a menu button, a “Back to contents” link…); not page work
+    if (d?.everyPage && !['TRACE', 'DRAW', 'READ'].includes(kind)) out.everyPage = true;
+    return out;
+  }
+  private kindData(kind: string, d: any): Record<string, unknown> {
     // “go to page”: an area (or button) that opens another page of the same book
     if (kind === 'GOTO') {
       const to = Math.round(Number(d?.toPage));

@@ -27,4 +27,16 @@ describe('Top flip and “go to page” elements', () => {
     const seen = (await student.get(`/api/reader/components/${part1}/hotspots`)).body.find((h: any) => h.id === made);
     expect(seen).toMatchObject({ kind: 'GOTO', data: { toPage: 7, button: true, label: 'Back to contents' } });
   });
+
+  it('a master element is kept for every page; moving it keeps that; page work cannot be one', async () => {
+    expect((await editor.patch(`/api/reader/hotspots/${made}`).send({ data: { toPage: 7, button: true, label: 'Contents', everyPage: true } })).status).toBe(200);
+    const get = async () => (await student.get(`/api/reader/components/${part1}/hotspots`)).body.find((h: any) => h.id === made);
+    expect((await get()).data).toMatchObject({ everyPage: true, label: 'Contents' });
+    expect((await editor.patch(`/api/reader/hotspots/${made}`).send({ y: 0.85 })).status).toBe(200);
+    expect((await get()).data.everyPage).toBe(true);
+    const d = await editor.post(`/api/reader/components/${part1}/hotspots`).send({ page: 2, x: 0.1, y: 0.1, w: 0.3, h: 0.3, kind: 'DRAW', data: { everyPage: true } });
+    expect(d.status).toBe(201);
+    expect((await get()) && (await student.get(`/api/reader/components/${part1}/hotspots`)).body.find((h: any) => h.id === d.body.id).data.everyPage).toBeUndefined();
+    await editor.delete(`/api/reader/hotspots/${d.body.id}`);
+  });
 });

@@ -1,3 +1,15 @@
+# What's new in Knowledge Gate 1.4.67
+
+## 📌 Master elements: one element on every page
+- In **✏️ Add videos & elements**, every element (Go to page, link, video, audio, picture, note, game) has a new tick: **📌 Master element: show on every page**. It then appears in the same place on every page of that part — for example a **“Contents”** or **“Back to start”** button. Change or delete it once and it changes everywhere. In edit mode it is marked **📌 every page**.
+- Drawing, tracing and read-aloud areas stay on their own page (students' work belongs to that page).
+
+## ↪️ “Go to page” is a button straight away
+- A new **Go to page** element is shown as a **button** from the start, with a **Button name** field — write what it should say (Contents, Next lesson, Back to start…). Untick it to use a plain tappable area instead.
+
+## 🗓 Realistic calendar rings
+- The **top flip** flipbook now has metal spiral rings (pairs of shiny wire loops through punched holes), like a real wall calendar.
+
 # What's new in Knowledge Gate 1.4.66
 
 ## 📚 Book packages: more books per page, filters remembered
