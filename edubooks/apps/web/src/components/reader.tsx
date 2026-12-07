@@ -457,58 +457,52 @@ function UnitBar({ units, current, onPick, loading, kid, cd, home }: { units: { 
 
 // The book's start screen: every part as a big button — Student Book, Workbook, CD, App…
 const PART_ICON: Record<string, string> = { STUDENT_BOOK: '📘', HOMEWORK_BOOK: '📒', WORKBOOK: '📗', TEACHER_GUIDE: '📕', FLASHCARDS: '🃏', TEACHER_CARDS: '🃏', DANGLERS: '🎏', POSTERS: '🖼️', CD: '💿', MOBILE_APP: '📱', OTHER: '📎' };
-// Bold colours for the part buttons, each sitting on a soft paint splash of a lighter shade.
-const PART_PAINT = ['#4f46e5', '#16a34a', '#e11d48', '#d97706', '#9333ea', '#0891b2', '#ea580c', '#db2777'];
-const PART_SPLASH = ['#818cf8', '#4ade80', '#fb7185', '#fbbf24', '#c084fc', '#22d3ee', '#fdba74', '#f9a8d4'];
-const CLAY = 'shadow-[inset_0_-12px_0_#0000002a,inset_0_8px_0_#ffffff55,0_20px_30px_#0000002a]';
+// Gradient clay colours for the part buttons: light top, bright middle, deep bottom.
+const PART_GRAD = [['#a5b4fc', '#6366f1', '#4338ca'], ['#6ee7b7', '#10b981', '#047857'], ['#fda4af', '#f43f5e', '#be123c'], ['#fde68a', '#f59e0b', '#c2410c'],
+  ['#e9d5ff', '#a855f7', '#7e22ce'], ['#a5f3fc', '#06b6d4', '#0e7490'], ['#fed7aa', '#f97316', '#c2410c'], ['#fbcfe8', '#ec4899', '#be185d']];
+const clay = (g: string[]) => ({ backgroundImage: `linear-gradient(160deg, ${g[0]}, ${g[1]} 55%, ${g[2]})`, boxShadow: `inset 0 -14px 18px #0000002e, inset 0 10px 16px #ffffff70, 0 22px 34px -8px ${g[1]}aa` });
 function PartMenu({ parts, title, onOpen, kid, current }: { parts: any[]; title: string; onOpen: (c: any) => void; kid?: boolean; current?: string }) {
   const pct = (c: any) => c.progress && c.pageCount ? Math.min(100, Math.round((c.progress.maxPage / c.pageCount) * 100)) : 0;
   const what = (c: any) => c.progress && c.pageCount ? `Continue · ${pct(c)}%` : c.type === 'MOBILE_APP' ? 'Mobile app' : c.type === 'CD' ? (c.flipbook ? 'CD · Play' : 'CD') : c.flipbook ? 'Flipbook' : c.hasPdf ? (c.pageCount ? `${c.pageCount} pages` : 'Book') : 'Resources';
-  // The main part is shown big: the one used last, else the Student Book, else the first part.
+  // The main part is shown as a big banner: the one used last, else the Student Book, else the first part.
   const used = parts.filter((c) => c.progress).sort((x, y) => String(y.progress.updatedAt ?? '').localeCompare(String(x.progress.updatedAt ?? '')));
   const main = used[0] ?? parts.find((c) => c.type === 'STUDENT_BOOK') ?? parts[0];
   const others = parts.filter((c) => c !== main);
-  const top = others.slice(0, 4); const rest = others.slice(4);
-  const n = (c: any) => parts.indexOf(c) % PART_PAINT.length;
-  const pop = 'pointer-events-none absolute left-1/2 -translate-x-1/2 drop-shadow-[0_12px_8px_rgba(0,0,0,0.3)] transition group-hover:-translate-y-2 group-hover:scale-105';
-  const action = main?.progress ? `▶ Continue · page ${main.progress.lastPage}` : main?.hasPdf || main?.flipbook ? '▶ Open the book' : '▶ Open';
-  // A bold clay button on a paint splash; the picture pops out over its top edge.
-  const Tile = ({ c, wrap, className, children }: { c: any; wrap?: string | false; className: string; children: React.ReactNode }) => (
-    <div className={cn('group relative', wrap)}>
-      <span aria-hidden className="pointer-events-none absolute -inset-4 rounded-[46%_54%_40%_60%/55%_45%_55%_45%] opacity-40 transition group-hover:scale-105" style={{ backgroundColor: PART_SPLASH[n(c)] }} />
-      <button onClick={() => onOpen(c)} aria-label={`Open ${c.title}`} style={{ backgroundColor: PART_PAINT[n(c)] }}
-        className={cn('relative size-full text-white transition hover:-translate-y-1 focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-brand-500', CLAY, c.id === current && 'ring-4 ring-white', className)}>
-        {children}
-      </button>
-    </div>);
+  const g = (c: any) => PART_GRAD[parts.indexOf(c) % PART_GRAD.length];
+  const gloss = <span aria-hidden className="pointer-events-none absolute inset-x-[12%] top-2 h-[30%] rounded-[2rem] bg-gradient-to-b from-white/50 to-white/0" />;
+  const ring = 'focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-brand-500';
   if (!main) return null;
+  const p = pct(main);
+  const action = main.progress ? '▶ Continue reading' : main.hasPdf || main.flipbook ? '▶ Open the book' : '▶ Open';
+  const cols = Math.min(5, others.length);
   return (
     <div className="m-auto w-full max-w-5xl px-4 py-6 text-center">
       <p className={cn('font-black text-slate-900', kid ? 'text-3xl' : 'text-2xl')}>{title}</p>
       <h2 className={cn('mt-1 font-semibold text-slate-600', kid ? 'text-xl' : 'text-lg')}>What would you like to open?</h2>
-      <div className={cn('mt-20 grid grid-cols-2 gap-x-6 gap-y-20', top.length >= 3 ? 'lg:grid-cols-[1.4fr_1fr_1fr]' : top.length ? 'lg:grid-cols-[1.4fr_1fr]' : 'mx-auto max-w-md lg:grid-cols-1')}>
-        <Tile c={main} wrap={cn('col-span-2 lg:col-span-1', top.length > 1 && 'lg:row-span-2')}
-          className={cn('flex flex-col items-center justify-end gap-2 rounded-[2rem] px-6 pb-7 pt-20 lg:min-h-64 lg:pt-28', top.length > 1 && 'lg:pt-36')}>
-          <span className={cn(pop, '-top-12 text-[96px] leading-none lg:-top-16 lg:text-[120px]', top.length > 1 && 'lg:-top-20 lg:text-[150px]')} aria-hidden>{PART_ICON[main.type] ?? '📘'}</span>
-          <span className={cn('font-black leading-tight drop-shadow-sm', kid ? 'text-3xl' : 'text-[1.75rem]')}>{main.title}</span>
-          {pct(main) > 0 && <span className="text-sm font-bold text-white/90">{pct(main)}% done · page {main.progress.lastPage}</span>}
-          {pct(main) > 0 && <span className="block h-2.5 w-2/3 overflow-hidden rounded-full bg-white/30" aria-label={`${pct(main)}% read`}><span className="block h-full rounded-full bg-white" style={{ width: `${pct(main)}%` }} /></span>}
+      <button onClick={() => onOpen(main)} aria-label={`Open ${main.title}`} style={clay(g(main))}
+        className={cn('group relative mt-6 flex w-full animate-[kg-rise_.7s_cubic-bezier(.34,1.56,.64,1)_backwards] flex-col items-center gap-4 rounded-[2.75rem] px-6 py-7 text-white transition duration-300 hover:-translate-y-1 sm:flex-row sm:justify-center sm:gap-10 sm:px-10 sm:text-left', ring, main.id === current && 'ring-4 ring-white')}>
+        {gloss}
+        <span aria-hidden className="relative animate-[float-y_3.5s_ease-in-out_infinite] text-[96px] leading-none drop-shadow-[0_12px_8px_rgba(0,0,0,0.3)] sm:text-[130px]">{PART_ICON[main.type] ?? '📘'}</span>
+        <span className="relative flex flex-col items-center gap-2 sm:items-start">
+          <span className="text-sm font-bold text-white/90">{main.progress ? 'Keep going!' : 'Start here!'}</span>
+          <span className={cn('font-black leading-tight [text-shadow:0_2px_0_#0002]', kid ? 'text-4xl' : 'text-3xl sm:text-4xl')}>{main.title}</span>
+          {p > 0 && <span className="block h-3.5 w-64 max-w-full overflow-hidden rounded-full bg-white/30 shadow-[inset_0_2px_4px_#0002] sm:w-80" aria-label={`${p}% read`}>
+            <span className="block h-full animate-[kg-grow_1.6s_ease-out_backwards] rounded-full bg-gradient-to-r from-white to-amber-200" style={{ width: `${p}%` }} /></span>}
+          {main.progress && <span className="text-sm font-bold text-white/90">You&apos;re on page {main.progress.lastPage}{p > 0 && ` · ${p}% done`}</span>}
           <span className="mt-1 rounded-full bg-white px-6 py-2.5 text-lg font-black text-slate-900 shadow-[0_6px_0_rgba(0,0,0,0.15)]">{action}</span>
-        </Tile>
-        {top.map((c, i) => (
-          <Tile key={c.id} c={c} wrap={cn(top.length === 1 && 'col-span-2 lg:col-span-1 lg:self-end', top.length === 3 && i === 2 && 'col-span-2')}
-            className="flex min-h-36 flex-col items-center justify-end gap-1 rounded-[1.75rem] px-4 pb-5 pt-16">
-            <span className={cn(pop, '-top-11 text-7xl leading-none')} aria-hidden>{PART_ICON[c.type] ?? '📘'}</span>
-            <span className="text-lg font-black leading-tight drop-shadow-sm">{c.title}</span>
-            <span className="text-sm font-bold text-white/90">{what(c)}</span>
-          </Tile>))}
-      </div>
-      {rest.length > 0 && <div className="mt-10 grid grid-cols-2 gap-6 lg:grid-cols-3">
-        {rest.map((c, i) => (
-          <Tile key={c.id} c={c} wrap={rest.length % 2 === 1 && i === rest.length - 1 && 'col-span-2 lg:col-span-1'} className="flex items-center gap-3 rounded-3xl px-4 py-3 text-left">
-            <span className="text-4xl drop-shadow-[0_6px_4px_rgba(0,0,0,0.25)]" aria-hidden>{PART_ICON[c.type] ?? '📘'}</span>
-            <span className="min-w-0"><span className="block truncate font-black leading-tight">{c.title}</span><span className="text-sm font-bold text-white/90">{what(c)}</span></span>
-          </Tile>))}
+        </span>
+      </button>
+      {others.length > 0 && <div className={cn('mt-7 grid grid-cols-2 gap-4 sm:gap-5', cols >= 3 && 'sm:grid-cols-3', cols >= 4 && 'lg:grid-cols-4', cols >= 5 && 'lg:grid-cols-5', cols === 1 && 'mx-auto max-w-xs grid-cols-1')}>
+        {others.map((c, i) => (
+          <div key={c.id} className={cn('animate-[kg-rise_.7s_cubic-bezier(.34,1.56,.64,1)_backwards] [perspective:600px]', others.length % 2 === 1 && i === others.length - 1 && cols > 1 && 'col-span-2 sm:col-span-1')} style={{ animationDelay: `${(i + 1) * 0.1}s` }}>
+            <button onClick={() => onOpen(c)} aria-label={`Open ${c.title}`} style={clay(g(c))}
+              className={cn('group relative flex size-full min-h-40 flex-col items-center justify-center gap-1 rounded-[2rem] px-3 py-5 text-white transition duration-300 hover:[transform:rotateX(10deg)_translateY(-8px)]', ring, c.id === current && 'ring-4 ring-white')}>
+              {gloss}
+              <span aria-hidden className="relative animate-[float-y_3.2s_ease-in-out_infinite] text-6xl leading-none drop-shadow-[0_8px_6px_rgba(0,0,0,0.3)]" style={{ animationDelay: `${-i * 0.6}s` }}>{PART_ICON[c.type] ?? '📘'}</span>
+              <span className="relative mt-2 text-lg font-black leading-tight [text-shadow:0_2px_0_#0002]">{c.title}</span>
+              <span className="relative text-sm font-bold text-white/90">{what(c)}</span>
+            </button>
+          </div>))}
       </div>}
     </div>);
 }

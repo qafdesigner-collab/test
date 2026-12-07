@@ -1,3 +1,11 @@
+# What's new in Knowledge Gate 1.4.82
+
+## 🌈 Book start screen: big gradient banner and a row of clay tiles
+- The book you are reading is now a **big, colourful gradient banner** at the top: **"Keep going!"**, a progress bar that fills up, **"You're on page N · X% done"** and a big **▶ Continue reading** button. A new book shows **"Start here!"** and **▶ Open the book**.
+- All the other parts (Workbook, Teacher Guide, CD, Flashcards, Mobile App…) sit in a **row of shiny gradient clay tiles** below it.
+- Gentle animation: the tiles rise in one after another, the pictures float softly, and a tile tilts in 3D when you point at it. People who turn off animation on their device see it still.
+- Works on computers, tablets and phones.
+
 # What's new in Knowledge Gate 1.4.81
 
 ## 🎨 Book start screen: bold colours on paint splashes

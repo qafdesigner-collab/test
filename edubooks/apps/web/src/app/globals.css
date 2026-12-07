@@ -23,6 +23,8 @@ body { @apply bg-slate-50 text-slate-800 antialiased; }
 @keyframes twinkle { 0%,100% { opacity: .25; transform: scale(.8) } 50% { opacity: 1; transform: scale(1.15) } }
 @keyframes float-y { 0%,100% { transform: translateY(0) rotate(-3deg) } 50% { transform: translateY(-14px) rotate(3deg) } }
 @keyframes shine { 0% { transform: translateX(-120%) skewX(-20deg) } 60%,100% { transform: translateX(220%) skewX(-20deg) } }
+@keyframes kg-rise { from { opacity: 0; transform: translateY(40px) scale(.85) } }
+@keyframes kg-grow { from { width: 0 } }
 @keyframes rise { 0% { opacity: 0; transform: translateY(18px) } 100% { opacity: 1; transform: translateY(0) } }
 .kid-rise { animation: rise .6s cubic-bezier(.2,.8,.2,1) both }
 @media (prefers-reduced-motion: reduce) { .kid-rise { animation: none } }
