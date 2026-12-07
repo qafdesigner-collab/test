@@ -1,3 +1,9 @@
+# What's new in Knowledge Gate 1.4.81
+
+## 🎨 Book start screen: bold colours on paint splashes
+- The part buttons on **"What would you like to open?"** are now in **bold, bright colours** (blue, green, red, orange, purple, teal…) with white writing, and each one sits on a soft **paint splash** of its own colour.
+- The pictures still pop out over the top of each button, and the main part is still big with **▶ Continue · page N** or **▶ Open the book**.
+
 # What's new in Knowledge Gate 1.4.80
 
 ## 📚 Book start screen: soft clay buttons with pop-out pictures
