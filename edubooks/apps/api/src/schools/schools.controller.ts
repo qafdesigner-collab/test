@@ -61,6 +61,7 @@ class DemoDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(DEMO_DAYS) days?: number;
 }
 class ExtendDto { @Type(() => Number) @IsInt() @Min(1) @Max(DEMO_DAYS) days: number; }
+class SalesAccessDto { @IsBoolean() allowed!: boolean; }
 class ReasonDto { @IsOptional() @IsString() @MaxLength(300) reason?: string; }
 const Id = () => new ParseUUIDPipe();
 const SALES = ['PUBLISHER_ADMIN', 'PUBLISHER_SALES'];
@@ -93,6 +94,7 @@ export class SchoolsController {
   @Roles('PUBLISHER_ADMIN') @Get(':id/logins') logins(@Param('id', Id()) id: string, @Query() q: SchoolLoginsQuery) { return this.users.loginList(id, q.role, q.classId); }
   @Roles('PUBLISHER_ADMIN') @Post(':id/logins/reset') resetLogins(@Param('id', Id()) id: string, @Body() d: SchoolResetDto) { return this.users.resetMany(id, d.role, d); }
     @Roles('PUBLISHER_ADMIN') @Post(':id/admins/:userId/reset-password') reset(@Param('id', Id()) id: string, @Param('userId', Id()) userId: string) { return this.svc.resetAdminPassword(id, userId); }
+  @Roles('PUBLISHER_ADMIN') @Put(':id/sales-access') salesAccess(@Param('id', Id()) id: string, @Body() d: SalesAccessDto) { return this.svc.setSalesAccess(id, d.allowed); }
   @Roles('PUBLISHER_ADMIN') @Post(':id/convert-demo') convert(@Param('id', Id()) id: string) { return this.svc.convertDemo(id); }
   /** Only the super admin gives a demo more days; the sales team cannot. */
   @Roles('PUBLISHER_ADMIN') @Post(':id/extend-demo') extend(@Param('id', Id()) id: string, @Body() d: ExtendDto) { return this.svc.extendDemo(id, d.days); }

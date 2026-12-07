@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { use, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, CalendarPlus, Gift, KeyRound, Pause, Play, Receipt } from 'lucide-react';
+import { ArrowLeft, CalendarPlus, Gift, KeyRound, Lock, Pause, Play, Receipt, Unlock } from 'lucide-react';
 import { api, daysLeft, fmtDay } from '@/lib/api';
 import { Money, useMoney } from '@/lib/company';
 import { hasRole, useMe } from '@/lib/session';
@@ -65,7 +65,9 @@ export default function SchoolPage({ params }: { params: Promise<{ id: string }>
   const [poolId, setPoolId] = useState(''); const [creds, setCreds] = useState<any>(null);
   const keys = ['school', 'schools'];
   const status = useAction((s: 'suspend' | 'reactivate') => api.post(`/schools/${id}/${s}`, {}), { ok: 'Saved', keys, after: () => setDlg('') });
-  const convert = useAction(() => api.post(`/schools/${id}/convert-demo`), { ok: 'Now a customer school', keys, after: () => setDlg('') });
+  const convert = useAction(() => api.post(`/schools/${id}/convert-demo`), { ok: 'Approved — now a customer school, closed to the sales team', keys, after: () => setDlg('') });
+  const salesAccess = useAction((allowed: boolean) => api.put(`/schools/${id}/sales-access`, { allowed }),
+    { ok: (r: any) => (r.salesLocked ? 'Closed to the sales team' : 'The sales team can open this school now'), keys });
   const extend = useAction(() => api.post(`/schools/${id}/extend-demo`, { days: 5 }), { ok: 'Demo extended by 5 days', keys });
   const setCurriculum = useAction((curriculumId: string) => api.patch(`/schools/${id}`, { curriculumId: curriculumId || null }), { ok: 'Curriculum saved', keys });
   const reset = useAction((userId: string) => api.post(`/schools/${id}/admins/${userId}/reset-password`), { after: (r) => setCreds([{ displayName: 'School admin', ...r }]) });
@@ -78,6 +80,7 @@ export default function SchoolPage({ params }: { params: Promise<{ id: string }>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2"><h1 className="text-2xl font-semibold text-slate-900">{s.name}</h1><Status s={s.status} />
+            {s.salesLocked && <Badge tone="DRAFT">🔒 Closed to the sales team</Badge>}
             {s.isDemo && <Badge tone="info">Demo · {daysLeft(s.demoExpiresAt) < 0 ? 'expired' : `ends ${fmtDay(s.demoExpiresAt)}`}</Badge>}</div>
           <p className="text-sm text-slate-500">Code <b className="font-mono text-slate-700">{s.code}</b>{s.city && ` · ${s.city}`}{s.phone && ` · ${s.phone}`}</p>
           <div className="mt-1 flex items-center gap-2 text-sm text-slate-600"><span>Curriculum</span>
@@ -88,7 +91,10 @@ export default function SchoolPage({ params }: { params: Promise<{ id: string }>
           <Link href={`/admin/orders?new=1&school=${s.id}`} className="focus-ring inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700"><Receipt className="size-4" />New order</Link>
           {isAdmin && <Button variant="secondary" onClick={() => setDlg('adjust')} disabled={!s.academicYears.length}><Gift className="size-4" />Adjustment</Button>}
           {s.isDemo && isAdmin && <Button variant="secondary" onClick={() => extend.mutate()}>+5 days</Button>}
-          {s.isDemo && isAdmin && <Button variant="success" onClick={() => setDlg('convert')}>Convert to customer</Button>}
+          {s.isDemo && isAdmin && <Button variant="success" onClick={() => setDlg('convert')}>Approve as customer</Button>}
+          {isAdmin && !s.isDemo && (s.salesLocked
+            ? <Button variant="secondary" loading={salesAccess.isPending} onClick={() => salesAccess.mutate(true)} title="The sales team sees this school in their list but cannot open it"><Unlock className="size-4" />Let sales team open it</Button>
+            : <Button variant="ghost" loading={salesAccess.isPending} onClick={() => salesAccess.mutate(false)} title="The sales team will still see it in their list, as approved"><Lock className="size-4" />Close to sales team</Button>)}
           {isAdmin && (s.status === 'ACTIVE' ? <Button variant="ghost" onClick={() => setDlg('suspend')}><Pause className="size-4" />Suspend</Button>
             : <Button variant="secondary" onClick={() => status.mutate('reactivate')}><Play className="size-4" />Reactivate</Button>)}
         </div>
@@ -132,8 +138,9 @@ export default function SchoolPage({ params }: { params: Promise<{ id: string }>
       {creds && <CredentialsDialog title="New school admin password" schoolCode={s.code} creds={creds} onClose={() => setCreds(null)} />}
       <Confirm open={dlg === 'suspend'} onOpenChange={() => setDlg('')} title={`Suspend ${s.name}?`} danger confirmLabel="Suspend school" loading={status.isPending} onConfirm={() => status.mutate('suspend')}
         body={<p>Everyone at this school is signed out immediately and cannot sign in until you reactivate it. Licences and data are kept.</p>} />
-      <Confirm open={dlg === 'convert'} onOpenChange={() => setDlg('')} title="Convert demo into a customer?" confirmLabel="Convert" loading={convert.isPending} onConfirm={() => convert.mutate()}
-        body={<p>The school keeps its code and accounts and no longer expires. Trial seats still end on their own date — record the real order next.</p>} />
+      <Confirm open={dlg === 'convert'} onOpenChange={() => setDlg('')} title="Approve this demo as a customer?" confirmLabel="Approve" loading={convert.isPending} onConfirm={() => convert.mutate()}
+        body={<div className="space-y-2"><p>The school keeps its code and accounts and no longer expires. Trial seats still end on their own date — record the real order next.</p>
+          <p>🔒 The sales team will see it as <b>approved</b> but can no longer open its page or data. You can let them in any time with <b>Let sales team open it</b> — and close it again.</p></div>} />
     </div>
   );
 }

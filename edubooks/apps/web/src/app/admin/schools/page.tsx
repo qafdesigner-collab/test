@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
 import { hasRole, useMe } from '@/lib/session';
-import { Building2, Plus, Sparkles } from 'lucide-react';
+import { Building2, Lock, Plus, Sparkles } from 'lucide-react';
 import { api, daysLeft, qs } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
 import { CurriculumSelect } from '@/components/curriculum';
@@ -123,10 +123,13 @@ export default function SchoolsPage() {
           <Table head={['School', 'Code', 'People', 'Student seats in use', 'Status', ...(admin ? ['Salesperson'] : [])]}>
             {q.data.items.map((s: any) => (
               <tr key={s.id} className="hover:bg-slate-50">
-                <Td><Link className="font-medium text-slate-900 hover:text-brand-700" href={`/admin/schools/${s.id}`}>{s.name}</Link><div className="text-xs text-slate-600">{[s.city, s.curriculumName].filter(Boolean).join(' · ')}</div></Td>
+                <Td>{s.salesLocked && !admin
+                  ? <span className="inline-flex items-center gap-1 font-medium text-slate-900" title="Approved customer — ask the super admin for permission to open it"><Lock className="size-3.5 text-slate-400" />{s.name}</span>
+                  : <Link className="font-medium text-slate-900 hover:text-brand-700" href={`/admin/schools/${s.id}`}>{s.name}</Link>}<div className="text-xs text-slate-600">{[s.city, s.curriculumName].filter(Boolean).join(' · ')}</div></Td>
                 <Td className="font-mono">{s.code}</Td><Td className="text-slate-600">{s.teachers} teacher{s.teachers === 1 ? "" : "s"} · {s.students} student{s.students === 1 ? "" : "s"}</Td>
                 <Td className="min-w-44">{s.seats ? <SeatBar assigned={s.assigned} total={s.seats} /> : <span className="text-xs text-slate-500">No active licences</span>}</Td>
-                <Td><Status s={s.status} />{s.isDemo && <Badge tone={daysLeft(s.demoExpiresAt) < 0 ? 'danger' : 'info'} className="ml-1">{daysLeft(s.demoExpiresAt) < 0 ? 'demo expired' : `demo · ${daysLeft(s.demoExpiresAt)}d left`}</Badge>}</Td>
+                <Td><Status s={s.status} />{s.isDemo && <Badge tone={daysLeft(s.demoExpiresAt) < 0 ? 'danger' : 'info'} className="ml-1">{daysLeft(s.demoExpiresAt) < 0 ? 'demo expired' : `demo · ${daysLeft(s.demoExpiresAt)}d left`}</Badge>}
+                  {s.salesLocked && <Badge tone="PUBLISHED" className="ml-1">{admin ? '🔒 closed to sales' : '✓ approved · ask super admin to open'}</Badge>}</Td>
                 {admin && <Td>{team.data?.length ? <SalesOwner school={s} team={team.data} /> : <span className="text-xs text-slate-500">Add sales people in Team</span>}</Td>}
               </tr>
             ))}

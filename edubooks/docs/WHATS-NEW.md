@@ -1,3 +1,11 @@
+# What's new in Knowledge Gate 1.4.73
+
+## 🔒 Approved schools are closed to the sales team
+- When the super admin **approves a demo as a customer** (**Approve as customer** on the school's page — it was called *Convert to customer*), the sales team still sees the school in their list, marked **✓ approved**, so they know the school is approved.
+- But they **cannot open the school's page or its data** any more (books, licences, orders) — they are told to ask the super admin for permission.
+- The super admin gives permission with **Let sales team open it** on the school's page, and takes it back any time with **Close to sales team**. Closing works the moment it is clicked.
+- The super admin can close any school to the sales team this way, not only approved demos. In the Schools list the super admin sees **🔒 closed to sales** next to those schools.
+
 # What's new in Knowledge Gate 1.4.72
 
 ## 🏫 Demo school registration for the sales team — 5 days

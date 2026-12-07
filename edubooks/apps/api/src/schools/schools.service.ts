@@ -64,7 +64,7 @@ export class SchoolsService {
     const items = await this.q.select({
       id: schools.id, name: schools.name, code: schools.code, city: schools.city, status: schools.status, isDemo: schools.isDemo, demoExpiresAt: schools.demoExpiresAt,
       curriculumId: schools.curriculumId, curriculumName: sql<string | null>`(SELECT c.name FROM curricula c WHERE c.id = ${qc(schools.curriculumId)})`,
-      createdAt: schools.createdAt, salesOwnerId: schools.salesOwnerId,
+      createdAt: schools.createdAt, salesOwnerId: schools.salesOwnerId, salesLocked: schools.salesLocked,
       salesOwnerName: sql<string | null>`(SELECT u.display_name FROM users u WHERE u.id = ${qc(schools.salesOwnerId)})`,
       students: sql<number>`(SELECT count(*)::int FROM users u JOIN user_roles r ON r.user_id = u.id AND r.role = 'STUDENT' WHERE u.school_id = ${qc(schools.id)})`,
       teachers: sql<number>`(SELECT count(*)::int FROM users u JOIN user_roles r ON r.user_id = u.id AND r.role = 'TEACHER' WHERE u.school_id = ${qc(schools.id)})`,
@@ -220,9 +220,19 @@ export class SchoolsService {
     const [s] = await this.q.select().from(schools).where(eq(schools.id, id));
     if (!s) throw new NotFoundException('School not found');
     if (!s.isDemo) throw new ConflictException('This school is already a customer.');
-    await this.q.update(schools).set({ isDemo: false, demoExpiresAt: null, updatedAt: new Date() }).where(eq(schools.id, id));
-    await this.audit.log('school.demo.convert', 'school', id, `Converted demo ${s.name} into a customer school (trial seats keep their own expiry)`, undefined, undefined, id);
+    // approved: the sales team still sees it in their list, but cannot open it until the super admin allows it
+    await this.q.update(schools).set({ isDemo: false, demoExpiresAt: null, salesLocked: true, updatedAt: new Date() }).where(eq(schools.id, id));
+    await this.audit.log('school.demo.convert', 'school', id, `Approved demo ${s.name} as a customer school (closed to the sales team; trial seats keep their own expiry)`, undefined, undefined, id);
     return { ok: true };
+  }
+
+  /** Super admin: let the sales team open this school (its page and data), or close it to them again. */
+  async setSalesAccess(id: string, allowed: boolean) {
+    const [s] = await this.q.update(schools).set({ salesLocked: !allowed, updatedAt: new Date() }).where(eq(schools.id, id)).returning({ name: schools.name });
+    if (!s) throw new NotFoundException('School not found');
+    await this.audit.log(allowed ? 'school.sales.allow' : 'school.sales.lock', 'school', id,
+      allowed ? `Let the sales team open ${s.name}` : `Closed ${s.name} to the sales team`, undefined, undefined, id);
+    return { salesLocked: !allowed };
   }
 
   async extendDemo(id: string, days: number) {

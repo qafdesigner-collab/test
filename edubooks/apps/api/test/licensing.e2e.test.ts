@@ -265,6 +265,31 @@ describe('Phase 3 — products, orders & licensing rules', () => {
       expect((await request(app.getHttpServer()).post('/api/auth/login').send({ username: kid.username, password: kid.password, schoolCode: r.body.code })).status).toBe(200);
     });
 
+    it('an approved demo is closed to the sales team until the super admin allows it', async () => {
+      const r = await sales.post('/api/schools/demo').send({ name: 'Approved Prospect', adminName: 'Head', adminUsername: 'boss', adminPassword: 'Approved-2026', productVersionIds: [bundleVersion] });
+      expect(r.status).toBe(201);
+      const id = r.body.schoolId;
+      expect((await sales.get(`/api/schools/${id}`)).status).toBe(200); // a demo: sales can open it
+      expect((await admin.post(`/api/schools/${id}/convert-demo`)).status).toBe(201);
+      // sales still sees it in the list as an approved customer ...
+      const row = (await sales.get('/api/schools?search=Approved%20Prospect')).body.items[0];
+      expect(row).toMatchObject({ id, isDemo: false, salesLocked: true });
+      // ... but cannot open its page, books, licences or orders
+      const g = await sales.get(`/api/schools/${id}`);
+      expect(g.status).toBe(403); expect(g.body.message).toMatch(/approved customer.*super admin/);
+      expect((await sales.get(`/api/schools/${id}/books`)).status).toBe(403);
+      expect((await sales.get(`/api/licensing/pools?schoolId=${id}`)).body).toHaveLength(0);
+      expect((await sales.put(`/api/schools/${id}/sales-access`).send({ allowed: true })).status).toBe(403); // only the super admin
+      expect((await admin.get(`/api/schools/${id}`)).status).toBe(200);
+      // the super admin allows it ...
+      expect((await admin.put(`/api/schools/${id}/sales-access`).send({ allowed: true })).body).toEqual({ salesLocked: false });
+      expect((await sales.get(`/api/schools/${id}`)).status).toBe(200);
+      expect((await sales.get(`/api/licensing/pools?schoolId=${id}`)).body.length).toBeGreaterThan(0);
+      // ... and takes it back
+      await admin.put(`/api/schools/${id}/sales-access`).send({ allowed: false });
+      expect((await sales.get(`/api/schools/${id}`)).status).toBe(403);
+    });
+
     it('every licence change is audited', async () => {
       const r = await admin.get(`/api/audit?schoolId=${schoolId}&action=licensing&pageSize=100`);
       const actions = new Set(r.body.items.map((x: any) => x.action));

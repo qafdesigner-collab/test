@@ -57,6 +57,8 @@ export const schools = pgTable('schools', {
   demoOwnerId: uuid('demo_owner_id'),
   /** The salesperson this school belongs to (set by the super admin). */
   salesOwnerId: uuid('sales_owner_id'),
+  /** Closed to the sales team (set when a demo is approved); only the super admin can open it to them again. */
+  salesLocked: boolean('sales_locked').notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [index('schools_publisher_idx').on(t.publisherId)]);

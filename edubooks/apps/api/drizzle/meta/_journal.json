@@ -659,6 +659,13 @@
       "when": 1798819200000,
       "tag": "0093_demo_expired",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1798905600000,
+      "tag": "0094_sales_locked",
+      "breakpoints": true
     }
   ]
 }
