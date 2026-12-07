@@ -59,7 +59,17 @@ function cutShape(c: HTMLCanvasElement): HTMLCanvasElement | null {
   for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }
   while (top) { const k = stack[--top]; gone++; const x = k % W; if (x > 0) push(k - 1); if (x < W - 1) push(k + 1); if (k >= W) push(k - W); if (k < W * (H - 1)) push(k + W); }
   const frac = gone / (W * H);
-  if (frac < 0.04 || frac > 0.72) return null;
+  if (frac < 0.04 || frac > 0.97) return null;
+  // a shape is one big piece; a text page is many small letters
+  let biggest = 0; const seen = new Uint8Array(W * H);
+  for (let k0 = 0; k0 < W * H; k0++) {
+    if (out[k0] || seen[k0]) continue;
+    let size = 0; seen[k0] = 1; stack[top++] = k0;
+    while (top) { const k = stack[--top]; size++; const x = k % W;
+      for (const j of [x > 0 ? k - 1 : -1, x < W - 1 ? k + 1 : -1, k >= W ? k - W : -1, k < W * (H - 1) ? k + W : -1]) if (j >= 0 && !out[j] && !seen[j]) { seen[j] = 1; stack[top++] = j; } }
+    if (size > biggest) biggest = size;
+  }
+  if (biggest < (W * H - gone) * 0.6) return null;
   let x0 = W, y0 = H, x1 = -1, y1 = -1;
   for (let k = 0; k < W * H; k++) {
     const i = k * 4;
