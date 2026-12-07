@@ -1,3 +1,10 @@
+# What's new in Knowledge Gate 1.4.80
+
+## 📚 Book start screen: soft clay buttons with pop-out pictures
+- The part buttons on **"What would you like to open?"** are now soft, puffy "clay" buttons in light colours, and each part's picture **pops out over the top** of its button (it lifts a little when you point at it).
+- The main part is still big, with **▶ Continue · page N**, how much is done and a progress bar — or **▶ Open the book** for a new book.
+- Works the same on computers, tablets and phones; students keep their warm background.
+
 # What's new in Knowledge Gate 1.4.79
 
 ## 📚 New book start screen: the main book big, everything centred

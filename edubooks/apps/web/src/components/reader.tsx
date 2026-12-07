@@ -455,13 +455,11 @@ function UnitBar({ units, current, onPick, loading, kid, cd, home }: { units: { 
   );
 }
 
-/**
- * A CD whose lessons are put in units: big tiles for the units (and any lesson on its own);
- * a unit's tile opens its lessons, a lesson's tile plays it.
- */
 // The book's start screen: every part as a big button — Student Book, Workbook, CD, App…
 const PART_ICON: Record<string, string> = { STUDENT_BOOK: '📘', HOMEWORK_BOOK: '📒', WORKBOOK: '📗', TEACHER_GUIDE: '📕', FLASHCARDS: '🃏', TEACHER_CARDS: '🃏', DANGLERS: '🎏', POSTERS: '🖼️', CD: '💿', MOBILE_APP: '📱', OTHER: '📎' };
-const PART_TONE = ['from-sky-500 to-indigo-500', 'from-emerald-500 to-teal-600', 'from-orange-400 to-pink-500', 'from-violet-500 to-fuchsia-500', 'from-amber-400 to-orange-500', 'from-cyan-500 to-blue-600'];
+// Soft "clay" colours for the part buttons (light, so dark text reads well).
+const PART_CLAY = ['#a5b4fc', '#86efac', '#fda4af', '#fcd34d', '#c4b5fd', '#67e8f9', '#fdba74', '#f9a8d4'];
+const CLAY = 'shadow-[inset_0_-10px_0_#0000001a,inset_0_8px_0_#ffffff80,0_18px_30px_#0000001f]';
 function PartMenu({ parts, title, onOpen, kid, current }: { parts: any[]; title: string; onOpen: (c: any) => void; kid?: boolean; current?: string }) {
   const pct = (c: any) => c.progress && c.pageCount ? Math.min(100, Math.round((c.progress.maxPage / c.pageCount) * 100)) : 0;
   const what = (c: any) => c.progress && c.pageCount ? `Continue · ${pct(c)}%` : c.type === 'MOBILE_APP' ? 'Mobile app' : c.type === 'CD' ? (c.flipbook ? 'CD · Play' : 'CD') : c.flipbook ? 'Flipbook' : c.hasPdf ? (c.pageCount ? `${c.pageCount} pages` : 'Book') : 'Resources';
@@ -470,42 +468,50 @@ function PartMenu({ parts, title, onOpen, kid, current }: { parts: any[]; title:
   const main = used[0] ?? parts.find((c) => c.type === 'STUDENT_BOOK') ?? parts[0];
   const others = parts.filter((c) => c !== main);
   const top = others.slice(0, 4); const rest = others.slice(4);
-  const tone = (c: any) => PART_TONE[parts.indexOf(c) % PART_TONE.length];
-  const tile = 'focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-brand-500 bg-gradient-to-br text-white shadow-lg transition hover:-translate-y-1 hover:shadow-xl';
+  const bg = (c: any) => ({ backgroundColor: PART_CLAY[parts.indexOf(c) % PART_CLAY.length] });
+  // Clay buttons whose picture pops out over the top edge.
+  const tile = cn('group relative text-slate-900 transition hover:-translate-y-1 focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-brand-500', CLAY);
+  const pop = 'pointer-events-none absolute left-1/2 -translate-x-1/2 drop-shadow-[0_12px_8px_rgba(0,0,0,0.25)] transition group-hover:-translate-y-2 group-hover:scale-105';
+  const ring = (c: any) => c.id === current && 'ring-4 ring-white';
   const action = main?.progress ? `▶ Continue · page ${main.progress.lastPage}` : main?.hasPdf || main?.flipbook ? '▶ Open the book' : '▶ Open';
   if (!main) return null;
   return (
     <div className="m-auto w-full max-w-5xl px-2 py-6 text-center">
-      <p className={cn('font-black text-slate-900', kid ? 'text-2xl' : 'text-xl')}>{title}</p>
-      <h2 className={cn('mb-6 mt-1 font-semibold text-slate-600', kid ? 'text-xl' : 'text-lg')}>What would you like to open?</h2>
-      <div className={cn('grid grid-cols-2 gap-4 text-left', top.length >= 3 ? 'lg:grid-cols-[1.4fr_1fr_1fr]' : top.length ? 'lg:grid-cols-[1.4fr_1fr]' : 'mx-auto max-w-md lg:grid-cols-1')}>
-        <button onClick={() => onOpen(main)} aria-label={`Open ${main.title}`}
-          className={cn(tile, tone(main), 'col-span-2 flex min-h-56 flex-col items-center justify-center gap-3 rounded-3xl p-6 text-center lg:col-span-1', top.length > 1 && 'lg:row-span-2', main.id === current && 'ring-4 ring-white/80')}>
-          <span className="text-7xl" aria-hidden>{PART_ICON[main.type] ?? '📘'}</span>
-          <span className={cn('font-black leading-tight', kid ? 'text-3xl' : 'text-2xl')}>{main.title}</span>
-          <span className="rounded-full bg-white px-5 py-2 text-lg font-black text-slate-900 shadow">{action}</span>
-          {pct(main) > 0 && <span className="w-3/4" aria-label={`${pct(main)}% read`}><span className="block h-2 overflow-hidden rounded-full bg-black/20"><span className="block h-full rounded-full bg-white" style={{ width: `${pct(main)}%` }} /></span><span className="mt-1 block text-sm font-semibold">{pct(main)}% read</span></span>}
+      <p className={cn('font-black text-slate-900', kid ? 'text-3xl' : 'text-2xl')}>{title}</p>
+      <h2 className={cn('mt-1 font-semibold text-slate-600', kid ? 'text-xl' : 'text-lg')}>What would you like to open?</h2>
+      <div className={cn('mt-20 grid grid-cols-2 gap-x-5 gap-y-20', top.length >= 3 ? 'lg:grid-cols-[1.4fr_1fr_1fr]' : top.length ? 'lg:grid-cols-[1.4fr_1fr]' : 'mx-auto max-w-md lg:grid-cols-1')}>
+        <button onClick={() => onOpen(main)} aria-label={`Open ${main.title}`} style={bg(main)}
+          className={cn(tile, 'col-span-2 flex min-h-64 flex-col items-center justify-end gap-2 rounded-[2rem] px-6 pb-7 pt-28 lg:col-span-1', top.length > 1 && 'lg:row-span-2 lg:pt-36', ring(main))}>
+          <span className={cn(pop, '-top-16 text-[120px] leading-none', top.length > 1 && 'lg:-top-20 lg:text-[150px]')} aria-hidden>{PART_ICON[main.type] ?? '📘'}</span>
+          <span className={cn('font-black leading-tight', kid ? 'text-3xl' : 'text-[1.75rem]')}>{main.title}</span>
+          {pct(main) > 0 && <span className="text-sm font-bold text-slate-700">{pct(main)}% done · page {main.progress.lastPage}</span>}
+          {pct(main) > 0 && <span className="block h-2.5 w-2/3 overflow-hidden rounded-full bg-white/60" aria-label={`${pct(main)}% read`}><span className="block h-full rounded-full bg-indigo-600" style={{ width: `${pct(main)}%` }} /></span>}
+          <span className="mt-1 rounded-full bg-white px-6 py-2.5 text-lg font-black shadow-[0_6px_0_rgba(0,0,0,0.12)]">{action}</span>
         </button>
         {top.map((c, i) => (
-          <button key={c.id} onClick={() => onOpen(c)} aria-label={`Open ${c.title}`}
-            className={cn(tile, tone(c), 'flex min-h-32 flex-col items-center justify-center gap-1.5 rounded-3xl p-4 text-center',
-              top.length === 1 && 'col-span-2 lg:col-span-1', top.length === 3 && i === 2 && 'col-span-2', c.id === current && 'ring-4 ring-white/80')}>
-            <span className="text-4xl" aria-hidden>{PART_ICON[c.type] ?? '📘'}</span>
+          <button key={c.id} onClick={() => onOpen(c)} aria-label={`Open ${c.title}`} style={bg(c)}
+            className={cn(tile, 'flex min-h-36 flex-col items-center justify-end gap-1 rounded-[1.75rem] px-4 pb-5 pt-16',
+              top.length === 1 && 'col-span-2 lg:col-span-1', top.length === 3 && i === 2 && 'col-span-2', ring(c))}>
+            <span className={cn(pop, '-top-11 text-7xl leading-none')} aria-hidden>{PART_ICON[c.type] ?? '📘'}</span>
             <span className="text-lg font-black leading-tight">{c.title}</span>
-            <span className="rounded-full bg-black/20 px-3 py-0.5 text-sm font-semibold">{what(c)}</span>
+            <span className="text-sm font-bold text-slate-700">{what(c)}</span>
           </button>))}
       </div>
-      {rest.length > 0 && <div className="mt-4 grid grid-cols-2 gap-4 text-left lg:grid-cols-3">
+      {rest.length > 0 && <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-3">
         {rest.map((c, i) => (
-          <button key={c.id} onClick={() => onOpen(c)} aria-label={`Open ${c.title}`}
-            className={cn(tile, tone(c), 'flex items-center gap-3 rounded-2xl px-4 py-3', rest.length % 2 === 1 && i === rest.length - 1 && 'col-span-2 lg:col-span-1', c.id === current && 'ring-4 ring-white/80')}>
-            <span className="text-3xl" aria-hidden>{PART_ICON[c.type] ?? '📘'}</span>
-            <span className="min-w-0"><span className="block truncate font-black leading-tight">{c.title}</span><span className="text-sm font-semibold text-white/85">{what(c)}</span></span>
+          <button key={c.id} onClick={() => onOpen(c)} aria-label={`Open ${c.title}`} style={bg(c)}
+            className={cn(tile, 'flex items-center gap-3 rounded-3xl px-4 py-3 text-left', rest.length % 2 === 1 && i === rest.length - 1 && 'col-span-2 lg:col-span-1', ring(c))}>
+            <span className="text-4xl drop-shadow-[0_6px_4px_rgba(0,0,0,0.2)]" aria-hidden>{PART_ICON[c.type] ?? '📘'}</span>
+            <span className="min-w-0"><span className="block truncate font-black leading-tight">{c.title}</span><span className="text-sm font-bold text-slate-700">{what(c)}</span></span>
           </button>))}
       </div>}
     </div>);
 }
 
+/**
+ * A CD whose lessons are put in units: big tiles for the units (and any lesson on its own);
+ * a unit's tile opens its lessons, a lesson's tile plays it.
+ */
 function CdMenu({ units, open, onOpen, onPlay, title, kid, current }: { units: { id: string; group: string | null; label: string }[]; open: string; onOpen: (g: string) => void; onPlay: (id: string) => void; title: string; kid?: boolean; current?: string }) {
   type Tile = { key: string; label: string; sub?: string; act: () => void; on?: boolean };
   let tiles: Tile[];
