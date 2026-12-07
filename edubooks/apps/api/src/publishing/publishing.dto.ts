@@ -59,7 +59,7 @@ export class CreateComponentDto {
   /** ALL, TEACHER (hidden from students) or STUDENT (hidden from teachers). */
   @ApiPropertyOptional({ enum: AUDIENCES }) @IsOptional() @IsEnum(AUDIENCES) visibleTo?: (typeof AUDIENCES)[number];
   /** how readers see the PDF: PDF (plain pages) or FLIP (page-turn flipbook with elements) */
-  @ApiPropertyOptional({ enum: ['PDF', 'FLIP', 'CARDS'] }) @IsOptional() @IsIn(['PDF', 'FLIP', 'CARDS']) displayMode?: 'PDF' | 'FLIP' | 'CARDS';
+  @ApiPropertyOptional({ enum: ['PDF', 'FLIP', 'CARDS', 'DANGLER'] }) @IsOptional() @IsIn(['PDF', 'FLIP', 'CARDS', 'DANGLER']) displayMode?: 'PDF' | 'FLIP' | 'CARDS' | 'DANGLER';
   /** flipbook pages: COVER (page 1 alone on the right), PAIRS (1–2, 3–4…) or SINGLE (one page at a time) */
   @ApiPropertyOptional({ enum: ['COVER', 'PAIRS', 'SINGLE'] }) @IsOptional() @IsIn(['COVER', 'PAIRS', 'SINGLE']) flipLayout?: 'COVER' | 'PAIRS' | 'SINGLE';
   /** AUTO (right-to-left when the pages are Arabic / Urdu), LTR or RTL */

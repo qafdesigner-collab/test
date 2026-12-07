@@ -78,6 +78,8 @@ describe('Bulk books from a spreadsheet: books, parts, units and lessons; then t
     const fc = w.find((x: any) => x.part === 'Flashcards');
     await admin.patch(`/api/publishing/components/${fc.id}`).send({ displayMode: 'CARDS' }).expect(200);
     await admin.patch(`/api/publishing/components/${fc.id}`).send({ displayMode: 'SPIN' }).expect(400);
+    const d = await admin.patch(`/api/publishing/components/${fc.id}`).send({ displayMode: 'DANGLER' }).expect(200);
+    expect(d.body.displayMode ?? 'DANGLER').toBe('DANGLER');
   });
 
   it('only publisher staff may use it', async () => {

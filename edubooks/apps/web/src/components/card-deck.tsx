@@ -12,12 +12,12 @@ import { speakPage, stopVoice } from '@/lib/voice';
 type Doc = { numPages: number; getPage: (n: number) => Promise<any> };
 export type CardStyle = 'stack' | 'show' | 'collage' | 'carousel' | 'hang' | 'guess' | 'spot' | 'memory';
 type Effect = 'fade' | 'slide' | 'zoom' | 'cube' | 'fall';
-type Back = 'words' | 'pairs';
+type Back = 'same' | 'pairs';
 type Prefs = { style: CardStyle; effect: Effect; secs: number; back: Back };
 
 export const CARD_STYLES: [CardStyle, string, string][] = [
   ['stack', '🃏', 'Card stack'], ['show', '▶️', 'Slideshow'], ['collage', '🖼️', 'Collage'], ['carousel', '🎠', 'Carousel'],
-  ['hang', '🎐', 'Hanging'], ['guess', '🧩', 'Hide & guess'], ['spot', '🔦', 'Spotlight'], ['memory', '🧠', 'Memory game'],
+  ['hang', '🎐', 'Danglers'], ['guess', '🧩', 'Hide & guess'], ['spot', '🔦', 'Spotlight'], ['memory', '🧠', 'Memory game'],
 ];
 const EFFECTS: [Effect, string][] = [['fade', 'Fade'], ['slide', 'Slide'], ['zoom', 'Slow zoom'], ['cube', '3D turn'], ['fall', 'Drop in']];
 const TILE_COLOURS = ['#f97316', '#0ea5e9', '#22c55e', '#a855f7', '#eab308', '#ec4899', '#14b8a6', '#6366f1'];
@@ -31,23 +31,67 @@ const CSS = `
 @keyframes kgc-cube-out{from{transform:perspective(1600px) rotateY(0);transform-origin:right center}to{transform:perspective(1600px) rotateY(90deg);transform-origin:right center}}
 @keyframes kgc-fall{0%{transform:translateY(-120%) rotate(-10deg)}70%{transform:translateY(3%) rotate(2deg)}85%{transform:translateY(-1%) rotate(-1deg)}100%{transform:none}}
 @keyframes kgc-pop{from{transform:scale(.35) rotate(-8deg);opacity:0}to{transform:none;opacity:1}}
-@keyframes kgc-swing{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+@keyframes kgc-swing{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}\n@keyframes kgd-sway{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}\n@keyframes kgd-twist{0%{transform:rotateY(-30deg)}22%{transform:rotateY(35deg)}38%{transform:rotateY(10deg)}62%{transform:rotateY(205deg)}78%{transform:rotateY(160deg)}100%{transform:rotateY(330deg)}}\n@keyframes kgd-spin{from{transform:rotateY(0)}to{transform:rotateY(720deg)}}\n@keyframes kgd-push0{0%{transform:rotate(0)}15%{transform:rotate(16deg)}35%{transform:rotate(-12deg)}55%{transform:rotate(8deg)}75%{transform:rotate(-5deg)}100%{transform:rotate(-4deg)}}\n@keyframes kgd-push1{0%{transform:rotate(0)}15%{transform:rotate(-16deg)}35%{transform:rotate(12deg)}55%{transform:rotate(-8deg)}75%{transform:rotate(5deg)}100%{transform:rotate(-4deg)}}\n@keyframes kgd-shadow{0%,100%{transform:translateX(-14px) scaleX(.9)}50%{transform:translateX(14px) scaleX(.9)}}
 @keyframes kgc-swing-big{0%,100%{transform:rotate(-14deg) scale(1.18)}50%{transform:rotate(14deg) scale(1.18)}}
 @keyframes kgc-shine{0%,100%{box-shadow:0 0 0 4px #facc15}50%{box-shadow:0 0 0 10px #fde047}}
+[data-shaped] .kgc-card{background:transparent!important;box-shadow:none!important;--tw-ring-shadow:0 0 #0000!important;padding:0!important;border-radius:0!important;overflow:visible!important}
+[data-shaped] .kgc-card img{filter:drop-shadow(0 12px 14px rgba(15,23,42,.35))}
+[data-shaped] .kgc-gloss{display:none}
 @media (prefers-reduced-motion: reduce){.kgc-a{animation:none!important;transition:none!important}}
 `;
+
+/**
+ * The shape of the card as printed in the PDF: when a page is a shape (a round dangler, a die-cut card) on plain white
+ * paper, the white paper around it is cut away and the picture is trimmed to the shape. Pages that fill the paper
+ * (photos, coloured cards) or are mostly text stay as they are.
+ */
+function cutShape(c: HTMLCanvasElement): HTMLCanvasElement | null {
+  const W = c.width, H = c.height; const ctx = c.getContext('2d')!; const img = ctx.getImageData(0, 0, W, H); const d = img.data;
+  const white = (i: number) => d[i] > 236 && d[i + 1] > 236 && d[i + 2] > 236;
+  let edge = 0, edgeWhite = 0;
+  for (let x = 0; x < W; x += 3) { edge += 2; if (white(x * 4)) edgeWhite++; if (white(((H - 1) * W + x) * 4)) edgeWhite++; }
+  for (let y = 0; y < H; y += 3) { edge += 2; if (white(y * W * 4)) edgeWhite++; if (white((y * W + W - 1) * 4)) edgeWhite++; }
+  if (edgeWhite < edge * 0.9) return null;
+  // flood the white paper from the edges
+  const out = new Uint8Array(W * H); const stack = new Int32Array(W * H); let top = 0; let gone = 0;
+  const push = (k: number) => { if (!out[k] && white(k * 4)) { out[k] = 1; stack[top++] = k; } };
+  for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); }
+  for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }
+  while (top) { const k = stack[--top]; gone++; const x = k % W; if (x > 0) push(k - 1); if (x < W - 1) push(k + 1); if (k >= W) push(k - W); if (k < W * (H - 1)) push(k + W); }
+  const frac = gone / (W * H);
+  if (frac < 0.04 || frac > 0.72) return null;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let k = 0; k < W * H; k++) {
+    const i = k * 4;
+    if (out[k]) { d[i + 3] = 0; continue; }
+    const x = k % W, y = (k - x) / W;
+    // soft edge: light pixels touching the paper fade out
+    const near = (x > 0 && out[k - 1]) || (x < W - 1 && out[k + 1]) || (y > 0 && out[k - W]) || (y < H - 1 && out[k + W]);
+    const m = Math.min(d[i], d[i + 1], d[i + 2]);
+    if (near && m > 200) d[i + 3] = Math.round(((255 - m) / 55) * 255);
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  if (x1 < x0 || y1 < y0) return null;
+  ctx.putImageData(img, 0, 0);
+  const pad = 2; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
+  const t = document.createElement('canvas'); t.width = x1 - x0 + 1; t.height = y1 - y0 + 1;
+  t.getContext('2d')!.drawImage(c, x0, y0, t.width, t.height, 0, 0, t.width, t.height);
+  return t;
+}
 
 /** Each PDF page drawn once as a picture (nearest pages first), kept in memory while the deck is open. */
 function useCardImages(doc: Doc, focus: number) {
   const n = doc.numPages;
   const [urls, setUrls] = useState<(string | undefined)[]>(() => Array(n).fill(undefined));
   const [ratio, setRatio] = useState(0.75);
+  const [shaped, setShaped] = useState(false);
   const start = useRef(focus);
   useEffect(() => {
     let off = false; const made: string[] = [];
     setUrls(Array(n).fill(undefined));
     (async () => {
       const first = await doc.getPage(1); const v = first.getViewport({ scale: 1 }); if (!off) setRatio(v.width / v.height);
+      let deckShaped: boolean | null = null; // decided by the first page drawn, so every card in the deck looks alike
       const order = Array.from({ length: n }, (_, i) => i + 1).sort((a, b) => Math.abs(a - start.current) - Math.abs(b - start.current));
       for (const p of order) {
         if (off) return;
@@ -58,7 +102,9 @@ function useCardImages(doc: Doc, focus: number) {
           c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
           const ctx = c.getContext('2d')!; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
           await page.render({ canvasContext: ctx, viewport: vp }).promise;
-          const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.86));
+          const cut: HTMLCanvasElement | null = deckShaped === false ? null : cutShape(c);
+          if (deckShaped === null) { deckShaped = !!cut; if (!off) { setShaped(!!cut); if (cut) setRatio(cut.width / cut.height); } }
+          const blob = await new Promise<Blob | null>((r) => (cut ? cut.toBlob(r, 'image/png') : c.toBlob(r, 'image/jpeg', 0.86)));
           if (!blob || off) continue;
           const u = URL.createObjectURL(blob); made.push(u);
           setUrls((old) => { const x = old.slice(); x[p - 1] = u; return x; });
@@ -67,7 +113,7 @@ function useCardImages(doc: Doc, focus: number) {
     })().catch(() => undefined);
     return () => { off = true; made.forEach((u) => URL.revokeObjectURL(u)); };
   }, [doc, n]);
-  return { urls, ratio };
+  return { urls, ratio, shaped };
 }
 
 function useSize(ref: React.RefObject<HTMLElement | null>) {
@@ -83,16 +129,19 @@ const fit = (w: number, h: number, r: number) => (w / h > r ? { width: Math.max(
 const shuffled = <T,>(a: T[]) => { const x = a.slice(); for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
 
 function loadPrefs(id: string, type?: string): Prefs {
-  const d: Prefs = { style: type === 'DANGLERS' ? 'hang' : type === 'POSTERS' ? 'show' : 'stack', effect: 'fade', secs: 5, back: 'words' };
-  try { return { ...d, ...JSON.parse(localStorage.getItem(`kg-cards-${id}`) || '{}') }; } catch { return d; }
+  const d: Prefs = { style: type === 'DANGLERS' ? 'hang' : type === 'POSTERS' ? 'show' : 'stack', effect: 'fade', secs: 5, back: 'pairs' };
+  try { const x = { ...d, ...JSON.parse(localStorage.getItem(`kg-cards-${id}`) || '{}') }; if (x.back !== 'same') x.back = 'pairs'; return x; } catch { return d; }
 }
 
-export function CardDeck({ doc, page, onPage, componentId, type, kid, rtl }: {
+export function CardDeck({ doc, page, onPage, componentId, type, kid, rtl, only }: {
   doc: Doc; page: number; onPage: (n: number) => void; componentId: string; type?: string; kid?: boolean; rtl?: boolean;
+  /** the publisher chose one look for this part (e.g. Dangler): no other looks are offered */
+  only?: CardStyle;
 }) {
-  const { urls, ratio } = useCardImages(doc, page);
+  const { urls, ratio, shaped } = useCardImages(doc, page);
   const n = doc.numPages;
-  const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs(componentId, type));
+  const [saved, setPrefs] = useState<Prefs>(() => loadPrefs(componentId, type));
+  const prefs: Prefs = only ? { ...saved, style: only } : saved;
   const set = (p: Partial<Prefs>) => setPrefs((o) => { const x = { ...o, ...p }; try { localStorage.setItem(`kg-cards-${componentId}`, JSON.stringify(x)); } catch { /* private window */ } return x; });
   // the cards in play: every page, or only the fronts when pages are front + back pairs
   const base = useMemo(() => Array.from({ length: n }, (_, i) => i + 1).filter((p) => prefs.back !== 'pairs' || p % 2 === 1), [n, prefs.back]);
@@ -141,15 +190,18 @@ export function CardDeck({ doc, page, onPage, componentId, type, kid, rtl }: {
 
   return (
     <Urls.Provider value={urls}>
-    <div className="absolute inset-0 flex flex-col bg-gradient-to-b from-sky-50 to-amber-50">
+    <div className="absolute inset-0 flex flex-col bg-gradient-to-b from-sky-50 to-amber-50" data-shaped={shaped || undefined}>
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       {/* the looks, and the settings of the chosen look */}
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200/70 bg-white/60 px-3 py-2 backdrop-blur">
-        <div role="radiogroup" aria-label="Show the cards as" className={cn(bar, 'max-w-full overflow-x-auto')}>
+        {only === 'hang' ? <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-700">🎐 Danglers <span className="font-normal text-slate-500 max-sm:hidden">— tap one to give it a push</span>
+          <select aria-label="Back of the dangler" value={prefs.back} onChange={(e) => set({ back: e.target.value as Back })} className="ml-2 h-8 rounded-lg border border-slate-300 bg-white px-2 text-sm font-normal">
+            <option value="pairs">Next page on the back (front & back)</option><option value="same">Same card on the back</option></select></span>
+        : <div role="radiogroup" aria-label="Show the cards as" className={cn(bar, 'max-w-full overflow-x-auto')}>
           {CARD_STYLES.map(([v, e, l]) => (
             <button key={v} type="button" role="radio" aria-checked={s === v} onClick={() => set({ style: v })} title={l} className={chip(s === v)}>
               <span aria-hidden>{e}</span><span className="ml-1 max-sm:sr-only">{l}</span></button>))}
-        </div>
+        </div>}
         {s === 'show' && <>
           <label className="flex items-center gap-1 text-sm text-slate-700">Effect
             <select value={prefs.effect} onChange={(e) => set({ effect: e.target.value as Effect })} className="h-8 rounded-lg border border-slate-300 bg-white px-2 text-sm">
@@ -160,7 +212,7 @@ export function CardDeck({ doc, page, onPage, componentId, type, kid, rtl }: {
         </>}
         {s === 'stack' && <label className="flex items-center gap-1 text-sm text-slate-700" title="Tap a card to turn it over">Back of card
           <select value={prefs.back} onChange={(e) => set({ back: e.target.value as Back })} className="h-8 rounded-lg border border-slate-300 bg-white px-2 text-sm">
-            <option value="words">The words on it</option><option value="pairs">The next page (front & back pairs)</option></select></label>}
+            <option value="pairs">The next page (front & back pairs)</option><option value="same">The same page</option></select></label>}
         <span className="flex-1" />
         {s !== 'memory' && <button type="button" onClick={() => { if (mixed) { setOrder(base); setMixed(false); } else { setOrder(shuffled(base)); setMixed(true); } setIdx(0); }}
           className={cn(bar, chip(mixed), 'ring-0')} aria-pressed={mixed} title={mixed ? 'Back to the book order' : 'Mix the cards'}><Shuffle className="size-4" /><span className="ml-1 max-sm:sr-only">{mixed ? 'Mixed' : 'Mix'}</span></button>}
@@ -169,17 +221,17 @@ export function CardDeck({ doc, page, onPage, componentId, type, kid, rtl }: {
       </div>
 
       <div ref={stage} className="relative min-h-0 flex-1 overflow-hidden">
-        {s === 'stack' && <StackView order={order} idx={idx} go={go} Pic={Pic} size={size} ratio={ratio} back={prefs.back} textOf={textOf} kid={kid} n={n} />}
+        {s === 'stack' && <StackView order={order} idx={idx} go={go} Pic={Pic} size={size} ratio={ratio} back={prefs.back} n={n} />}
         {s === 'show' && <SlideView order={order} idx={idx} go={go} Pic={Pic} effect={prefs.effect} secs={prefs.secs} playing={playing} />}
         {s === 'collage' && <CollageView order={order} Pic={Pic} ratio={ratio} kid={kid} open={(p) => { setBig(p); setIdx(order.indexOf(p)); }} />}
         {s === 'carousel' && <CarouselView order={order} idx={idx} setIdx={setIdx} go={go} Pic={Pic} size={size} ratio={ratio} open={setBig} />}
-        {s === 'hang' && <HangView order={order} idx={idx} setIdx={setIdx} Pic={Pic} size={size} ratio={ratio} />}
+        {s === 'hang' && <HangView order={order} idx={idx} setIdx={setIdx} Pic={Pic} size={size} ratio={ratio} back={prefs.back} pages={n} />}
         {s === 'guess' && <GuessView key={`g${cur}`} p={cur} Pic={Pic} size={size} ratio={ratio} kid={kid} />}
         {s === 'spot' && <SpotView key={`s${cur}`} p={cur} Pic={Pic} size={size} ratio={ratio} />}
         {s === 'memory' && <MemoryView cards={base} Pic={Pic} size={size} ratio={ratio} kid={kid} />}
         {big !== null && (
           <button type="button" className="absolute inset-0 z-20 grid place-items-center bg-slate-900/60 p-4" onClick={() => setBig(null)} aria-label="Close the large card">
-            <div className="kgc-a overflow-hidden rounded-2xl bg-white p-2 shadow-2xl" style={{ ...fit(size.w * 0.9, size.h * 0.9, ratio), animation: 'kgc-pop .35s ease both' }}><Pic p={big} /></div>
+            <div className="kgc-card kgc-a overflow-hidden rounded-2xl bg-white p-2 shadow-2xl" style={{ ...fit(size.w * 0.9, size.h * 0.9, ratio), animation: 'kgc-pop .35s ease both' }}><Pic p={big} /></div>
             <span className="absolute right-4 top-4 grid size-10 place-items-center rounded-full bg-white text-slate-700 shadow"><X className="size-5" /></span>
           </button>)}
       </div>
@@ -207,25 +259,25 @@ function CardPic({ p, className, style }: { p: number; className?: string; style
 }
 
 /** 1. A pile of cards: swipe (or tap the arrows) to send the top card away; tap it to turn it over. */
-function StackView({ order, idx, go, Pic, size, ratio, back, textOf, kid, n }: { order: number[]; idx: number; go: (d: number) => void; Pic: PicT; size: { w: number; h: number }; ratio: number; back: Back; textOf: (p: number) => Promise<string>; kid?: boolean; n: number }) {
+function StackView({ order, idx, go, Pic, size, ratio, back, n }: { order: number[]; idx: number; go: (d: number) => void; Pic: PicT; size: { w: number; h: number }; ratio: number; back: Back; n: number }) {
   const p = order[idx]; const box = fit(size.w * 0.82, size.h * 0.86, ratio);
-  const [turned, setTurned] = useState(false); const [words, setWords] = useState<string | null>(null);
+  const [turned, setTurned] = useState(false);
   const [dx, setDx] = useState(0); const [drag, setDrag] = useState(false); const [leave, setLeave] = useState(0);
   const from = useRef<number | null>(null);
-  useEffect(() => { setTurned(false); setWords(null); }, [p]);
-  useEffect(() => { if (turned && back === 'words' && words === null) textOf(p).then(setWords).catch(() => setWords('')); }, [turned, back, words, p, textOf]);
+  useEffect(() => { setTurned(false); }, [p]);
   const up = () => {
     if (from.current === null) return; from.current = null; setDrag(false);
     if (Math.abs(dx) > 90) { const d = dx < 0 ? 1 : -1; if ((d > 0 && idx < order.length - 1) || (d < 0 && idx > 0)) { setLeave(dx < 0 ? -1 : 1); setTimeout(() => { go(d); setLeave(0); setDx(0); }, 260); return; } }
     else if (Math.abs(dx) < 6) setTurned((t) => !t);
     setDx(0);
   };
-  const backPage = back === 'pairs' && p + 1 <= n ? p + 1 : null;
+  // the back of the card is the next page of the PDF (front + back pairs), never made-up text
+  const backPage = back === 'pairs' && p + 1 <= n ? p + 1 : p;
   return (
     <div className="absolute inset-0 grid place-items-center">
       <div className="relative" style={box}>
         {[2, 1].map((k) => order[idx + k] ? (
-          <div key={order[idx + k]} className="kgc-a absolute inset-0 overflow-hidden rounded-2xl bg-white p-1.5 shadow-lg ring-1 ring-slate-200 transition-transform duration-300"
+          <div key={order[idx + k]} className="kgc-card kgc-a absolute inset-0 overflow-hidden rounded-2xl bg-white p-1.5 shadow-lg ring-1 ring-slate-200 transition-transform duration-300"
             style={{ transform: `translate(${k * 10}px, ${k * 8}px) rotate(${k * 3}deg) scale(${1 - k * 0.03})` }}><Pic p={order[idx + k]} /></div>) : null)}
         <div role="button" tabIndex={0} aria-label={turned ? 'Turn the card back' : 'Turn the card over'}
           onKeyDown={(e) => { if (e.key === 'Enter') setTurned((t) => !t); }}
@@ -234,12 +286,8 @@ function StackView({ order, idx, go, Pic, size, ratio, back, textOf, kid, n }: {
           className={cn('kgc-a absolute inset-0 cursor-grab touch-none select-none', !drag && 'transition-transform duration-300')}
           style={{ transform: `translateX(${leave ? leave * (size.w + box.width) : dx}px) rotate(${(leave ? leave * 30 : dx / 18)}deg)`, perspective: 1600 }}>
           <div className="kgc-a relative size-full transition-transform duration-500" style={{ transformStyle: 'preserve-3d', transform: turned ? 'rotateY(180deg)' : 'none' }}>
-            <div className="absolute inset-0 overflow-hidden rounded-2xl bg-white p-1.5 shadow-2xl ring-1 ring-slate-200" style={{ backfaceVisibility: 'hidden' }}><Pic p={p} /></div>
-            <div className="absolute inset-0 grid place-items-center overflow-hidden rounded-2xl bg-gradient-to-br from-brand-600 to-violet-600 p-3 text-center text-white shadow-2xl" style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
-              {backPage ? <div className="size-full rounded-xl bg-white p-1"><Pic p={backPage} /></div>
-                : words === null ? <Spinner className="size-8" />
-                  : <p className={cn('font-black leading-tight', kid ? 'text-5xl' : 'text-4xl')} style={{ fontSize: words.length > 40 ? '1.6rem' : undefined }}>{words || '❓'}</p>}
-            </div>
+            <div className="kgc-card absolute inset-0 overflow-hidden rounded-2xl bg-white p-1.5 shadow-2xl ring-1 ring-slate-200" style={{ backfaceVisibility: 'hidden' }}><Pic p={p} /></div>
+            <div className="kgc-card absolute inset-0 overflow-hidden rounded-2xl bg-white p-1.5 shadow-2xl ring-1 ring-slate-200" style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}><Pic p={backPage} /></div>
           </div>
         </div>
       </div>
@@ -313,7 +361,7 @@ function CarouselView({ order, idx, setIdx, go, Pic, size, ratio, open }: { orde
             const d = near(i); if (Math.abs(d) > 5) return null;
             return (
               <button key={p} type="button" onClick={() => { if (moved.current) return; if (d === 0) open(p); else setIdx(i); }} aria-label={d === 0 ? `Open card ${p}` : `Turn to card ${p}`}
-                className="kgc-a absolute overflow-hidden rounded-xl bg-white p-1.5 shadow-xl ring-1 ring-slate-200 transition-[transform,opacity] duration-700 ease-out"
+                className="kgc-card kgc-a absolute overflow-hidden rounded-xl bg-white p-1.5 shadow-xl ring-1 ring-slate-200 transition-[transform,opacity] duration-700 ease-out"
                 style={{ ...card, left: -card.width / 2, top: -card.height / 2, transform: `rotateY(${d * step}deg) translateZ(${R}px)`, opacity: Math.abs(d) > 3 ? 0 : 1, backfaceVisibility: 'hidden', filter: d ? `brightness(${1 - Math.abs(d) * 0.08})` : undefined, zIndex: 10 - Math.abs(d) }}>
                 <Pic p={p} />
               </button>);
@@ -325,27 +373,52 @@ function CarouselView({ order, idx, setIdx, go, Pic, size, ratio, open }: { orde
   );
 }
 
-const hangCount = (w: number) => (w < 560 ? 2 : w < 900 ? 3 : w < 1300 ? 4 : 5);
-/** 5. Danglers hanging from a rope, swinging gently; tap one to make it swing and grow. */
-function HangView({ order, idx, setIdx, Pic, size, ratio }: { order: number[]; idx: number; setIdx: (n: number) => void; Pic: PicT; size: { w: number; h: number }; ratio: number }) {
+const hangCount = (w: number) => (w < 640 ? 1 : w < 1100 ? 2 : 3);
+/**
+ * 5. Danglers: each card hangs from a hook on a thin string through a metal eyelet, and moves like a real dangler
+ * in the air — it sways like a pendulum and slowly twists round (its back shows the same card, or the next page for
+ * front + back pairs), with its shadow moving below. Tap a dangler to give it a push: it spins and swings harder.
+ */
+function HangView({ order, idx, setIdx, Pic, size, ratio, back, pages }: { order: number[]; idx: number; setIdx: (n: number) => void; Pic: PicT; size: { w: number; h: number }; ratio: number; back?: Back; pages: number }) {
   const per = hangCount(size.w); const start = Math.floor(idx / per) * per;
   useEffect(() => { if (idx !== start) setIdx(start); }, [idx, start, setIdx]);
   const show = order.slice(start, start + per);
-  const [active, setActive] = useState<number | null>(null);
-  useEffect(() => setActive(null), [start]);
-  const card = fit((size.w - 40) / per - 28, size.h - 140, ratio);
+  const [push, setPush] = useState<Record<number, number>>({});
+  const string = [34, 62, 46];
+  const card = fit((size.w - 40) / per - 56, size.h - 150 - Math.max(...string.slice(0, per)), ratio);
   return (
-    <div className="absolute inset-0 overflow-hidden">
-      <div className="absolute inset-x-4 top-6 h-2 rounded-full bg-gradient-to-b from-amber-700 to-amber-900 shadow" />
-      <div className="absolute inset-x-4 top-7 flex justify-around">
-        {show.map((p, k) => (
-          <button key={p} type="button" onClick={() => setActive(active === p ? null : p)} aria-pressed={active === p} aria-label={`Card ${p}`}
-            className="kgc-a flex flex-col items-center" style={{ transformOrigin: 'top center', zIndex: active === p ? 5 : 1,
-              animation: active === p ? 'kgc-swing-big 1.1s ease-in-out infinite' : `kgc-swing ${3 + (k % 3) * 0.6}s ease-in-out ${k * -0.7}s infinite` }}>
-            <span className="block size-3 rounded-full bg-slate-500 ring-2 ring-white" />
-            <span className="block w-0.5 bg-slate-500" style={{ height: 22 + (k % 2) * 26 }} />
-            <span className="block overflow-hidden rounded-xl bg-white p-1.5 shadow-xl ring-1 ring-slate-200" style={card}><Pic p={p} /></span>
-          </button>))}
+    <div className="absolute inset-0 overflow-hidden" style={{ perspective: 1400 }}>
+      {/* the ceiling with its hooks */}
+      <div className="absolute inset-x-0 top-0 h-4 bg-gradient-to-b from-slate-300/70 to-transparent" />
+      <div className="absolute inset-x-4 top-0 flex justify-around">
+        {show.map((p, k) => {
+          const n = push[p] ?? 0;
+          return (
+            <div key={p} className="flex flex-col items-center">
+              <span aria-hidden className="block h-3 w-4 rounded-b-full border-2 border-t-0 border-slate-500" />
+              <button type="button" onClick={() => setPush((x) => ({ ...x, [p]: (x[p] ?? 0) + 1 }))} aria-label={`Dangler ${p}: tap to push it`}
+                className="kgc-a flex flex-col items-center focus:outline-none" style={{ transformOrigin: '50% 0', marginTop: -2,
+                  animation: `${n ? `kgd-push${n % 2} 3.2s cubic-bezier(.3,.6,.4,1) both, ` : ''}kgd-sway ${3.6 + k * 0.45}s ease-in-out ${n ? '3.2s' : `${k * -1.3}s`} infinite` }}>
+                {/* the string */}
+                <span aria-hidden className="block w-px bg-gradient-to-b from-slate-600 to-slate-400" style={{ height: string[k % 3] }} />
+                {/* the card turning in the air: front and back */}
+                <span className="relative block" style={{ ...card, transformStyle: 'preserve-3d', transformOrigin: '50% 0',
+                  animation: `${n ? `kgd-spin 2.4s cubic-bezier(.2,.7,.3,1) both, ` : ''}kgd-twist ${16 + k * 3.5}s ease-in-out ${n ? '2.4s' : `${k * -2.1}s`} infinite` }}>
+                  {[0, 1].map((side) => (
+                    <span key={side} className="kgc-card absolute inset-0 overflow-hidden rounded-xl bg-white p-1.5 ring-1 ring-black/10"
+                      style={{ backfaceVisibility: 'hidden', transform: side ? 'rotateY(180deg)' : undefined, boxShadow: '0 18px 30px -12px rgba(15,23,42,.45), inset 0 0 0 1px rgba(255,255,255,.6)' }}>
+                      <Pic p={side && back === 'pairs' && p < pages ? p + 1 : p} />
+                      {/* light catching the card as it turns */}
+                      <span aria-hidden className="kgc-gloss pointer-events-none absolute inset-0" style={{ background: 'linear-gradient(115deg, rgba(255,255,255,.35), transparent 40%, rgba(0,0,0,.06))' }} />
+                      {/* the punched eyelet the string goes through */}
+                      <span aria-hidden className="absolute left-1/2 top-1.5 size-3.5 -translate-x-1/2 rounded-full bg-gradient-to-br from-slate-200 via-slate-400 to-slate-600 shadow ring-2 ring-white/80"><span className="m-[3px] block size-2 rounded-full bg-slate-800/80" /></span>
+                    </span>))}
+                </span>
+              </button>
+              {/* its shadow on the floor, moving with it */}
+              <span aria-hidden className="mt-6 block h-3 rounded-[50%] bg-slate-900/15 blur-[3px]" style={{ width: card.width * 0.7, animation: `kgd-shadow ${3.6 + k * 0.45}s ease-in-out ${k * -1.3}s infinite` }} />
+            </div>);
+        })}
       </div>
     </div>
   );

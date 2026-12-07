@@ -103,7 +103,7 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
   // flashcards, danglers…: every page is a card (stack, slideshow, collage, carousel…); a reader can switch to plain pages
   const [asCards, setAsCards] = useState(true);
   useEffect(() => { setAsCards(true); }, [comp?.id]);
-  const cardsMode = !flipMode && !!comp?.hasPdf && comp?.displayMode === 'CARDS';
+  const cardsMode = !flipMode && !!comp?.hasPdf && (comp?.displayMode === 'CARDS' || comp?.displayMode === 'DANGLER');
   const showCards = cardsMode && asCards && !editHot;
   const [wide, setWide] = useState(false);
   // the flipbook frame reports which page(s) are open (see FLIP_PAGE_REPORTER on the server), so Ask Owl uses exactly that page
@@ -335,7 +335,7 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
                 </div>)
           : !comp?.hasPdf ? <div className="m-auto max-w-sm text-center text-slate-500"><FileText className="mx-auto mb-2 size-10" />This part has resources only — see the files listed for it.</div>
             : docError ? <div className="m-auto"><ErrorBox error={new Error(docError)} /></div>
-              : showCards ? (!doc ? <Spinner className="m-auto size-8" /> : <ContentGuard className="absolute inset-0"><CardDeck key={`${comp.id}-${docRev}`} doc={doc} page={page} onPage={setPage} componentId={comp.id} type={comp.type} kid={kid} rtl={rtl} /></ContentGuard>)
+              : showCards ? (!doc ? <Spinner className="m-auto size-8" /> : <ContentGuard className="absolute inset-0"><CardDeck key={`${comp.id}-${docRev}`} doc={doc} page={page} onPage={setPage} componentId={comp.id} type={comp.type} kid={kid} rtl={rtl} only={comp.displayMode === 'DANGLER' ? 'hang' : undefined} /></ContentGuard>)
               : pdfFlip && doc && !editHot && topFlip ? <ContentGuard className="absolute inset-0"><PdfTopFlip doc={doc} page={page} pages={pages} onPage={go} shape={shape} componentId={comp.id} kid={kid}
                   games={(b?.games ?? []).map((g: any) => ({ id: g.id, title: g.title }))} soundUrl={b?.flipSound ? '/api/reader/flip-sound' : null} /></ContentGuard>
               : pdfFlip && doc && !editHot && (shape(page) > 1) === (shape(1) > 1) ? <ContentGuard className="absolute inset-0"><PdfCurlbook doc={doc} page={page} pages={pages} onPage={go} onWide={setWide} layout={layout} shape={shape}

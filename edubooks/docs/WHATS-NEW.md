@@ -1,3 +1,18 @@
+# What's new in Knowledge Gate 1.4.69
+
+## 🎐 Danglers that swing in the air
+- New choice when you upload a PDF: **🎐 Show as a dangler** — and the same choice under **Readers see it as** (📖 Flipbook · 🃏 Cards · 🎐 Dangler · 📄 PDF pages). With Dangler, readers see **only** the dangler look.
+- Every page hangs from a hook on a thin string through a metal eyelet and moves like a real dangler: it **sways** like a pendulum, slowly **twists round** to show its back, and its shadow moves on the floor. **Tap a dangler to give it a push** — it spins and swings harder, then settles down.
+- One dangler on phones, two on tablets, three on big screens.
+
+## ✂️ Cards and danglers keep the shape from the PDF
+- When a page is a shape on plain white paper (a round dangler, a star, a die-cut flash card), the white paper around it is cut away, so the card shows **exactly the shape printed in the PDF**, with a soft shadow that follows the shape.
+- Pages that fill the paper (photos, coloured cards) and text pages stay as they are.
+
+## 🃏 Flash card backs show the next page
+- The back of a flash card is now **the next page of the PDF** (page 1 on the front → page 2 on the back), never text read out from the card. Swipe on and the next card is page 3 with page 4 on its back.
+- Teachers can still choose “The same page” for the back in the card stack, and danglers have the same choice.
+
 # What's new in Knowledge Gate 1.4.68
 
 ## 🔊 Page-turn sound plays together with the turn
