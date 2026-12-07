@@ -1,3 +1,14 @@
+# What's new in Knowledge Gate 1.4.72
+
+## 🏫 Demo school registration for the sales team — 5 days
+- **Schools → ✨ Demo school** now opens a full **registration form**, like the one on the website: school name, city, phone, address, school email and curriculum, and the **school admin** who will try the demo (name, email, mobile, their own **login ID and password**).
+- **Choose the books** the school may use — find a book or grade, tick the books (or bundles), or **Choose all shown**. The demo school sees only those books.
+- Both the **sales team** and the **super admin** can make a demo school.
+- A demo works for **5 days** only. After that the school is switched off automatically and nobody there can use it.
+- When someone from an ended demo signs in, they see: **“Your demo has expired. Please send your enquiry again to our sales team or by email to …”** (the email from *Company profile*).
+- Only the **super admin** can give a demo more time (**+5 days** on the school's page); the trial books keep working for the extra days. **Convert to customer** works as before.
+- A demo teacher and two demo students are still added, so the whole platform can be tried.
+
 # What's new in Knowledge Gate 1.4.71
 
 ## ✂️ Die line now fits the back of the dangler too

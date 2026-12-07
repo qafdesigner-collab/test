@@ -35,26 +35,51 @@ function NewSchool({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** Demo school registration (sales team and super admin): the prospect school's details, its admin's own login and the books it may use — works for 5 days. */
 function NewDemo({ onClose }: { onClose: () => void }) {
   const products = useQuery({ queryKey: ['products', 'active'], queryFn: () => api.get('/commerce/products?pageSize=1000') });
-  const [f, setF] = useState({ name: '', city: '', contact: '', days: 14, productVersionIds: [] as string[] });
+  const [f, setF] = useState({ name: '', city: '', address: '', phone: '', email: '', curriculumId: '', adminName: '', adminEmail: '', adminPhone: '', adminUsername: 'principal', adminPassword: '', productVersionIds: [] as string[] });
+  const [find, setFind] = useState('');
   const [result, setResult] = useState<any>(null);
-  const m = useAction(() => api.post('/schools/demo', f), { ok: 'Demo school ready', keys: ['schools'], after: setResult });
-  if (result) return <CredentialsDialog title={`Demo logins — ${f.name}`} schoolCode={result.code} creds={result.logins} onClose={onClose}
-    note={`Ready to use until ${new Date(result.expiresAt).toLocaleDateString()}. Passwords are shown only now.`} />;
+  const m = useAction(() => api.post('/schools/demo', { ...Object.fromEntries(Object.entries(f).map(([k, v]) => [k, typeof v === 'string' ? (v.trim() || undefined) : v])), name: f.name.trim() }),
+    { ok: 'Demo school ready', keys: ['schools'], after: setResult });
+  if (result) return <CredentialsDialog title={`Demo logins — ${f.name}`} schoolCode={result.code} schoolName={f.name} creds={result.logins} onClose={onClose}
+    note={`Works for 5 days, until ${new Date(result.expiresAt).toLocaleString()}. After that the school is switched off and its people are asked to contact the sales team. Passwords are shown only now.`} />;
   const sellable = (products.data?.items ?? []).filter((p: any) => p.active);
+  const shown = sellable.filter((p: any) => !find.trim() || `${p.name} ${p.sku} ${p.gradeName ?? ''}`.toLowerCase().includes(find.trim().toLowerCase()));
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  const pick = (id: string, on: boolean) => setF((x) => ({ ...x, productVersionIds: on ? [...new Set([...x.productVersionIds, id])] : x.productVersionIds.filter((y) => y !== id) }));
   return (
-    <Dialog open onOpenChange={onClose} title="Instant demo school" description="For the sales team: a trial school with a principal, a teacher and two students, ready in seconds. It stops working at the end of the trial.">
-      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
-        <Field label="Prospect school name"><Input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-        <div className="grid grid-cols-2 gap-3"><Field label="City"><Input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></Field>
-          <Field label="Contact"><Input value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} /></Field></div>
-        <Field label="Products to demo"><div className="space-y-1.5">{sellable.map((p: any) => (
-          <label key={p.id} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
-            <input type="checkbox" checked={f.productVersionIds.includes(p.active.id)} onChange={(e) => setF({ ...f, productVersionIds: e.target.checked ? [...f.productVersionIds, p.active.id] : f.productVersionIds.filter((x) => x !== p.active.id) })} />
-            {p.name} <span className="text-xs text-slate-500">{p.kind === 'BUNDLE' ? `${p.active.items} books` : '1 book'}</span></label>))}</div></Field>
-        <Field label="Trial length"><Select value={f.days} onChange={(e) => setF({ ...f, days: Number(e.target.value) })}>{[7, 14, 30].map((d) => <option key={d} value={d}>{d} days</option>)}</Select></Field>
-        <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button loading={m.isPending} disabled={!f.productVersionIds.length}><Sparkles className="size-4" />Create demo</Button></div>
+    <Dialog open onOpenChange={onClose} wide title="Demo school registration" description="For the sales team and the super admin: register the prospect school and choose the books it may use. The demo works for 5 days, then it is switched off automatically.">
+      <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
+        <div className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800"><Sparkles className="size-4 shrink-0" />Valid for <b>5 days</b> from now. When it ends, its people see “Your demo has expired — please send your enquiry again to our sales team or by email”.</div>
+        <fieldset className="space-y-3"><legend className="mb-1 font-semibold text-slate-800">🏫 School</legend>
+          <Field label="School name"><Input required minLength={2} value={f.name} onChange={set('name')} placeholder="e.g. Little Stars Academy" /></Field>
+          <div className="grid gap-3 sm:grid-cols-2"><Field label="City"><Input value={f.city} onChange={set('city')} /></Field><Field label="Phone"><Input value={f.phone} onChange={set('phone')} /></Field></div>
+          <Field label="Address"><Input value={f.address} onChange={set('address')} /></Field>
+          <div className="grid gap-3 sm:grid-cols-2"><Field label="School email"><Input type="email" value={f.email} onChange={set('email')} /></Field>
+            <Field label="Curriculum"><CurriculumSelect className="w-full" emptyLabel="Not sure" value={f.curriculumId} onChange={(v) => setF({ ...f, curriculumId: v })} /></Field></div>
+        </fieldset>
+        <fieldset className="space-y-3"><legend className="mb-1 font-semibold text-slate-800">👤 School admin (the person trying the demo)</legend>
+          <div className="grid gap-3 sm:grid-cols-2"><Field label="Full name"><Input required minLength={2} value={f.adminName} onChange={set('adminName')} /></Field>
+            <Field label="Email"><Input type="email" value={f.adminEmail} onChange={set('adminEmail')} /></Field></div>
+          <div className="grid gap-3 sm:grid-cols-3"><Field label="Mobile"><Input value={f.adminPhone} onChange={set('adminPhone')} /></Field>
+            <Field label="Login ID" hint="lowercase, e.g. principal"><Input required pattern="[a-z0-9._\-]{3,40}" value={f.adminUsername} onChange={(e) => setF({ ...f, adminUsername: e.target.value.toLowerCase() })} /></Field>
+            <Field label="Password" hint="Leave empty to make one"><Input minLength={8} autoComplete="new-password" value={f.adminPassword} onChange={set('adminPassword')} /></Field></div>
+          <p className="text-xs text-slate-500">A demo teacher and two demo students are added too, so every part can be tried.</p>
+        </fieldset>
+        <fieldset className="space-y-2"><legend className="mb-1 font-semibold text-slate-800">📚 Books this school may use <span className="font-normal text-slate-500">({f.productVersionIds.length} chosen)</span></legend>
+          <div className="flex flex-wrap gap-2"><Input className="max-w-xs" placeholder="Find a book or grade…" aria-label="Find a book" value={find} onChange={(e) => setFind(e.target.value)} />
+            <Button type="button" variant="secondary" size="sm" onClick={() => shown.forEach((p: any) => pick(p.active.id, true))}>Choose all shown</Button>
+            {f.productVersionIds.length > 0 && <Button type="button" variant="ghost" size="sm" onClick={() => setF({ ...f, productVersionIds: [] })}>Clear</Button>}</div>
+          {products.isLoading ? <PageLoader /> : (
+            <div className="grid max-h-72 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2">{shown.map((p: any) => (
+              <label key={p.id} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${f.productVersionIds.includes(p.active.id) ? 'border-brand-400 bg-brand-50' : 'border-slate-200'}`}>
+                <input type="checkbox" checked={f.productVersionIds.includes(p.active.id)} onChange={(e) => pick(p.active.id, e.target.checked)} />
+                <span className="min-w-0 flex-1 truncate">{p.name}</span><span className="shrink-0 text-xs text-slate-500">{p.kind === 'BUNDLE' ? `${p.active.items} books` : (p.gradeName ?? '1 book')}</span></label>))}
+              {!shown.length && <p className="text-sm text-slate-500">No books found.</p>}</div>)}
+        </fieldset>
+        <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button loading={m.isPending} disabled={!f.productVersionIds.length}><Sparkles className="size-4" />Create 5-day demo</Button></div>
       </form>
     </Dialog>
   );

@@ -1,10 +1,10 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, IsBoolean } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, IsBoolean, IsEmail, ValidateIf } from 'class-validator';
 import { Roles } from '../common/decorators';
 import { PageQuery } from '../common/pagination';
-import { SchoolsService } from './schools.service';
+import { DEMO_DAYS, SchoolsService } from './schools.service';
 import { SchoolUsersService } from './school-users.service';
 import { LicensingService } from '../licensing/licensing.service';
 
@@ -43,14 +43,24 @@ class AcademicYearDto {
   @IsDateString() startsOn: string;
   @IsDateString() endsOn: string;
 }
+/** A demo school: the prospect school's details, its admin's own login and the books it may use. At most DEMO_DAYS (5) days. */
 class DemoDto {
   @IsString() @Length(2, 160) name: string;
   @IsOptional() @IsString() @MaxLength(80) city?: string;
   @IsOptional() @IsString() @MaxLength(80) contact?: string;
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(10) @IsUUID('all', { each: true }) productVersionIds: string[];
-  @Type(() => Number) @IsInt() @Min(1) @Max(60) days: number;
+  @IsOptional() @IsString() @MaxLength(300) address?: string;
+  @IsOptional() @IsString() @MaxLength(40) phone?: string;
+  @IsOptional() @ValidateIf((o) => !!o.email) @IsEmail() @MaxLength(160) email?: string;
+  @IsOptional() @IsUUID() curriculumId?: string;
+  @IsOptional() @IsString() @Length(2, 120) adminName?: string;
+  @IsOptional() @ValidateIf((o) => !!o.adminEmail) @IsEmail() @MaxLength(160) adminEmail?: string;
+  @IsOptional() @IsString() @MaxLength(40) adminPhone?: string;
+  @IsOptional() @Matches(/^[a-z0-9._-]{3,40}$/, { message: 'Login ID: 3–40 lowercase letters, digits, dot, dash or underscore' }) adminUsername?: string;
+  @IsOptional() @IsString() @Length(8, 100) adminPassword?: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @IsUUID('all', { each: true }) productVersionIds: string[];
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(DEMO_DAYS) days?: number;
 }
-class ExtendDto { @Type(() => Number) @IsInt() @Min(1) @Max(60) days: number; }
+class ExtendDto { @Type(() => Number) @IsInt() @Min(1) @Max(DEMO_DAYS) days: number; }
 class ReasonDto { @IsOptional() @IsString() @MaxLength(300) reason?: string; }
 const Id = () => new ParseUUIDPipe();
 const SALES = ['PUBLISHER_ADMIN', 'PUBLISHER_SALES'];
@@ -84,5 +94,6 @@ export class SchoolsController {
   @Roles('PUBLISHER_ADMIN') @Post(':id/logins/reset') resetLogins(@Param('id', Id()) id: string, @Body() d: SchoolResetDto) { return this.users.resetMany(id, d.role, d); }
     @Roles('PUBLISHER_ADMIN') @Post(':id/admins/:userId/reset-password') reset(@Param('id', Id()) id: string, @Param('userId', Id()) userId: string) { return this.svc.resetAdminPassword(id, userId); }
   @Roles('PUBLISHER_ADMIN') @Post(':id/convert-demo') convert(@Param('id', Id()) id: string) { return this.svc.convertDemo(id); }
-  @Roles(...SALES) @Post(':id/extend-demo') extend(@Param('id', Id()) id: string, @Body() d: ExtendDto) { return this.svc.extendDemo(id, d.days); }
+  /** Only the super admin gives a demo more days; the sales team cannot. */
+  @Roles('PUBLISHER_ADMIN') @Post(':id/extend-demo') extend(@Param('id', Id()) id: string, @Body() d: ExtendDto) { return this.svc.extendDemo(id, d.days); }
 }

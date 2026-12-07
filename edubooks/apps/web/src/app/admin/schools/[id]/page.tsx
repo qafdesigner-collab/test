@@ -66,7 +66,7 @@ export default function SchoolPage({ params }: { params: Promise<{ id: string }>
   const keys = ['school', 'schools'];
   const status = useAction((s: 'suspend' | 'reactivate') => api.post(`/schools/${id}/${s}`, {}), { ok: 'Saved', keys, after: () => setDlg('') });
   const convert = useAction(() => api.post(`/schools/${id}/convert-demo`), { ok: 'Now a customer school', keys, after: () => setDlg('') });
-  const extend = useAction(() => api.post(`/schools/${id}/extend-demo`, { days: 7 }), { ok: 'Demo extended by 7 days', keys });
+  const extend = useAction(() => api.post(`/schools/${id}/extend-demo`, { days: 5 }), { ok: 'Demo extended by 5 days', keys });
   const setCurriculum = useAction((curriculumId: string) => api.patch(`/schools/${id}`, { curriculumId: curriculumId || null }), { ok: 'Curriculum saved', keys });
   const reset = useAction((userId: string) => api.post(`/schools/${id}/admins/${userId}/reset-password`), { after: (r) => setCreds([{ displayName: 'School admin', ...r }]) });
   if (q.isLoading) return <PageLoader />;
@@ -87,7 +87,7 @@ export default function SchoolPage({ params }: { params: Promise<{ id: string }>
         <div className="flex flex-wrap gap-2">
           <Link href={`/admin/orders?new=1&school=${s.id}`} className="focus-ring inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700"><Receipt className="size-4" />New order</Link>
           {isAdmin && <Button variant="secondary" onClick={() => setDlg('adjust')} disabled={!s.academicYears.length}><Gift className="size-4" />Adjustment</Button>}
-          {s.isDemo && <Button variant="secondary" onClick={() => extend.mutate()}>+7 days</Button>}
+          {s.isDemo && isAdmin && <Button variant="secondary" onClick={() => extend.mutate()}>+5 days</Button>}
           {s.isDemo && isAdmin && <Button variant="success" onClick={() => setDlg('convert')}>Convert to customer</Button>}
           {isAdmin && (s.status === 'ACTIVE' ? <Button variant="ghost" onClick={() => setDlg('suspend')}><Pause className="size-4" />Suspend</Button>
             : <Button variant="secondary" onClick={() => status.mutate('reactivate')}><Play className="size-4" />Reactivate</Button>)}

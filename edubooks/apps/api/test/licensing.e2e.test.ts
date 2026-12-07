@@ -238,15 +238,31 @@ describe('Phase 3 — products, orders & licensing rules', () => {
     });
 
     it('sales can create an instant demo school that works and expires', async () => {
-      const r = await sales.post('/api/schools/demo').send({ name: 'Prospect School', productVersionIds: [bundleVersion], days: 7 });
+      // at most 5 days
+      expect((await sales.post('/api/schools/demo').send({ name: 'Too Long School', productVersionIds: [bundleVersion], days: 7 })).status).toBe(400);
+      const r = await sales.post('/api/schools/demo').send({ name: 'Prospect School', city: 'Dubai', address: '1 Palm Road', phone: '04-555', email: 'office@prospect.test',
+        adminName: 'Mrs Prospect', adminEmail: 'head@prospect.test', adminUsername: 'head', adminPassword: 'Prospect-2026', productVersionIds: [bundleVersion] });
       expect(r.status).toBe(201);
+      expect(new Date(r.body.expiresAt).getTime() - Date.now()).toBeLessThanOrEqual(5 * 864e5 + 60_000);
+      expect(new Date(r.body.expiresAt).getTime() - Date.now()).toBeGreaterThan(4.9 * 864e5);
+      const head = r.body.logins.find((l: any) => l.role === 'School admin');
+      expect(head).toMatchObject({ username: 'head', password: 'Prospect-2026', displayName: 'Mrs Prospect' });
+      const { rows: [sc] } = await owner.query(`SELECT address, email FROM schools WHERE code = $1`, [r.body.code]);
+      expect(sc).toEqual({ address: '1 Palm Road', email: 'office@prospect.test' });
+      const h = await login(app, 'head', 'Prospect-2026', r.body.code);
+      expect((await h.get('/api/auth/me')).status).toBe(200);
       const kid = r.body.logins.find((l: any) => l.role === 'Student');
       const k = await login(app, kid.username, kid.password, r.body.code);
-      expect((await k.get('/api/library')).body).toHaveLength(4);
+      expect((await k.get('/api/library')).body).toHaveLength(4); // only the chosen books
+      // sales cannot give more days; the super admin can
+      expect((await sales.post(`/api/schools/${r.body.schoolId}/extend-demo`).send({ days: 5 })).status).toBe(403);
       await owner.query(`UPDATE schools SET demo_expires_at = now() - interval '1 minute' WHERE code = $1`, [r.body.code]);
       expect((await k.get('/api/library')).status).toBe(401);
       const again = await request(app.getHttpServer()).post('/api/auth/login').send({ username: kid.username, password: kid.password, schoolCode: r.body.code });
       expect(again.status).toBe(403);
+      expect(again.body.message).toMatch(/Your demo has expired\. Please send your enquiry again to our sales team or by email/);
+      expect((await admin.post(`/api/schools/${r.body.schoolId}/extend-demo`).send({ days: 5 })).status).toBe(201);
+      expect((await request(app.getHttpServer()).post('/api/auth/login').send({ username: kid.username, password: kid.password, schoolCode: r.body.code })).status).toBe(200);
     });
 
     it('every licence change is audited', async () => {

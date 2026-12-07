@@ -9,6 +9,9 @@ import { LicensingService } from '../licensing/licensing.service';
 import { SchoolUsersService } from './school-users.service';
 import { assertMySchool, mySchoolsWhere, salesOnly } from '../common/sales-scope';
 
+/** How long a prospect's demo school works. */
+export const DEMO_DAYS = 5;
+
 @Injectable()
 export class SchoolsService {
   constructor(private readonly db: DbService, private readonly audit: AuditService, private readonly users: SchoolUsersService, private readonly licensing: LicensingService) {}
@@ -169,7 +172,10 @@ export class SchoolsService {
    * Sales demo: a ready-to-use trial school. Trial seats come from a TRIAL adjustment (traceable licence source),
    * logins are generated and returned once, and the school stops working at the demo expiry date.
    */
-  async createDemo(d: { name: string; city?: string; contact?: string; productVersionIds: string[]; days: number }, personal?: { ownerId: string }) {
+  async createDemo(d: { name: string; city?: string; contact?: string; address?: string; phone?: string; email?: string; curriculumId?: string;
+    adminName?: string; adminEmail?: string; adminPhone?: string; adminUsername?: string; adminPassword?: string; productVersionIds: string[]; days?: number }, personal?: { ownerId: string }) {
+    // a prospect's demo school works for DEMO_DAYS days at most (a salesperson's own demo account is separate)
+    const days = personal ? (d.days ?? 365) : Math.min(DEMO_DAYS, Math.max(1, d.days ?? DEMO_DAYS));
     const vs = personal
       ? await this.q.select({ id: productVersions.id, status: productVersions.status, name: products.name }).from(productVersions)
         .innerJoin(products, eq(products.id, productVersions.productId)).where(eq(productVersions.status, 'ACTIVE')).limit(20)
@@ -178,16 +184,19 @@ export class SchoolsService {
     if (!personal && (!vs.length || vs.length !== new Set(d.productVersionIds).size || vs.some((v) => v.status !== 'ACTIVE'))) throw new BadRequestException('Choose active products to demo');
     let code: string;
     do { code = `DEMO${randomInt(10000, 99999)}`; } while ((await this.q.execute(sql`SELECT 1 FROM schools WHERE code = ${code}`)).rows.length);
-    const expires = new Date(Date.now() + d.days * 864e5);
+    const expires = new Date(Date.now() + days * 864e5);
     const [s] = await this.q.insert(schools).values({
-      publisherId: this.db.ctx.publisherId, name: d.name.trim(), code, city: d.city, phone: d.contact, isDemo: true, demoExpiresAt: expires, createdBy: this.db.ctx.userId,
+      publisherId: this.db.ctx.publisherId, name: d.name.trim(), code, city: d.city || null, phone: d.phone || d.contact || null, address: d.address || null, email: d.email?.trim().toLowerCase() || null,
+      curriculumId: d.curriculumId || null, isDemo: true, demoExpiresAt: expires, createdBy: this.db.ctx.userId,
       demoOwnerId: personal?.ownerId ?? null,
     }).returning();
     const [ay] = await this.q.insert(academicYears).values({ publisherId: s.publisherId, schoolId: s.id, name: `Trial ${new Date().toISOString().slice(0, 10)}`, startsOn: new Date(), endsOn: expires }).returning();
+    const free = (u: string) => (u === (d.adminUsername || 'principal') ? undefined : u); // the admin's own login ID wins
     const logins = [
-      ...(await this.users.create(s.id, 'SCHOOL_ADMIN', [{ displayName: 'Principal (demo)', username: 'principal' }])).map((x) => ({ ...x, role: 'School admin' })),
-      ...(await this.users.create(s.id, 'TEACHER', [{ displayName: 'Demo Teacher', username: 'teacher' }])).map((x) => ({ ...x, role: 'Teacher' })),
-      ...(await this.users.create(s.id, 'STUDENT', [{ displayName: 'Demo Student 1', username: 'student1' }, { displayName: 'Demo Student 2', username: 'student2' }])).map((x) => ({ ...x, role: 'Student' })),
+      ...(await this.users.create(s.id, 'SCHOOL_ADMIN', [{ displayName: d.adminName?.trim() || 'Principal (demo)', username: d.adminUsername || 'principal', password: d.adminPassword,
+        email: d.adminEmail, phone: d.adminPhone }])).map((x) => ({ ...x, role: 'School admin' })),
+      ...(await this.users.create(s.id, 'TEACHER', [{ displayName: 'Demo Teacher', username: free('teacher') }])).map((x) => ({ ...x, role: 'Teacher' })),
+      ...(await this.users.create(s.id, 'STUDENT', [{ displayName: 'Demo Student 1', username: free('student1') }, { displayName: 'Demo Student 2', username: free('student2') }])).map((x) => ({ ...x, role: 'Student' })),
     ];
     const teacher = logins.find((l) => l.role === 'Teacher')!; const students = logins.filter((l) => l.role === 'Student');
     if (personal) {
@@ -223,7 +232,9 @@ export class SchoolsService {
     const base = Math.max(Date.now(), s.demoExpiresAt?.getTime() ?? 0);
     const until = new Date(base + days * 864e5);
     await this.q.update(schools).set({ demoExpiresAt: until }).where(eq(schools.id, id));
-    await this.audit.log('school.demo.extend', 'school', id, `Extended demo until ${until.toISOString().slice(0, 10)} (trial licences are not extended automatically)`, undefined, undefined, id);
+    // the demo's trial books keep working for the extra days too
+    await this.q.execute(sql`UPDATE license_pools SET valid_until = greatest(valid_until, ${until.toISOString().slice(0, 10)}::date) WHERE school_id = ${id}`);
+    await this.audit.log('school.demo.extend', 'school', id, `Extended demo until ${until.toISOString().slice(0, 10)}`, undefined, undefined, id);
     return { demoExpiresAt: until };
   }
 }
