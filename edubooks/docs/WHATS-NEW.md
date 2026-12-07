@@ -1,3 +1,10 @@
+# What's new in Knowledge Gate 1.4.77
+
+## 📚 Opening a book: choose the part you want
+- A book whose only uploaded parts are a **CD**, an app or resources no longer jumps straight into the CD. It opens on **"What would you like to open?"** with a big button for every part (Student Book, Workbook, CD, App…), and the contents list stays at the side.
+- A book with a readable Student Book (PDF or flipbook) still opens on it, as before.
+- **▦ All parts** at the top of the contents list brings back the part buttons at any time.
+
 # What's new in Knowledge Gate 1.4.76
 
 ## 💿 CD units: Unit 1, Unit 2… with their lessons

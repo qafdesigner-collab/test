@@ -39,6 +39,8 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
   const toast = useToast(); const qc = useQueryClient();
   const book = useQuery({ queryKey: ['reader', editionId], queryFn: () => api.get(`/reader/editions/${editionId}`) });
   const [compId, setCompId] = useState<string>('');
+  // the start screen: every part of the book as a big button (shown when there is no book to read first, or from "All parts")
+  const [home, setHome] = useState(false);
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState(1);
   const [doc, setDoc] = useState<PDFDoc | null>(null);
@@ -119,13 +121,16 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
     window.addEventListener('message', on); return () => window.removeEventListener('message', on);
   }, []);
 
-  // Default part: the first one with pages; resume at last page read.
+  // Default part: the first book to read (pages or a flipbook — never a CD or app); resume at last page read.
+  // With no such book, the start screen lets the reader choose a part (CD, app, resources…).
   useEffect(() => {
-    if (!b || compId) return;
+    if (!b || compId || home) return;
     const wanted = initial?.componentId && comps.find((x) => x.id === initial.componentId);
-    const c = wanted || comps.find((x) => x.hasPdf || x.flipbook) || comps[0];
+    const c = wanted || comps.find((x) => x.hasPdf || (x.flipbook && x.type !== 'CD' && x.type !== 'MOBILE_APP')) || (comps.length === 1 ? comps[0] : undefined);
     if (c) { setCompId(c.id); setPage(wanted && initial?.page ? initial.page : c.progress?.lastPage ?? 1); }
-  }, [b, compId, comps]);
+    else if (comps.length) setHome(true);
+  }, [b, compId, comps, home]); // eslint-disable-line react-hooks/exhaustive-deps
+  const choosePart = (c: any) => { setHome(false); setCompId(c.id); setPage(c.progress?.lastPage ?? 1); };
 
   // Load the PDF of the selected part (short-lived signed URL).
   useEffect(() => {
@@ -267,23 +272,23 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
           try { if (window.history.length > 1 && document.referrer.startsWith(window.location.origin) && !document.referrer.includes('/login')) { e.preventDefault(); router.back(); } } catch { /* use the link */ }
         }}><ArrowLeft className="size-5" /></Link>
         <button className={btn} onClick={() => setToc(!toc)} aria-label="Contents" aria-pressed={toc}><PanelLeft className="size-5" /></button>
-        <div className="min-w-0 flex-1"><div className={cn('truncate font-semibold', kid && 'text-lg')}>{b.title}</div><div className="truncate text-xs text-slate-600">{comp?.title}{lessonHere && ` · Unit ${lessonHere.unit.number} · Lesson ${lessonHere.number}: ${lessonHere.title}`}</div></div>
-        {comp?.flipbook && (
+        <div className="min-w-0 flex-1"><div className={cn('truncate font-semibold', kid && 'text-lg')}>{b.title}</div><div className="truncate text-xs text-slate-600">{home ? 'All parts' : comp?.title}{!home && lessonHere && ` · Unit ${lessonHere.unit.number} · Lesson ${lessonHere.number}: ${lessonHere.title}`}</div></div>
+        {!home && comp?.flipbook && (
           <div role="tablist" aria-label="View" className="flex rounded-xl bg-slate-100 p-1 text-sm font-medium">
             <button role="tab" aria-selected={view === 'flip'} onClick={() => setView('flip')} className={cn('rounded-lg px-3 py-1', view === 'flip' ? 'bg-white shadow-sm' : 'text-slate-700')}>📖 Flipbook</button>
             <button role="tab" aria-selected={view === 'pdf'} disabled={!comp.hasPdf} onClick={() => setView('pdf')} className={cn('rounded-lg px-3 py-1 disabled:opacity-40', view === 'pdf' ? 'bg-white shadow-sm' : 'text-slate-700')}>📄 Pages</button>
           </div>)}
-        {!comp?.flipbook && comp?.hasPdf && comp?.displayMode === 'FLIP' && (
+        {!home && !comp?.flipbook && comp?.hasPdf && comp?.displayMode === 'FLIP' && (
           <div role="tablist" aria-label="View" className="flex rounded-xl bg-slate-100 p-1 text-sm font-medium">
             <button role="tab" aria-selected={asBook} onClick={() => setAsBook(true)} className={cn('rounded-lg px-3 py-1', asBook ? 'bg-white shadow-sm' : 'text-slate-700')}>📖 Book</button>
             <button role="tab" aria-selected={!asBook} onClick={() => setAsBook(false)} className={cn('rounded-lg px-3 py-1', !asBook ? 'bg-white shadow-sm' : 'text-slate-700')}>📄 Pages</button>
           </div>)}
-        {cardsMode && (
+        {!home && cardsMode && (
           <div role="tablist" aria-label="View" className="flex rounded-xl bg-slate-100 p-1 text-sm font-medium">
             <button role="tab" aria-selected={asCards} onClick={() => setAsCards(true)} className={cn('rounded-lg px-3 py-1', asCards ? 'bg-white shadow-sm' : 'text-slate-700')}>🃏 Cards</button>
             <button role="tab" aria-selected={!asCards} onClick={() => setAsCards(false)} className={cn('rounded-lg px-3 py-1', !asCards ? 'bg-white shadow-sm' : 'text-slate-700')}>📄 Pages</button>
           </div>)}
-        {!flipMode && comp?.type !== 'MOBILE_APP' && <>
+        {!home && !flipMode && comp?.type !== 'MOBILE_APP' && <>
         {!showCards && <>
         <button className={btn} onClick={() => step(-1)} disabled={spread[0] <= 1} aria-label="Previous page"><ChevronLeft className="size-6" /></button>
         <label className="flex items-center gap-1 text-sm"><span className="sr-only">Page</span>
@@ -324,10 +329,12 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
         {toc && (
           <aside className="w-72 shrink-0 overflow-y-auto border-r border-slate-200 bg-white p-3 text-sm max-md:absolute max-md:inset-y-14 max-md:left-0 max-md:z-20 max-md:shadow-xl">
             <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Contents</p>
+            {comps.length > 1 && <button onClick={() => setHome(true)} aria-pressed={home}
+              className={cn('mb-2 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left font-medium', home ? 'bg-brand-50 text-brand-800' : 'hover:bg-slate-50')}>▦ All parts</button>}
             {comps.map((c) => (
               <div key={c.id} className="mb-2">
-                <button onClick={() => { setCompId(c.id); setPage(c.progress?.lastPage ?? 1); }}
-                  className={cn('flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left font-medium', c.id === compId ? 'bg-brand-50 text-brand-800' : 'hover:bg-slate-50')}>
+                <button onClick={() => choosePart(c)}
+                  className={cn('flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left font-medium', c.id === compId && !home ? 'bg-brand-50 text-brand-800' : 'hover:bg-slate-50')}>
                   <span className="truncate">{c.title}</span>{c.progress && c.pageCount ? <span className="text-xs text-slate-600">{Math.round((c.progress.maxPage / c.pageCount) * 100)}%</span> : c.type === 'MOBILE_APP' ? <span className="text-xs" title="Mobile app">📱</span> : c.flipbook ? <span className="text-xs" title={c.type === 'CD' ? 'CD' : 'Flipbook'}>{c.type === 'CD' ? '💿' : '📖'}</span> : !c.hasPdf ? <span className="text-xs" title="Resources only">📎</span> : null}
                 </button>
                 {c.id === compId && c.units.length > 0 && <UnitPicker units={c.units} current={lessonHere?.id} go={go} />}
@@ -340,7 +347,8 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
           </aside>
         )}
         <main ref={wrap} className="relative flex min-w-0 flex-1 items-start justify-center overflow-auto p-4">
-          {comp?.type === 'MOBILE_APP' ? <AppPanel componentId={comp.id} title={comp.title} />
+          {home || (!comp && comps.length > 1) ? <PartMenu parts={comps} title={b?.title ?? ''} onOpen={choosePart} kid={kid} current={compId || undefined} />
+          : comp?.type === 'MOBILE_APP' ? <AppPanel componentId={comp.id} title={comp.title} />
           : flipMode ? (flip.error ? <div className="m-auto"><ErrorBox error={flip.error} /></div>
             : !flip.data ? <Spinner className="m-auto size-8" />
               : hasGroups && cdMenu !== null ? <CdMenu units={flipUnits.map((u) => ({ id: u.id, group: u.group ?? null, label: unitLabel(u) }))} open={cdMenu} onOpen={setCdMenu} onPlay={openLesson} title={comp?.title ?? ''} kid={kid} current={flipUnit || undefined} />
@@ -425,6 +433,27 @@ function UnitBar({ units, current, onPick, loading, kid, cd, home }: { units: { 
  * A CD whose lessons are put in units: big tiles for the units (and any lesson on its own);
  * a unit's tile opens its lessons, a lesson's tile plays it.
  */
+// The book's start screen: every part as a big button — Student Book, Workbook, CD, App…
+const PART_ICON: Record<string, string> = { STUDENT_BOOK: '📘', HOMEWORK_BOOK: '📒', WORKBOOK: '📗', TEACHER_GUIDE: '📕', FLASHCARDS: '🃏', TEACHER_CARDS: '🃏', DANGLERS: '🎏', POSTERS: '🖼️', CD: '💿', MOBILE_APP: '📱', OTHER: '📎' };
+const PART_TONE = ['from-sky-500 to-indigo-500', 'from-emerald-500 to-teal-600', 'from-orange-400 to-pink-500', 'from-violet-500 to-fuchsia-500', 'from-amber-400 to-orange-500', 'from-cyan-500 to-blue-600'];
+function PartMenu({ parts, title, onOpen, kid, current }: { parts: any[]; title: string; onOpen: (c: any) => void; kid?: boolean; current?: string }) {
+  const what = (c: any) => c.type === 'MOBILE_APP' ? 'Mobile app' : c.type === 'CD' ? (c.flipbook ? 'CD · Play' : 'CD') : c.flipbook ? 'Flipbook' : c.hasPdf ? (c.pageCount ? `${c.pageCount} pages` : 'Book') : 'Resources';
+  return (
+    <div className="m-auto w-full max-w-5xl py-6">
+      <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</p>
+      <h2 className={cn('mb-6 font-black text-slate-900', kid ? 'text-3xl' : 'text-2xl')}>What would you like to open?</h2>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-5">
+        {parts.map((c, i) => (
+          <button key={c.id} onClick={() => onOpen(c)} aria-label={`Open ${c.title}`}
+            className={cn('flex min-h-40 flex-col items-center justify-center gap-2 rounded-3xl bg-gradient-to-br p-5 text-center text-white shadow-lg transition hover:-translate-y-1 hover:shadow-xl focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-brand-500', PART_TONE[i % PART_TONE.length], c.id === current && 'ring-4 ring-white/80')}>
+            <span className="text-5xl" aria-hidden>{PART_ICON[c.type] ?? '📘'}</span>
+            <span className="text-lg font-black leading-tight">{c.title}</span>
+            <span className="rounded-full bg-black/20 px-3 py-0.5 text-sm font-semibold">{what(c)}</span>
+          </button>))}
+      </div>
+    </div>);
+}
+
 function CdMenu({ units, open, onOpen, onPlay, title, kid, current }: { units: { id: string; group: string | null; label: string }[]; open: string; onOpen: (g: string) => void; onPlay: (id: string) => void; title: string; kid?: boolean; current?: string }) {
   type Tile = { key: string; label: string; sub?: string; act: () => void; on?: boolean };
   let tiles: Tile[];
