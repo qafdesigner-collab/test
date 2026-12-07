@@ -666,6 +666,13 @@
       "when": 1798905600000,
       "tag": "0094_sales_locked",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1798992000000,
+      "tag": "0095_convert_requests",
+      "breakpoints": true
     }
   ]
 }

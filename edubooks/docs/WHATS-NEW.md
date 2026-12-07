@@ -1,3 +1,13 @@
+# What's new in Knowledge Gate 1.4.74
+
+## 🤝 Sales team: demo schools only — and “make it a customer” requests
+- The sales team now only makes **demo schools**. **Register school** and the website **School registrations** box are shown to the super admin only; registering a real customer school is the super admin's job.
+- When a demo goes well, the salesperson opens the demo school and clicks **Ask super admin to make it a customer** (with an optional message, e.g. number of students or books wanted).
+- The demo school can ask too: its school admin sees **Become a customer** on their dashboard, next to the “demo school” note.
+- The super admin gets a 🔔 notification, and the request shows at the top of **Schools** under **🤝 Demo schools asking to become customers** — with who asked, when, and their message. **Approve as customer** or **Decline** right there (or on the school's page).
+- Approving keeps the school code, logins and everything the school did. As before, the approved school is then closed to the sales team until the super admin lets them open it.
+- In the sales team's list, a demo they asked about shows **customer requested**.
+
 # What's new in Knowledge Gate 1.4.73
 
 ## 🔒 Approved schools are closed to the sales team

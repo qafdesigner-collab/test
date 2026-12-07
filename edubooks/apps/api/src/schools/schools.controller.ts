@@ -79,8 +79,10 @@ export class SchoolsController {
     return this.licensing.eraseStudent(id, studentId, d.confirmUsername);
   }
   @Roles(...SALES, 'PUBLISHER_EDITOR') @Get() list(@Query() q: SchoolQuery) { return this.svc.list(q); }
-  @Roles(...SALES) @Post() create(@Body() d: CreateSchoolDto) { return this.svc.create(d); }
+  /** Only the super admin registers customer schools; the sales team makes demo schools. */
+  @Roles('PUBLISHER_ADMIN') @Post() create(@Body() d: CreateSchoolDto) { return this.svc.create(d); }
   @Roles(...SALES) @Post('demo') demo(@Body() d: DemoDto) { return this.svc.createDemo(d); }
+  @Roles('PUBLISHER_ADMIN') @Get('convert-requests') convertRequests() { return this.svc.convertRequests(); }
   @Roles('PUBLISHER_ADMIN') @Get('sales-team') salesTeam() { return this.svc.salesTeam(); }
   @Roles('PUBLISHER_ADMIN') @Put('sales-owner') salesOwner(@Body() d: SalesOwnerDto) { return this.svc.setSalesOwner(d.schoolIds, d.userId ?? null); }
   @Roles(...SALES, 'PUBLISHER_EDITOR') @Get(':id') get(@Param('id', Id()) id: string) { return this.svc.get(id); }
@@ -95,6 +97,8 @@ export class SchoolsController {
   @Roles('PUBLISHER_ADMIN') @Post(':id/logins/reset') resetLogins(@Param('id', Id()) id: string, @Body() d: SchoolResetDto) { return this.users.resetMany(id, d.role, d); }
     @Roles('PUBLISHER_ADMIN') @Post(':id/admins/:userId/reset-password') reset(@Param('id', Id()) id: string, @Param('userId', Id()) userId: string) { return this.svc.resetAdminPassword(id, userId); }
   @Roles('PUBLISHER_ADMIN') @Put(':id/sales-access') salesAccess(@Param('id', Id()) id: string, @Body() d: SalesAccessDto) { return this.svc.setSalesAccess(id, d.allowed); }
+  @Roles(...SALES) @Post(':id/request-convert') requestConvert(@Param('id', Id()) id: string, @Body() d: ReasonDto) { return this.svc.requestConversion(id, d.reason); }
+  @Roles('PUBLISHER_ADMIN') @Post(':id/decline-convert') declineConvert(@Param('id', Id()) id: string, @Body() d: ReasonDto) { return this.svc.declineConversion(id, d.reason); }
   @Roles('PUBLISHER_ADMIN') @Post(':id/convert-demo') convert(@Param('id', Id()) id: string) { return this.svc.convertDemo(id); }
   /** Only the super admin gives a demo more days; the sales team cannot. */
   @Roles('PUBLISHER_ADMIN') @Post(':id/extend-demo') extend(@Param('id', Id()) id: string, @Body() d: ExtendDto) { return this.svc.extendDemo(id, d.days); }

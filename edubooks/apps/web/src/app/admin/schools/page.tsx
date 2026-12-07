@@ -107,9 +107,10 @@ export default function SchoolsPage() {
     <div className="space-y-6">
       <PageHeader title="Schools" sub="Customer schools, their codes, accounts and licence usage.">
         <Button variant="secondary" onClick={() => setDlg('demo')}><Sparkles className="size-4" />Demo school</Button>
-        <Button onClick={() => setDlg('new')}><Plus className="size-4" />Register school</Button>
+        {admin && <Button onClick={() => setDlg('new')}><Plus className="size-4" />Register school</Button>}
       </PageHeader>
-      <Registrations />
+      {admin && <ConvertRequests />}
+      {admin && <Registrations />}
       <div className="flex flex-wrap gap-3">
         <Input className="max-w-xs" placeholder="Search name, code or city…" aria-label="Search" value={f.search} onChange={(e) => setF({ ...f, search: e.target.value, page: 1 })} />
         <Select className="w-40" aria-label="Status" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value, page: 1 })}><option value="">Any status</option><option value="ACTIVE">Active</option><option value="SUSPENDED">Suspended</option></Select>
@@ -119,7 +120,7 @@ export default function SchoolsPage() {
       </div>
       {q.error ? <ErrorBox error={q.error} /> : !q.data ? <PageLoader /> : q.data.items.length === 0 ? <EmptyState icon={<Building2 className="size-10" />} title="No schools found" /> : (
         <>
-          {!admin && hasRole(me, 'PUBLISHER_SALES') && <p className="text-sm text-slate-600">These are <b>your schools</b>: the ones the super admin assigned to you, your demo school and schools you registered.</p>}
+          {!admin && hasRole(me, 'PUBLISHER_SALES') && <p className="text-sm text-slate-600">These are <b>your schools</b>: your demo schools and the schools the super admin assigned to you. Open a demo school to ask the super admin to make it a customer.</p>}
           <Table head={['School', 'Code', 'People', 'Student seats in use', 'Status', ...(admin ? ['Salesperson'] : [])]}>
             {q.data.items.map((s: any) => (
               <tr key={s.id} className="hover:bg-slate-50">
@@ -129,6 +130,7 @@ export default function SchoolsPage() {
                 <Td className="font-mono">{s.code}</Td><Td className="text-slate-600">{s.teachers} teacher{s.teachers === 1 ? "" : "s"} · {s.students} student{s.students === 1 ? "" : "s"}</Td>
                 <Td className="min-w-44">{s.seats ? <SeatBar assigned={s.assigned} total={s.seats} /> : <span className="text-xs text-slate-500">No active licences</span>}</Td>
                 <Td><Status s={s.status} />{s.isDemo && <Badge tone={daysLeft(s.demoExpiresAt) < 0 ? 'danger' : 'info'} className="ml-1">{daysLeft(s.demoExpiresAt) < 0 ? 'demo expired' : `demo · ${daysLeft(s.demoExpiresAt)}d left`}</Badge>}
+                  {s.isDemo && s.convertRequestedAt && <Badge tone="DRAFT" className="ml-1">customer requested</Badge>}
                   {s.salesLocked && <Badge tone="PUBLISHED" className="ml-1">{admin ? '🔒 closed to sales' : '✓ approved · ask super admin to open'}</Badge>}</Td>
                 {admin && <Td>{team.data?.length ? <SalesOwner school={s} team={team.data} /> : <span className="text-xs text-slate-500">Add sales people in Team</span>}</Td>}
               </tr>
@@ -144,6 +146,33 @@ export default function SchoolsPage() {
 }
 
 /** Schools that registered themselves from the login page: approve or reject; open / close the registration page. */
+/** Super admin: demo schools whose salesperson or admin asked to become a customer. */
+function ConvertRequests() {
+  const q = useQuery({ queryKey: ['convertRequests'], queryFn: () => api.get<any[]>('/schools/convert-requests') });
+  const keys = ['convertRequests', 'schools'];
+  const approve = useAction((r: any) => api.post(`/schools/${r.id}/convert-demo`), { ok: (_x: any) => 'Approved — now a customer school (closed to the sales team)', keys });
+  const decline = useAction((r: any) => api.post(`/schools/${r.id}/decline-convert`, {}), { ok: 'Request declined', keys });
+  if (!q.data?.length) return null;
+  return (
+    <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-4">
+      <p className="font-semibold text-slate-900">🤝 Demo schools asking to become customers <Badge tone="PUBLISHED">{q.data.length} waiting</Badge></p>
+      <p className="text-xs text-slate-600">Asked by the sales team or by the school's own admin. Approving keeps the school code, logins and work; the school stops expiring.</p>
+      <ul className="mt-3 divide-y divide-emerald-200">{q.data.map((r) => (
+        <li key={r.id} className="flex flex-wrap items-start gap-3 py-3 text-sm">
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-slate-900"><Link className="hover:text-brand-700" href={`/admin/schools/${r.id}`}>{r.name}</Link> <span className="font-mono text-xs text-slate-500">{r.code}</span>{r.city ? <span className="text-slate-500"> · {r.city}</span> : null}</p>
+            <p className="text-slate-600">Asked by <b>{r.requestedBy}</b> on {new Date(r.requestedAt).toLocaleString()} · demo {daysLeft(r.demoExpiresAt) < 0 ? 'has ended' : `ends in ${daysLeft(r.demoExpiresAt)} day(s)`}</p>
+            {r.note && <p className="mt-1 rounded bg-white/70 p-2 text-slate-700">“{r.note}”</p>}
+          </div>
+          <div className="flex gap-2">
+            <Button size="sm" variant="ghost" loading={decline.isPending && decline.variables?.id === r.id} onClick={() => decline.mutate(r)}>Decline</Button>
+            <Button size="sm" variant="success" loading={approve.isPending && approve.variables?.id === r.id} onClick={() => approve.mutate(r)}>Approve as customer</Button>
+          </div>
+        </li>))}</ul>
+    </div>
+  );
+}
+
 function Registrations() {
   const qc = useQueryClient(); const toast = useToast(); const { data: me } = useMe(); const isAdmin = hasRole(me, 'PUBLISHER_ADMIN');
   const q = useQuery({ queryKey: ['registrations'], queryFn: () => api.get<any>('/schools/registrations') });

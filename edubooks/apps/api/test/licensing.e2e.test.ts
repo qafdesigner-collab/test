@@ -53,9 +53,13 @@ describe('Phase 3 — products, orders & licensing rules', () => {
 
   describe('school registration, orders and fulfilment', () => {
     it('registers a school with its first admin and academic year', async () => {
-      const r = await sales.post('/api/schools').send({ name: 'Test Valley School', code: 'tvs01', city: 'Multan', adminName: 'Head Teacher', adminUsername: 'head', adminPassword: 'Head@12345' });
+      // only the super admin registers customer schools; the sales team makes demos
+      expect((await sales.post('/api/schools').send({ name: 'Test Valley School', code: 'tvs01', city: 'Multan', adminName: 'Head Teacher', adminUsername: 'head', adminPassword: 'Head@12345' })).status).toBe(403);
+      const r = await admin.post('/api/schools').send({ name: 'Test Valley School', code: 'tvs01', city: 'Multan', adminName: 'Head Teacher', adminUsername: 'head', adminPassword: 'Head@12345' });
       expect(r.status).toBe(201);
       schoolId = r.body.id;
+      const salesId = (await admin.get('/api/schools/sales-team')).body.find((t: any) => t.username === 'sales').id;
+      expect((await admin.put('/api/schools/sales-owner').send({ schoolIds: [schoolId], userId: salesId })).status).toBe(200);
       expect(r.body.code).toBe('TVS01');
       const now = new Date(); const end = new Date(now.getTime() + 300 * 864e5);
       ayId = (await sales.post(`/api/schools/${schoolId}/academic-years`).send({ name: '2026–27', startsOn: now.toISOString(), endsOn: end.toISOString() })).body.id;
@@ -288,6 +292,35 @@ describe('Phase 3 — products, orders & licensing rules', () => {
       // ... and takes it back
       await admin.put(`/api/schools/${id}/sales-access`).send({ allowed: false });
       expect((await sales.get(`/api/schools/${id}`)).status).toBe(403);
+    });
+
+    it('the sales team and the demo school ask the super admin to make it a customer', async () => {
+      const r = await sales.post('/api/schools/demo').send({ name: 'Asking School', adminName: 'Head', adminUsername: 'asker', adminPassword: 'Asking-2026', productVersionIds: [bundleVersion] });
+      const id = r.body.schoolId;
+      // not for a customer school
+      expect((await sales.post(`/api/schools/${schoolId}/request-convert`).send({})).status).toBe(409);
+      // the salesperson asks
+      expect((await sales.post(`/api/schools/${id}/request-convert`).send({ reason: 'They liked it, 300 students' })).status).toBe(201);
+      let reqs = (await admin.get('/api/schools/convert-requests')).body;
+      expect(reqs.find((x: any) => x.id === id)).toMatchObject({ name: 'Asking School', note: 'They liked it, 300 students', requestedBy: expect.stringContaining('(sales team)') });
+      expect((await sales.get('/api/schools/convert-requests')).status).toBe(403);
+      const bell = (await admin.get('/api/notifications')).body; const items = bell.items ?? bell;
+      expect(items.some((n: any) => n.title === 'Make Asking School a customer?')).toBe(true);
+      // the super admin declines; the school's own admin asks again
+      expect((await admin.post(`/api/schools/${id}/decline-convert`).send({ reason: 'Order first' })).status).toBe(201);
+      expect((await admin.get('/api/schools/convert-requests')).body.find((x: any) => x.id === id)).toBeUndefined();
+      const head = await login(app, 'asker', 'Asking-2026', r.body.code);
+      expect((await head.post('/api/school/request-customer').send({ note: 'Please make us a customer' })).status).toBe(201);
+      reqs = (await admin.get('/api/schools/convert-requests')).body;
+      expect(reqs.find((x: any) => x.id === id)).toMatchObject({ note: 'Please make us a customer', requestedBy: 'Head (school admin)' });
+      expect((await sales.get('/api/schools?search=Asking')).body.items[0].convertRequestedAt).toBeTruthy();
+      // a teacher cannot ask
+      const teacher = r.body.logins.find((l: any) => l.role === 'Teacher');
+      expect((await (await login(app, teacher.username, teacher.password, r.body.code)).post('/api/school/request-customer').send({})).status).toBe(403);
+      // approving clears the request
+      expect((await admin.post(`/api/schools/${id}/convert-demo`)).status).toBe(201);
+      expect((await admin.get('/api/schools/convert-requests')).body.find((x: any) => x.id === id)).toBeUndefined();
+      expect((await head.post('/api/school/request-customer').send({})).status).toBe(409);
     });
 
     it('every licence change is audited', async () => {

@@ -1,4 +1,5 @@
 'use client';
+import { AskCustomer } from '@/components/ask-customer';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -64,7 +65,9 @@ export default function SchoolOverview() {
         </div>
       </Hero>
 
-      {s.isDemo && <div className="rounded-3xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-800">This is a <b>demo school</b>. It stops working on {fmtDay(s.demoExpiresAt)} ({daysLeft(s.demoExpiresAt)} days left).</div>}
+      {s.isDemo && <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-800">
+        <span>This is a <b>demo school</b>. It stops working on {fmtDay(s.demoExpiresAt)} ({daysLeft(s.demoExpiresAt)} days left). Like it? Ask to keep it as a customer — your logins and work stay.</span>
+        <AskCustomer url="/school/request-customer" field="note" requestedAt={s.convertRequestedAt} keys={['schoolOverview']} label="Become a customer" /></div>}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatTile icon="🎒" bg="#ede9fe" value={q.data.students} label={`students · ${L.students.assigned} with a book`} href="/school/students" />

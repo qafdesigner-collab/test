@@ -10,6 +10,7 @@ import { academicYears, schools } from '../db/schema';
 import { LicensingService } from '../licensing/licensing.service';
 import { SchoolUsersService } from '../schools/school-users.service';
 import { AuditService } from '../audit/audit.service';
+import { SchoolsService } from '../schools/schools.service';
 
 class UserQuery extends PageQuery {
   @IsOptional() @IsIn(['SCHOOL_ADMIN', 'TEACHER', 'STUDENT']) role?: 'SCHOOL_ADMIN' | 'TEACHER' | 'STUDENT';
@@ -51,6 +52,7 @@ class UnassignDto { @IsUUID() poolId: string; @IsUUID() classId: string; @IsOpti
 class AutoDto { @IsBoolean() on: boolean; }
 class TransferDto { @IsUUID() assignmentId: string; @IsUUID() toUserId: string; @IsString() @Length(3, 500) reason: string; }
 class ReasonDto { @IsOptional() @IsString() @MaxLength(500) reason?: string; }
+class NoteDto { @IsOptional() @IsString() @MaxLength(1000) note?: string; }
 class ProfileDto {
   @IsOptional() @IsString() @Length(2, 160) name?: string;
   @IsOptional() @IsString() @MaxLength(200) email?: string;
@@ -67,7 +69,7 @@ class EraseDto { @IsString() @MaxLength(60) confirmUsername: string }
 @Roles('SCHOOL_ADMIN')
 @Controller('school')
 export class SchoolAdminController {
-  constructor(private readonly db: DbService, private readonly users: SchoolUsersService, private readonly licensing: LicensingService, private readonly audit: AuditService) {}
+  constructor(private readonly db: DbService, private readonly users: SchoolUsersService, private readonly licensing: LicensingService, private readonly audit: AuditService, private readonly schoolsSvc: SchoolsService) {}
   /** Right to erasure: removes the child's personal data and learning records; frees their book seats. */
   @Post('students/:id/erase') erase(@Ctx() c: TenantCtx, @Param('id', Id()) id: string, @Body() d: EraseDto) { return this.licensing.eraseStudent(this.sid(c), id, d.confirmUsername); }
   private sid(c: TenantCtx) { return c.schoolId!; }
@@ -81,6 +83,9 @@ export class SchoolAdminController {
     const s = await this.users.list(this.sid(c), { role: 'STUDENT', page: 1, pageSize: 1 });
     return { school, academicYears: years, teachers: t.total, students: s.total, licences: await this.licensing.dashboard(this.sid(c)) };
   }
+  /** A demo school's admin asks the publisher to become a customer. */
+  @Post('request-customer') requestCustomer(@Ctx() c: TenantCtx, @Body() d: NoteDto) { return this.schoolsSvc.requestConversion(this.sid(c), d.note); }
+
   @Patch('profile')
   async profile(@Ctx() c: TenantCtx, @Body() d: ProfileDto) {
     // Name and contact details; the school code and status stay with the publisher (narrow SECURITY DEFINER function).

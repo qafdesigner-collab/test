@@ -8,6 +8,7 @@ import { Money, useMoney } from '@/lib/company';
 import { hasRole, useMe } from '@/lib/session';
 import { useAction } from '@/lib/hooks';
 import { Badge, Button, Card, Confirm, Dialog, ErrorBox, Field, Input, PageLoader, Select, Tabs } from '@/components/ui';
+import { AskCustomer } from '@/components/ask-customer';
 import { CredentialsDialog, Stat, Status, Table, Td } from '@/components/common';
 import { PoolsTable, PublisherPoolDialog } from '@/components/pools';
 import { CurriculumSelect } from '@/components/curriculum';
@@ -63,9 +64,10 @@ export default function SchoolPage({ params }: { params: Promise<{ id: string }>
   const books = useQuery({ queryKey: ['schoolBooks', id], queryFn: () => api.get<any[]>(`/schools/${id}/books`) });
   const [dlg, setDlg] = useState<'' | 'year' | 'adjust' | 'suspend' | 'convert'>('');
   const [poolId, setPoolId] = useState(''); const [creds, setCreds] = useState<any>(null);
-  const keys = ['school', 'schools'];
+  const keys = ['school', 'schools', 'convertRequests'];
   const status = useAction((s: 'suspend' | 'reactivate') => api.post(`/schools/${id}/${s}`, {}), { ok: 'Saved', keys, after: () => setDlg('') });
   const convert = useAction(() => api.post(`/schools/${id}/convert-demo`), { ok: 'Approved — now a customer school, closed to the sales team', keys, after: () => setDlg('') });
+  const decline = useAction(() => api.post(`/schools/${id}/decline-convert`, {}), { ok: 'Request declined', keys: [...keys, 'convertRequests'] });
   const salesAccess = useAction((allowed: boolean) => api.put(`/schools/${id}/sales-access`, { allowed }),
     { ok: (r: any) => (r.salesLocked ? 'Closed to the sales team' : 'The sales team can open this school now'), keys });
   const extend = useAction(() => api.post(`/schools/${id}/extend-demo`, { days: 5 }), { ok: 'Demo extended by 5 days', keys });
@@ -92,6 +94,7 @@ export default function SchoolPage({ params }: { params: Promise<{ id: string }>
           {isAdmin && <Button variant="secondary" onClick={() => setDlg('adjust')} disabled={!s.academicYears.length}><Gift className="size-4" />Adjustment</Button>}
           {s.isDemo && isAdmin && <Button variant="secondary" onClick={() => extend.mutate()}>+5 days</Button>}
           {s.isDemo && isAdmin && <Button variant="success" onClick={() => setDlg('convert')}>Approve as customer</Button>}
+          {s.isDemo && !isAdmin && <AskCustomer url={`/schools/${id}/request-convert`} field="reason" requestedAt={s.convertRequestedAt} keys={keys} label="Ask super admin to make it a customer" schoolName={s.name} />}
           {isAdmin && !s.isDemo && (s.salesLocked
             ? <Button variant="secondary" loading={salesAccess.isPending} onClick={() => salesAccess.mutate(true)} title="The sales team sees this school in their list but cannot open it"><Unlock className="size-4" />Let sales team open it</Button>
             : <Button variant="ghost" loading={salesAccess.isPending} onClick={() => salesAccess.mutate(false)} title="The sales team will still see it in their list, as approved"><Lock className="size-4" />Close to sales team</Button>)}
@@ -99,6 +102,13 @@ export default function SchoolPage({ params }: { params: Promise<{ id: string }>
             : <Button variant="secondary" onClick={() => status.mutate('reactivate')}><Play className="size-4" />Reactivate</Button>)}
         </div>
       </div>
+      {isAdmin && s.isDemo && s.convertRequestedAt && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm">
+          <div className="min-w-0 flex-1"><p className="font-semibold text-slate-900">🤝 {s.convertRequestedBy} asks to make this demo a customer</p>
+            <p className="text-slate-600">Asked {new Date(s.convertRequestedAt).toLocaleString()}{s.convertNote ? <> — “{s.convertNote}”</> : null}</p></div>
+          <Button size="sm" variant="ghost" loading={decline.isPending} onClick={() => decline.mutate()}>Decline</Button>
+          <Button size="sm" variant="success" onClick={() => setDlg('convert')}>Approve as customer</Button>
+        </div>)}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Student seats" value={`${L.students.assigned} / ${L.students.purchased - L.students.expired - L.students.revoked}`} sub={`${L.students.available} available · ${L.students.expired} expired`} />
         <Stat label="Teacher seats" value={`${L.teachers.assigned} / ${L.teachers.purchased - L.teachers.expired - L.teachers.revoked}`} sub={`${L.teachers.available} available`} />

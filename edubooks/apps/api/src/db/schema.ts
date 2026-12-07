@@ -59,6 +59,10 @@ export const schools = pgTable('schools', {
   salesOwnerId: uuid('sales_owner_id'),
   /** Closed to the sales team (set when a demo is approved); only the super admin can open it to them again. */
   salesLocked: boolean('sales_locked').notNull().default(false),
+  /** The sales team or the school's admin asked the super admin to make this demo a customer. */
+  convertRequestedAt: timestamp('convert_requested_at', { withTimezone: true }),
+  convertRequestedBy: text('convert_requested_by'),
+  convertNote: text('convert_note'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [index('schools_publisher_idx').on(t.publisherId)]);

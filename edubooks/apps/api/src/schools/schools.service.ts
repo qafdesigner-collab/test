@@ -7,6 +7,7 @@ import { academicYears, productVersions, products, schools, sessions, users } fr
 import { AuditService } from '../audit/audit.service';
 import { LicensingService } from '../licensing/licensing.service';
 import { SchoolUsersService } from './school-users.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { assertMySchool, mySchoolsWhere, salesOnly } from '../common/sales-scope';
 
 /** How long a prospect's demo school works. */
@@ -14,7 +15,7 @@ export const DEMO_DAYS = 5;
 
 @Injectable()
 export class SchoolsService {
-  constructor(private readonly db: DbService, private readonly audit: AuditService, private readonly users: SchoolUsersService, private readonly licensing: LicensingService) {}
+  constructor(private readonly db: DbService, private readonly audit: AuditService, private readonly users: SchoolUsersService, private readonly licensing: LicensingService, private readonly notifications: NotificationsService) {}
   private get q() { return this.db.q; }
   private mine(id: string) { return assertMySchool(this.q as any, this.db.ctx, id); }
 
@@ -64,7 +65,7 @@ export class SchoolsService {
     const items = await this.q.select({
       id: schools.id, name: schools.name, code: schools.code, city: schools.city, status: schools.status, isDemo: schools.isDemo, demoExpiresAt: schools.demoExpiresAt,
       curriculumId: schools.curriculumId, curriculumName: sql<string | null>`(SELECT c.name FROM curricula c WHERE c.id = ${qc(schools.curriculumId)})`,
-      createdAt: schools.createdAt, salesOwnerId: schools.salesOwnerId, salesLocked: schools.salesLocked,
+      createdAt: schools.createdAt, salesOwnerId: schools.salesOwnerId, salesLocked: schools.salesLocked, convertRequestedAt: schools.convertRequestedAt, convertRequestedBy: schools.convertRequestedBy,
       salesOwnerName: sql<string | null>`(SELECT u.display_name FROM users u WHERE u.id = ${qc(schools.salesOwnerId)})`,
       students: sql<number>`(SELECT count(*)::int FROM users u JOIN user_roles r ON r.user_id = u.id AND r.role = 'STUDENT' WHERE u.school_id = ${qc(schools.id)})`,
       teachers: sql<number>`(SELECT count(*)::int FROM users u JOIN user_roles r ON r.user_id = u.id AND r.role = 'TEACHER' WHERE u.school_id = ${qc(schools.id)})`,
@@ -221,8 +222,39 @@ export class SchoolsService {
     if (!s) throw new NotFoundException('School not found');
     if (!s.isDemo) throw new ConflictException('This school is already a customer.');
     // approved: the sales team still sees it in their list, but cannot open it until the super admin allows it
-    await this.q.update(schools).set({ isDemo: false, demoExpiresAt: null, salesLocked: true, updatedAt: new Date() }).where(eq(schools.id, id));
+    await this.q.update(schools).set({ isDemo: false, demoExpiresAt: null, salesLocked: true, convertRequestedAt: null, convertRequestedBy: null, convertNote: null, updatedAt: new Date() }).where(eq(schools.id, id));
     await this.audit.log('school.demo.convert', 'school', id, `Approved demo ${s.name} as a customer school (closed to the sales team; trial seats keep their own expiry)`, undefined, undefined, id);
+    return { ok: true };
+  }
+
+  /**
+   * The sales team (for their demo schools) or the demo school's own admin asks the super admin to make it a customer.
+   * The super admins get a notification; the request shows on their Schools page until they approve or decline it.
+   */
+  async requestConversion(id: string, note?: string) {
+    if (salesOnly(this.db.ctx)) await this.mine(id);
+    const [s] = await this.q.select({ isDemo: schools.isDemo, at: schools.convertRequestedAt }).from(schools).where(eq(schools.id, id));
+    if (!s) throw new NotFoundException('School not found');
+    if (!s.isDemo) throw new ConflictException('This school is already a customer.');
+    const rows = (await this.q.execute(sql`SELECT * FROM request_demo_conversion(${id}, ${note ?? null})`)).rows as any[];
+    const name = rows[0]?.school_name ?? 'A demo school'; const who = rows[0]?.who ?? '';
+    await this.audit.log('school.demo.convert_request', 'school', id, `${who} asked to make demo ${name} a customer${note?.trim() ? `: ${note.trim().slice(0, 200)}` : ''}`, undefined, undefined, id);
+    await this.notifications.notify(rows.map((r) => ({ id: r.admin_id })), { kind: 'DEMO_CONVERT_REQUEST', title: `Make ${name} a customer?`,
+      body: `${who} asks to turn this demo school into a customer account.${note?.trim() ? ` “${note.trim().slice(0, 300)}”` : ''}`, link: `/admin/schools/${id}` }, { schoolId: id }).catch(() => undefined);
+    return { ok: true, requestedAt: new Date() };
+  }
+
+  /** Super admin: the open requests to make a demo a customer. */
+  convertRequests() {
+    return this.q.select({ id: schools.id, name: schools.name, code: schools.code, city: schools.city, demoExpiresAt: schools.demoExpiresAt,
+      requestedAt: schools.convertRequestedAt, requestedBy: schools.convertRequestedBy, note: schools.convertNote })
+      .from(schools).where(and(eq(schools.isDemo, true), sql`${schools.convertRequestedAt} IS NOT NULL`)).orderBy(desc(schools.convertRequestedAt));
+  }
+
+  async declineConversion(id: string, reason?: string) {
+    const [s] = await this.q.update(schools).set({ convertRequestedAt: null, convertRequestedBy: null, convertNote: null }).where(eq(schools.id, id)).returning({ name: schools.name });
+    if (!s) throw new NotFoundException('School not found');
+    await this.audit.log('school.demo.convert_decline', 'school', id, `Declined the request to make ${s.name} a customer${reason?.trim() ? `: ${reason.trim()}` : ''}`, undefined, undefined, id);
     return { ok: true };
   }
 
