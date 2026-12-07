@@ -1,3 +1,11 @@
+# What's new in Knowledge Gate 1.4.79
+
+## 📚 New book start screen: the main book big, everything centred
+- The book name and **"What would you like to open?"** are now in the middle of the screen, and the **Contents list is folded** on this screen (☰ still opens it). It opens again by itself when you open a part on a big screen.
+- The **main part is shown big**: the part you used last, with **▶ Continue · page N** and a bar showing how much is read — or the **Student Book** with **▶ Open the book** if nothing is started yet.
+- The other parts (Teacher Guide, Workbook, CD, App…) sit beside it; a book with many parts shows the rest in neat rows below. On tablets and phones the main book is on top, full width, and the rest two by two.
+- Students keep their bright colours and still see only their own parts.
+
 # What's new in Knowledge Gate 1.4.78
 
 ## 📚 Every book opens on "What would you like to open?"
