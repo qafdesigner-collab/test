@@ -71,9 +71,9 @@ export class AssetsService {
     }
   }
 
-  private readonly log = new Logger('Compress');
+  readonly log = new Logger('Compress');
   /** Which uploads are made smaller, and from what size on. */
-  private static plan(ext: string, size: number): 'pdf' | 'image' | 'video' | null {
+  static plan(ext: string, size: number): 'pdf' | 'image' | 'video' | null {
     if (!optimizeOn()) return null;
     if (ext === 'pdf') return size >= 1048576 ? 'pdf' : null;
     if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return size >= 200_000 && sharp() ? 'image' : null;
@@ -84,12 +84,10 @@ export class AssetsService {
    * After a file is uploaded it is made smaller in the background (PDFs, photos, videos), and the stored file is
    * replaced when that saved at least 10%. Uploading stays as fast as before; the smaller file is what people open.
    */
-  compressLater(assetId: string, storageKey: string, size: number, ext = 'pdf', mime = 'application/pdf') {
-    const what = AssetsService.plan(ext, size);
-    if (!what) return;
+  compressLater(assetId: string, _storageKey: string, size: number, ext = 'pdf', _mime = 'application/pdf') {
+    if (!AssetsService.plan(ext, size)) return;
     const ctx = { ...this.db.ctx };
     setImmediate(async () => {
-      const id = randomBytes(8).toString('hex'); const src = path.join(appTmp(), `cmp-${id}.${ext}`); const out = path.join(appTmp(), `cmp-${id}.out.${ext}`);
       try {
         // the upload's own transaction must have committed first
         let row: typeof digitalAssets.$inferSelect | undefined;
@@ -97,10 +95,25 @@ export class AssetsService {
           [row] = await this.db.detached(ctx, () => this.db.q.select().from(digitalAssets).where(eq(digitalAssets.id, assetId)));
           if (!row) await new Promise((r) => setTimeout(r, 1000));
         }
-        if (!row) return;
-        // one heavy job at a time: many books uploaded together are made smaller one after another
-        await heavy(`compress ${row.originalName}`, async () => {
-        await pipeline(await this.driver.read(storageKey), fs.createWriteStream(src));
+        if (row) await this.compressNow(row, ctx);
+      } catch (e: any) { this.log.warn(`${assetId}: not compressed (${e.message})`); }
+    });
+  }
+
+  /**
+   * Makes one stored file smaller (one heavy job at a time). The stored file is replaced only when the result looks
+   * right and saved at least 10%; either way the file is marked as done, so Optimise does not try it again.
+   * Returns the size before and after (after = before when the original was kept).
+   */
+  async compressNow(row: typeof digitalAssets.$inferSelect, ctx: any): Promise<{ before: number; after: number }> {
+    const size = Number(row.sizeBytes); const ext = row.ext;
+    const what = AssetsService.plan(ext, size);
+    const done = (bytes?: number) => this.db.detached(ctx, () => this.db.q.update(digitalAssets).set({ optimizedAt: new Date(), ...(bytes ? { sizeBytes: bytes } : {}) }).where(eq(digitalAssets.id, row.id)));
+    if (!what) return { before: size, after: size };
+    const id = randomBytes(8).toString('hex'); const src = path.join(appTmp(), `cmp-${id}.${ext}`); const out = path.join(appTmp(), `cmp-${id}.out.${ext}`);
+    try {
+      return await heavy(`compress ${row.originalName}`, async () => {
+        await pipeline(await this.driver.read(row.storageKey), fs.createWriteStream(src));
         let how = '';
         if (what === 'pdf') how = await optimizePdf(src, out);
         else if (what === 'image') { await optimizeImage(src, out, ext); how = 'photo'; }
@@ -108,14 +121,16 @@ export class AssetsService {
         const small = (await fs.promises.stat(out)).size;
         const head = Buffer.alloc(12); const fd = await fs.promises.open(out, 'r'); await fd.read(head, 0, 12, 0); await fd.close();
         const looksRight = what === 'pdf' ? head.subarray(0, 5).toString() === '%PDF-' : what === 'video' ? head.subarray(4, 8).toString() === 'ftyp' : small > 0;
-        if (!looksRight || small > size * 0.9) { this.log.log(`${row.originalName}: kept (${size} → ${small} bytes)`); return; }
-        await this.driver.putFile(storageKey, out, mime);
-        await this.db.detached(ctx, () => this.db.q.update(digitalAssets).set({ sizeBytes: small }).where(eq(digitalAssets.id, assetId)));
+        if (!looksRight || small > size * 0.9) { this.log.log(`${row.originalName}: kept (${size} → ${small} bytes)`); await done(); return { before: size, after: size }; }
+        await this.driver.putFile(row.storageKey, out, row.mimeType);
+        await done(small);
         this.log.log(`${row.originalName} (${how}): ${(size / 1048576).toFixed(1)} MB → ${(small / 1048576).toFixed(1)} MB`);
-        });
-      } catch (e: any) { this.log.warn(`${assetId}: not compressed (${e.message})`); }
-      finally { fs.rmSync(src, { force: true }); fs.rmSync(out, { force: true }); }
-    });
+        return { before: size, after: small };
+      });
+    } catch (e) {
+      await done().catch(() => undefined); // a file that cannot be made smaller is not tried again and again
+      throw e;
+    } finally { fs.rmSync(src, { force: true }); fs.rmSync(out, { force: true }); }
   }
 
   // ---------- short-lived signed URLs (no permanent public links) ----------

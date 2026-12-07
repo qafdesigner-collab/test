@@ -32,7 +32,7 @@ export default function UpdatesPage() {
   if (q.data && !q.data.supported) return (
     <div className="space-y-6"><PageHeader title="Updates" />
       <Card className="p-6 text-slate-600">This server is updated by deploying a new version (Docker). Updating from the admin panel is available on cPanel installations.</Card>
-      <MediaCard /></div>
+      <OptimiseCard /><MediaCard /></div>
   );
   const start = () => { atBefore.current = st?.at ?? null; setWaiting(true); };
   return (
@@ -44,6 +44,7 @@ export default function UpdatesPage() {
         <div className="min-w-0 flex-1"><div className="text-sm text-slate-600">Installed version</div><div className="font-semibold">{short(q.data?.current)}</div></div>
         {q.data?.previous && !busy && <RollbackButton previous={q.data.previous} onStarted={start} />}
       </Card>
+      <OptimiseCard />
       <MediaCard />
 
       {busy ? <Progress state={st} offline={q.isError} />
@@ -232,6 +233,76 @@ function MediaCard() {
         <Button onClick={add} loading={busy}>Turn on video compression</Button>
         <span className="text-xs text-slate-500">The server downloads ffmpeg (about 30 MB) into the app folder. Nothing else changes.</span></div>}
       {err ? <ErrorBox error={err} /> : null}
+    </Card>
+  );
+}
+
+const size = (n: number) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(0, Math.round(n / 1024))} KB`);
+const STEP: Record<string, string> = { clean: 'Removing leftover files…', database: 'Tidying the database…', files: 'Making older files smaller…' };
+/** One button that makes the whole site lighter and quicker: leftovers removed, database tidied, older files made smaller. */
+function OptimiseCard() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['optimise'], queryFn: () => api.get<any>('/system/optimise'), refetchInterval: (qq) => ((qq.state.data as any)?.job?.running ? 2000 : false) });
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState<unknown>(null);
+  const call = async (p: string) => { setBusy(true); setErr(null); try { await api.post(p); await qc.invalidateQueries({ queryKey: ['optimise'] }); } catch (e) { setErr(e); } finally { setBusy(false); } };
+  const d = q.data; if (!d) return null;
+  const j = d.job; const running = !!j?.running;
+  const pct = j?.total ? Math.round((j.done / j.total) * 100) : 0;
+  const row = (ok: boolean, label: string) => (
+    <li className="flex items-start gap-2 text-sm">{ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />}<span>{label}</span></li>);
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex flex-wrap items-center gap-4 bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 p-5 text-white">
+        <span className="grid size-12 place-items-center rounded-2xl bg-white/20 text-2xl shadow-inner" aria-hidden>⚡</span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-bold">Optimise website</h2>
+          <p className="text-sm text-white/85">Makes the whole site lighter and quicker. Your books, users and work are never deleted.</p>
+        </div>
+        {running
+          ? <Button variant="secondary" loading={busy} onClick={() => call('/system/optimise/stop')}>Stop</Button>
+          : <button type="button" disabled={busy} onClick={() => call('/system/optimise/run')}
+              className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 font-bold text-indigo-700 shadow-[0_6px_0_rgba(0,0,0,0.15)] transition hover:-translate-y-0.5 disabled:opacity-60">
+              {busy ? <Loader2 className="size-5 animate-spin" /> : <span aria-hidden>⚡</span>}Optimise now</button>}
+      </div>
+      <div className="space-y-4 p-5">
+        {running && (
+          <div className="space-y-2 rounded-xl bg-indigo-50 p-4">
+            <div className="flex items-center gap-2 text-sm font-semibold text-indigo-900"><Loader2 className="size-4 animate-spin" />{STEP[j.step] ?? 'Working…'}</div>
+            {j.step === 'files' && j.total > 0 && <>
+              <div className="h-2.5 overflow-hidden rounded-full bg-indigo-100"><div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${pct}%` }} /></div>
+              <div className="text-xs text-indigo-900/80">{j.done} of {j.total} files{j.current ? ` · now: ${j.current}` : ''} · saved so far {size(j.before - j.after)}</div></>}
+            <p className="text-xs text-slate-500">You can leave this page; it keeps going on the server, one file at a time, so the site stays quick.</p>
+          </div>)}
+        <div>
+          <div className="mb-2 text-sm font-semibold text-slate-700">Health check</div>
+          <ul className="space-y-1.5">
+            {row(d.waiting.count === 0, d.waiting.count === 0 ? 'All files that can be made smaller are done' : `${d.waiting.count} older ${d.waiting.count === 1 ? 'file' : 'files'} (${size(d.waiting.bytes)}) can be made smaller`)}
+            {row(d.junk.files === 0, d.junk.files === 0 ? 'No leftover temporary files' : `${d.junk.files} leftover temporary ${d.junk.files === 1 ? 'file' : 'files'} (${size(d.junk.bytes)}) can be removed`)}
+            {row(!!d.tools.video, d.tools.video ? 'Video compression is on' : 'Video compression is off — turn it on under File compression below, so videos get smaller too')}
+            {row(!!j?.finishedAt, j?.finishedAt ? `Database tidied ${fmtDate(j.finishedAt)}` : 'Database not tidied yet')}
+          </ul>
+          <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs text-slate-500"><span>Database: <b className="text-slate-700">{size(d.database)}</b></span><span>Uploaded files: <b className="text-slate-700">{d.files.count} · {size(d.files.bytes)}</b></span></div>
+        </div>
+        {j?.finishedAt && !running && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+            <div className="font-semibold">{j.stopped ? 'Stopped' : j.error ? 'Finished with a problem' : 'Done'} · {fmtDate(j.finishedAt)}</div>
+            <ul className="mt-1 list-inside list-disc space-y-0.5">
+              <li>{j.done} {j.done === 1 ? 'file' : 'files'} checked, {size(j.before - j.after)} saved{j.failed ? ` (${j.failed} could not be changed and were kept as they are)` : ''}</li>
+              <li>{j.junkFiles} leftover {j.junkFiles === 1 ? 'file' : 'files'} removed ({size(j.junkBytes)})</li>
+              <li>{j.sessions} old sign-ins, {j.notifications} old notifications and {j.messages} sent messages cleared</li>
+            </ul>
+            {j.error && <p className="mt-1 text-red-700">{j.error}</p>}
+          </div>)}
+        {d.biggest.length > 0 && (
+          <details className="text-sm">
+            <summary className="cursor-pointer font-semibold text-slate-700">Biggest files</summary>
+            <table className="mt-2 w-full"><tbody className="divide-y divide-slate-100">
+              {d.biggest.map((b: any, i: number) => <tr key={i}><td className="max-w-0 truncate py-1.5 pr-3 text-slate-700" title={b.name}>{b.name}</td><td className="whitespace-nowrap py-1.5 text-right tabular-nums">{size(b.size)}</td><td className="w-28 py-1.5 pl-3 text-xs">{b.optimized ? <span className="text-emerald-700">made smaller</span> : <span className="text-slate-400">—</span>}</td></tr>)}
+            </tbody></table>
+          </details>)}
+        <p className="text-xs text-slate-500">What it does: removes pieces of uploads that never finished; clears sign-ins that ended, notifications read more than 90 days ago and messages sent more than 30 days ago; refreshes database statistics; and makes older PDFs, photos and videos smaller (the original is kept when that does not save at least 10%).</p>
+        {err ? <ErrorBox error={err} /> : null}
+      </div>
     </Card>
   );
 }

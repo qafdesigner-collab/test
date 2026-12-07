@@ -181,6 +181,8 @@ export const digitalAssets = pgTable('digital_assets', {
   scanStatus: scanStatusEnum('scan_status').notNull().default('PENDING'),
   scannedAt: timestamp('scanned_at', { withTimezone: true }),
   uploadedBy: uuid('uploaded_by').references(() => users.id, { onDelete: 'set null' }),
+  /** When the file was made smaller (or tried and kept): Optimise skips it next time. */
+  optimizedAt: timestamp('optimized_at', { withTimezone: true }),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('assets_sha_uq').on(t.publisherId, t.sha256)]);
 

@@ -1,3 +1,14 @@
+# What's new in Knowledge Gate 1.4.84
+
+## ⚡ Optimise website (Super admin → Updates)
+- A new **Optimise website** card with one big **⚡ Optimise now** button. It makes the whole site lighter and quicker:
+  - **Leftover files removed:** pieces of uploads that never finished and half-made temporary files.
+  - **Database tidied:** sign-ins that ended, notifications read more than 90 days ago and messages sent more than 30 days ago are cleared, and the database statistics are refreshed so lists and searches stay quick.
+  - **Older files made smaller:** PDFs, photos and videos uploaded before compression was turned on are compressed now, the biggest first, one at a time so the site stays quick. The original is kept when that does not save at least 10%.
+- A **Health check** shows what can still be improved, the database size, the total size of uploaded files and the **biggest files**.
+- A progress bar shows how far it has got; you can leave the page or press **Stop**. When it finishes, it shows how much space was saved.
+- Your books, users and work are never deleted.
+
 # What's new in Knowledge Gate 1.4.83
 
 ## 🎯 Book start screen: part tiles always centred
