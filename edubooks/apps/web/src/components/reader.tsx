@@ -403,7 +403,7 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
               : <>{loadingDoc && <Spinner className="absolute left-1/2 top-1/2 size-8" />}<ContentGuard className="relative"><canvas ref={canvas} className={cn('block bg-white shadow-xl', kid ? 'rounded-2xl' : 'rounded')} aria-label={page < first ? 'Intro page' : `Page ${pageName(page, first)} of ${pages - first + 1}`} />{doc && comp && <HotspotLayer componentId={comp.id} page={page} editing={editHot} kid={kid} games={(b?.games ?? []).map((g: any) => ({ id: g.id, title: g.title }))} />}</ContentGuard></>}
         </main>
         {owl && comp && <TutorPanel key={`${comp.id}-${flipMode}`} editionId={editionId} componentId={comp.id} page={flipMode ? flipPages[0] ?? 0 : spread[0]} toPage={flipMode ? flipPages[1] : spread[1]} flip={flipMode} onGo={go} onClose={() => setOwl(false)} />}
-        {!owl && (lessonResources.length > 0 || lessonWork.length > 0 || lessonGames.length > 0 || (!kid && lessonHere)) && (
+        {!owl && !home && (lessonResources.length > 0 || lessonWork.length > 0 || lessonGames.length > 0 || (!kid && lessonHere)) && (
           <aside className="hidden w-64 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-3 text-sm xl:block">
             {!kid && lessonHere && <Link href={`/teacher/ai?editionId=${editionId}&lessonId=${lessonHere.id}`} className="mb-3 block rounded-lg bg-violet-50 px-3 py-2 font-medium text-violet-800 hover:bg-violet-100">✨ AI assistant for this lesson</Link>}
             {lessonWork.length > 0 && <><p className="pb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{kid ? '📝 Homework' : 'Assigned work'}</p>
@@ -475,7 +475,7 @@ function PartMenu({ parts, title, onOpen, kid, current }: { parts: any[]; title:
   const action = main?.progress ? `▶ Continue · page ${main.progress.lastPage}` : main?.hasPdf || main?.flipbook ? '▶ Open the book' : '▶ Open';
   if (!main) return null;
   return (
-    <div className="m-auto w-full max-w-5xl py-6 text-center">
+    <div className="m-auto w-full max-w-5xl px-2 py-6 text-center">
       <p className={cn('font-black text-slate-900', kid ? 'text-2xl' : 'text-xl')}>{title}</p>
       <h2 className={cn('mb-6 mt-1 font-semibold text-slate-600', kid ? 'text-xl' : 'text-lg')}>What would you like to open?</h2>
       <div className={cn('grid grid-cols-2 gap-4 text-left', top.length >= 3 ? 'lg:grid-cols-[1.4fr_1fr_1fr]' : top.length ? 'lg:grid-cols-[1.4fr_1fr]' : 'mx-auto max-w-md lg:grid-cols-1')}>
