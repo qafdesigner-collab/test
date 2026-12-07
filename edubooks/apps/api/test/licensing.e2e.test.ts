@@ -73,7 +73,14 @@ describe('Phase 3 — products, orders & licensing rules', () => {
       expect(o.status).toBe(201);
       expect((await sales.post(`/api/commerce/orders/${o.body.id}/fulfil`)).status).toBe(403); // only publisher admins issue licences
       expect((await admin.post(`/api/commerce/orders/${o.body.id}/fulfil`)).status).toBe(409); // must be confirmed first
-      await sales.post(`/api/commerce/orders/${o.body.id}/confirm`);
+      // only the super admin confirms; the super admin was told the order is waiting
+      expect((await sales.post(`/api/commerce/orders/${o.body.id}/confirm`)).status).toBe(403);
+      const bell = (await admin.get('/api/notifications')).body; const items = bell.items ?? bell;
+      expect(items.some((n: any) => n.title === `Order ${o.body.orderNo} waiting for your confirmation` && n.link === `/admin/orders/${o.body.id}`)).toBe(true);
+      expect((await admin.post(`/api/commerce/orders/${o.body.id}/confirm`)).status).toBe(201);
+      // a confirmed order: the sales team cannot cancel it or edit it
+      expect((await sales.post(`/api/commerce/orders/${o.body.id}/cancel`)).status).toBe(403);
+      expect((await sales.patch(`/api/commerce/orders/${o.body.id}`).send({ notes: 'x' })).status).toBe(409);
       const f = await admin.post(`/api/commerce/orders/${o.body.id}/fulfil`);
       expect(f.body.seatsIssued).toBe(6);
       expect((await admin.post(`/api/commerce/orders/${o.body.id}/fulfil`)).status).toBe(409);
@@ -220,7 +227,7 @@ describe('Phase 3 — products, orders & licensing rules', () => {
       const adj = await admin.post('/api/licensing/adjustments').send({ schoolId, academicYearId: ay2, productVersionId: englishVersion, seatType: 'TEACHER', quantity: 2, kind: 'COMPLIMENTARY', reason: 'Free teacher copies' });
       expect(adj.status).toBe(201);
       const o = (await sales.post('/api/commerce/orders').send({ schoolId, academicYearId: ay2, type: 'RENEWAL', lines: [{ productVersionId: bundleVersion, studentQty: 5, teacherQty: 0 }] })).body;
-      await sales.post(`/api/commerce/orders/${o.id}/confirm`); await admin.post(`/api/commerce/orders/${o.id}/fulfil`);
+      await admin.post(`/api/commerce/orders/${o.id}/confirm`); await admin.post(`/api/commerce/orders/${o.id}/fulfil`);
       const dash = (await principal.get('/api/school/overview')).body.licences;
       expect(dash.students.available).toBe(5);
       expect(dash.teachers.available).toBe(2);

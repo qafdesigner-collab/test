@@ -33,10 +33,11 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
           {o.notes && <p className="mt-1 text-sm text-slate-600">{o.notes}</p>}</div>
         <div className="flex gap-2">
           {o.status !== 'CANCELLED' && <Button variant="secondary" onClick={() => printOrderDocument(o, company, brand)}><Printer className="size-4" />{['CONFIRMED', 'FULFILLED'].includes(o.status) ? 'Print invoice' : 'Print quotation'}</Button>}
-          {o.status === 'DRAFT' && <Button onClick={() => act.mutate('confirm')} loading={act.isPending}><BadgeCheck className="size-4" />Confirm order</Button>}
+          {o.status === 'DRAFT' && hasRole(me, 'PUBLISHER_ADMIN') && <Button onClick={() => act.mutate('confirm')} loading={act.isPending}><BadgeCheck className="size-4" />Confirm order</Button>}
+          {o.status === 'DRAFT' && !hasRole(me, 'PUBLISHER_ADMIN') && <span className="self-center text-sm text-amber-700">⏳ Waiting for the super admin to confirm this order.</span>}
           {o.status === 'CONFIRMED' && hasRole(me, 'PUBLISHER_ADMIN') && <Button variant="success" onClick={() => setDlg('fulfil')}><KeyRound className="size-4" />Issue licences</Button>}
           {o.status === 'CONFIRMED' && !hasRole(me, 'PUBLISHER_ADMIN') && <span className="text-sm text-slate-500">Waiting for a publisher admin to issue licences.</span>}
-          {['DRAFT', 'CONFIRMED'].includes(o.status) && <Button variant="ghost" onClick={() => setDlg('cancel')}><XCircle className="size-4" />Cancel</Button>}
+          {(o.status === 'DRAFT' || (o.status === 'CONFIRMED' && hasRole(me, 'PUBLISHER_ADMIN'))) && <Button variant="ghost" onClick={() => setDlg('cancel')}><XCircle className="size-4" />Cancel</Button>}
         </div>
       </div>
       <Card className="flex flex-wrap gap-6 p-5 text-sm">{steps.map(([label, at]) => (

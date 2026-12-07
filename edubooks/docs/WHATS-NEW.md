@@ -1,3 +1,11 @@
+# What's new in Knowledge Gate 1.4.75
+
+## ✅ Only the super admin confirms orders
+- The sales team still **creates orders** (and can change or cancel them while they are drafts), but **cannot confirm them**. On the order page they see **“⏳ Waiting for the super admin to confirm this order.”**
+- When a salesperson creates an order, the super admin gets a 🔔 notification — **“Order … waiting for your confirmation”** — that opens the order. Check it and click **Confirm order**.
+- Once an order is confirmed, only the super admin can cancel it. Issuing licences stays with the super admin, as before.
+- In **Orders**, the status filter **draft — waiting for confirmation** lists every order still to be confirmed.
+
 # What's new in Knowledge Gate 1.4.74
 
 ## 🤝 Sales team: demo schools only — and “make it a customer” requests

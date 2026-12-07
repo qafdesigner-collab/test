@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { NotificationsService } from '../notifications/notifications.service';
 import { and, asc, count, desc, eq, ilike, inArray, max, or, sql, SQL } from 'drizzle-orm';
 import { DbService } from '../db/db.service';
 import { qc } from '../db/qualify';
@@ -9,11 +10,11 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { CreateOrderDto, CreateProductDto, OrderLineDto, OrderQuery, ProductQuery, UpdateOrderDto, UpdateProductDto, UpdateVersionDto } from './commerce.dto';
 
-import { assertMySchool, mySchoolIdIn } from '../common/sales-scope';
+import { assertMySchool, mySchoolIdIn, salesOnly } from '../common/sales-scope';
 
 @Injectable()
 export class CommerceService {
-  constructor(private readonly db: DbService, private readonly audit: AuditService) {}
+  constructor(private readonly db: DbService, private readonly audit: AuditService, private readonly notifications: NotificationsService) {}
   private get q() { return this.db.q; }
   private get pub() { return this.db.ctx.publisherId; }
 
@@ -242,6 +243,13 @@ export class CommerceService {
     }).returning();
     await this.q.insert(orderLines).values(lines.map((l) => ({ ...l, publisherId: this.pub, schoolId: school.id, orderId: o.id })));
     await this.audit.log('commerce.order.create', 'order', o.id, `Created ${dto.type.toLowerCase()} order ${orderNo} for ${school.name}`, undefined, { ...o, lines }, school.id);
+    if (salesOnly(this.db.ctx)) {
+      // the super admin confirms it: tell them a new order is waiting
+      const { rows: admins } = await this.q.execute(sql`SELECT u.id FROM users u JOIN user_roles r ON r.user_id = u.id AND r.role = 'PUBLISHER_ADMIN' WHERE u.school_id IS NULL AND u.status = 'ACTIVE'`);
+      const { rows: [me] } = await this.q.execute(sql`SELECT display_name FROM users WHERE id = ${this.db.ctx.userId}`) as any;
+      await this.notifications.notify(admins as any[], { kind: 'ORDER_TO_CONFIRM', title: `Order ${orderNo} waiting for your confirmation`,
+        body: `${me?.display_name ?? 'The sales team'} created a ${dto.type.toLowerCase()} order for ${school.name}.`, link: `/admin/orders/${o.id}` }, { schoolId: null }).catch(() => undefined);
+    }
     return o;
   }
 
@@ -294,6 +302,7 @@ export class CommerceService {
   async cancelOrder(id: string) {
     const o = await this.order(id);
     if (!['DRAFT', 'CONFIRMED'].includes(o.status)) throw new ConflictException('Fulfilled orders cannot be cancelled — licences were already issued. Use an adjustment or revoke seats.');
+    if (o.status === 'CONFIRMED' && salesOnly(this.db.ctx)) throw new ForbiddenException('This order is confirmed. Only the super admin can cancel it now.');
     await this.q.update(orders).set({ status: 'CANCELLED', cancelledAt: new Date() }).where(eq(orders.id, id));
     await this.audit.log('commerce.order.cancel', 'order', id, `Cancelled order ${o.orderNo}`, undefined, undefined, o.schoolId);
     return { ok: true };

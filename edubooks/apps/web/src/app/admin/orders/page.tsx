@@ -63,7 +63,7 @@ function OrdersPage() {
     <div className="space-y-6">
       <PageHeader title="Orders" sub="Book sales to schools. Fulfilling an order issues its student and teacher seats."><Button onClick={() => router.push('/admin/orders?new=1')}><Plus className="size-4" />New order</Button></PageHeader>
       <Select className="w-48" aria-label="Status" value={f.status} onChange={(e) => setF({ status: e.target.value, page: 1 })}>
-        <option value="">All statuses</option>{['DRAFT', 'CONFIRMED', 'FULFILLED', 'CANCELLED'].map((s) => <option key={s} value={s}>{s.toLowerCase()}</option>)}</Select>
+        <option value="">All statuses</option>{['DRAFT', 'CONFIRMED', 'FULFILLED', 'CANCELLED'].map((s) => <option key={s} value={s}>{s === 'DRAFT' ? 'draft — waiting for confirmation' : s.toLowerCase()}</option>)}</Select>
       {q.error ? <ErrorBox error={q.error} /> : !q.data ? <PageLoader /> : !q.data.items.length ? <EmptyState icon={<Receipt className="size-10" />} title="No orders" /> : (
         <>
           <Table head={['Order', 'School', 'Type', 'Year', 'Seats', 'Value', 'Created', 'Status']}>

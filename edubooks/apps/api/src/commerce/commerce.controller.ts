@@ -30,7 +30,8 @@ export class CommerceController {
   @Roles(...SALES) @Post('orders') createOrder(@Body() d: CreateOrderDto) { return this.svc.createOrder(d); }
   @Roles(...SALES) @Get('orders/:id') order(@Param('id', Id()) id: string) { return this.svc.getOrder(id); }
   @Roles(...SALES) @Patch('orders/:id') updOrder(@Param('id', Id()) id: string, @Body() d: UpdateOrderDto) { return this.svc.updateOrder(id, d); }
-  @Roles(...SALES) @Post('orders/:id/confirm') confirm(@Param('id', Id()) id: string) { return this.svc.confirmOrder(id); }
+  /** Only the super admin confirms an order; the sales team creates and edits drafts. */
+  @Roles('PUBLISHER_ADMIN') @Post('orders/:id/confirm') confirm(@Param('id', Id()) id: string) { return this.svc.confirmOrder(id); }
   @Roles(...SALES) @Post('orders/:id/cancel') cancel(@Param('id', Id()) id: string) { return this.svc.cancelOrder(id); }
   /** Issuing licences is restricted to publisher admins. */
   @Roles('PUBLISHER_ADMIN') @Post('orders/:id/fulfil') fulfil(@Param('id', Id()) id: string) { return this.svc.fulfilOrder(id); }
