@@ -121,18 +121,38 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
     window.addEventListener('message', on); return () => window.removeEventListener('message', on);
   }, []);
 
-  const readable = (x: any) => x.hasPdf || (x.flipbook && x.type !== 'CD' && x.type !== 'MOBILE_APP');
-  const noBook = comps.length > 0 && !comps.some(readable);
-  // Default part: the first book to read (pages or a flipbook — never a CD or app); resume at last page read.
-  // With no such book, the start screen lets the reader choose a part (CD, app, resources…).
+  // A book opens on its start screen: every part (Student Book, Teacher Guide, Workbook, Danglers, CD…) as a big button.
+  // A link to one part (e.g. from homework) opens that part straight away; resume at the last page read.
   useEffect(() => {
     if (!b || compId || home) return;
     const wanted = initial?.componentId && comps.find((x) => x.id === initial.componentId);
-    const c = wanted || comps.find(readable) || (comps.length === 1 && comps[0].type !== 'CD' && comps[0].type !== 'MOBILE_APP' ? comps[0] : undefined);
-    if (c) { setCompId(c.id); setPage(wanted && initial?.page ? initial.page : c.progress?.lastPage ?? 1); }
+    if (wanted) { setCompId(wanted.id); setPage(initial?.page ?? wanted.progress?.lastPage ?? 1); }
     else if (comps.length) setHome(true);
   }, [b, compId, comps, home]); // eslint-disable-line react-hooks/exhaustive-deps
-  const choosePart = (c: any) => { setHome(false); setCompId(c.id); setPage(c.progress?.lastPage ?? 1); };
+  // opening a part from the start screen adds a step to the browser history, so Back (the arrow or the browser's) returns to it
+  const partUrl = (id?: string) => { const u = new URL(window.location.href); u.searchParams.delete('page'); if (id) u.searchParams.set('component', id); else u.searchParams.delete('component'); return u.pathname + u.search; };
+  const pushedPart = useRef(false);
+  const choosePart = (c: any) => {
+    try {
+      if (home) { window.history.pushState({ kgPart: c.id }, '', partUrl(c.id)); pushedPart.current = true; }
+      else window.history.replaceState(window.history.state, '', partUrl(c.id));
+    } catch { /* the address only */ }
+    setHome(false); setCompId(c.id); setPage(c.progress?.lastPage ?? 1);
+  };
+  const showParts = () => {
+    if (home) return;
+    if (pushedPart.current) { pushedPart.current = false; window.history.back(); return; } // the popstate below shows the parts
+    try { window.history.replaceState(window.history.state, '', partUrl()); } catch { /* the address only */ }
+    setHome(true);
+  };
+  useEffect(() => {
+    const on = () => {
+      const id = new URLSearchParams(window.location.search).get('component');
+      const c = id && comps.find((x) => x.id === id);
+      if (c) { setHome(false); setCompId(c.id); } else { pushedPart.current = false; setHome(true); }
+    };
+    window.addEventListener('popstate', on); return () => window.removeEventListener('popstate', on);
+  }, [comps]);
 
   // Load the PDF of the selected part (short-lived signed URL).
   useEffect(() => {
@@ -269,7 +289,9 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
     <div ref={shell} className={cn('flex h-screen flex-col', kid ? 'bg-amber-50' : 'bg-slate-100')}>
       {preview && <div className="flex items-center gap-2 bg-violet-600 px-3 py-1.5 text-sm font-medium text-white">👁 Student preview — this is how students see this book.<span className="flex-1" /><button onClick={() => window.close()} className="rounded bg-white/20 px-2 py-0.5 hover:bg-white/30">Close preview</button></div>}
       <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white/90 px-3 py-2 backdrop-blur">
-        <Link href={backHref} className={btn} aria-label="Back" onClick={(e) => {
+        <Link href={backHref} className={btn} aria-label={!home && comps.length > 0 ? 'Back to all parts' : 'Back'} onClick={(e) => {
+          // inside a part: back to the book's start screen (all its parts)
+          if (!home && comps.length > 0) { e.preventDefault(); showParts(); return; }
           // back to the page the reader was opened from (e.g. the book builder), when it was a page of this site
           try { if (window.history.length > 1 && document.referrer.startsWith(window.location.origin) && !document.referrer.includes('/login')) { e.preventDefault(); router.back(); } } catch { /* use the link */ }
         }}><ArrowLeft className="size-5" /></Link>
@@ -331,7 +353,7 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
         {toc && (
           <aside className="w-72 shrink-0 overflow-y-auto border-r border-slate-200 bg-white p-3 text-sm max-md:absolute max-md:inset-y-14 max-md:left-0 max-md:z-20 max-md:shadow-xl">
             <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Contents</p>
-            {(comps.length > 1 || noBook) && <button onClick={() => setHome(true)} aria-pressed={home}
+            {comps.length > 0 && <button onClick={showParts} aria-pressed={home}
               className={cn('mb-2 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left font-medium', home ? 'bg-brand-50 text-brand-800' : 'hover:bg-slate-50')}>▦ All parts</button>}
             {comps.map((c) => (
               <div key={c.id} className="mb-2">
@@ -439,7 +461,7 @@ function UnitBar({ units, current, onPick, loading, kid, cd, home }: { units: { 
 const PART_ICON: Record<string, string> = { STUDENT_BOOK: '📘', HOMEWORK_BOOK: '📒', WORKBOOK: '📗', TEACHER_GUIDE: '📕', FLASHCARDS: '🃏', TEACHER_CARDS: '🃏', DANGLERS: '🎏', POSTERS: '🖼️', CD: '💿', MOBILE_APP: '📱', OTHER: '📎' };
 const PART_TONE = ['from-sky-500 to-indigo-500', 'from-emerald-500 to-teal-600', 'from-orange-400 to-pink-500', 'from-violet-500 to-fuchsia-500', 'from-amber-400 to-orange-500', 'from-cyan-500 to-blue-600'];
 function PartMenu({ parts, title, onOpen, kid, current }: { parts: any[]; title: string; onOpen: (c: any) => void; kid?: boolean; current?: string }) {
-  const what = (c: any) => c.type === 'MOBILE_APP' ? 'Mobile app' : c.type === 'CD' ? (c.flipbook ? 'CD · Play' : 'CD') : c.flipbook ? 'Flipbook' : c.hasPdf ? (c.pageCount ? `${c.pageCount} pages` : 'Book') : 'Resources';
+  const what = (c: any) => c.progress && c.pageCount ? `Continue · ${Math.min(100, Math.round((c.progress.maxPage / c.pageCount) * 100))}%` : c.type === 'MOBILE_APP' ? 'Mobile app' : c.type === 'CD' ? (c.flipbook ? 'CD · Play' : 'CD') : c.flipbook ? 'Flipbook' : c.hasPdf ? (c.pageCount ? `${c.pageCount} pages` : 'Book') : 'Resources';
   return (
     <div className="m-auto w-full max-w-5xl py-6">
       <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</p>

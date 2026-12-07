@@ -1,3 +1,11 @@
+# What's new in Knowledge Gate 1.4.78
+
+## 📚 Every book opens on "What would you like to open?"
+- Opening any book now shows a big button for **every part**: Student Book, Teacher Guide, Workbook, Flashcards, Danglers, CD, App… Click one to open it. A part already started shows how far you got (e.g. **Continue · 40%**).
+- **Back** (the ← arrow or the browser's Back) inside a part returns to these buttons; Back on the buttons leaves the book as before.
+- **▦ All parts** at the top of the Contents list does the same.
+- A link to a part (e.g. homework "read page 12") still opens that part straight away.
+
 # What's new in Knowledge Gate 1.4.77
 
 ## 📚 Opening a book: choose the part you want
