@@ -50,6 +50,13 @@ export class CreateEditionDto {
 }
 export class UpdateEditionDto extends PartialType(PickType(CreateEditionDto, ['label', 'editionYear', 'notes'] as const)) {}
 
+/** Where the die line sits on a page, in 0–1 units of the page. */
+export class DieBoxDto {
+  @ApiProperty() @IsNumber() @Min(-1) @Max(2) x: number;
+  @ApiProperty() @IsNumber() @Min(-1) @Max(2) y: number;
+  @ApiProperty() @IsNumber() @Min(0.02) @Max(3) w: number;
+  @ApiProperty() @IsNumber() @Min(0.02) @Max(3) h: number;
+}
 /** The cutting outline of cards and danglers: white inside the shape, see-through outside; placed on the page in 0–1 units. */
 export class DieLineDto {
   @ApiProperty() @IsString() @Matches(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/) @MaxLength(1_500_000) mask: string;
@@ -60,6 +67,8 @@ export class DieLineDto {
   /** back pages (2, 4, 6…) use the die line turned over, as printed */
   @ApiPropertyOptional() @IsOptional() @IsBoolean() mirrorBack?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) name?: string;
+  /** back pages (2, 4, 6…) when their shape sits somewhere else on the page than on the front pages */
+  @ApiPropertyOptional({ type: DieBoxDto }) @IsOptional() @ValidateNested() @Type(() => DieBoxDto) back?: DieBoxDto;
 }
 
 export class CreateComponentDto {

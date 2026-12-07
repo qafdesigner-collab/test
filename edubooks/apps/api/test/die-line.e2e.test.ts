@@ -18,6 +18,11 @@ describe('Die lines for danglers, and page elements in a new edition', () => {
     expect(r.status).toBe(200); expect(r.body.dieLine).toMatchObject(dl);
     expect((await admin.patch(`/api/publishing/components/${comp.id}`).send({ dieLine: { ...dl, mask: 'data:image/svg+xml;base64,AAAA' } })).status).toBe(400);
     expect((await admin.patch(`/api/publishing/components/${comp.id}`).send({ dieLine: { ...dl, w: 0 } })).status).toBe(400);
+    // back pages can have their own place on the page
+    const withBack = await admin.patch(`/api/publishing/components/${comp.id}`).send({ dieLine: { ...dl, back: { x: 0.12, y: 0.05, w: 0.8, h: 0.6 } } });
+    expect(withBack.status).toBe(200); expect(withBack.body.dieLine.back).toEqual({ x: 0.12, y: 0.05, w: 0.8, h: 0.6 });
+    expect((await admin.patch(`/api/publishing/components/${comp.id}`).send({ dieLine: { ...dl, back: { x: 0.1, y: 0.1, w: 9, h: 0.5 } } })).status).toBe(400);
+    expect((await admin.patch(`/api/publishing/components/${comp.id}`).send({ dieLine: dl })).status).toBe(200);
     const ed = (await admin.get(`/api/publishing/editions/${pkg.editionId}`)).body.components.find((c: any) => c.id === comp.id);
     expect(ed.dieLine.x).toBe(0.1);
   });

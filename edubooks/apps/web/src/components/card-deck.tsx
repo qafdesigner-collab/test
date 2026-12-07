@@ -90,13 +90,16 @@ function cutShape(c: HTMLCanvasElement): HTMLCanvasElement | null {
   return t;
 }
 
-/** Cuts a page on the publisher's die line. Back pages (2, 4, 6…) use the line turned over when `mirrorBack` is on. */
+/**
+ * Cuts a page on the publisher's die line. Back pages (2, 4, 6…) use their own place when one was set (else the same
+ * place as the front), with the outline turned over when `mirrorBack` is on.
+ */
 function cutDie(c: HTMLCanvasElement, mask: HTMLImageElement, d: DieLine, page: number): HTMLCanvasElement {
-  const flip = d.mirrorBack !== false && page % 2 === 0;
-  const x = flip ? 1 - d.x - d.w : d.x;
-  const t = document.createElement('canvas'); t.width = Math.max(2, Math.round(d.w * c.width)); t.height = Math.max(2, Math.round(d.h * c.height));
+  const backPage = page % 2 === 0; const flip = d.mirrorBack !== false && backPage;
+  const b = backPage && d.back ? d.back : d;
+  const t = document.createElement('canvas'); t.width = Math.max(2, Math.round(b.w * c.width)); t.height = Math.max(2, Math.round(b.h * c.height));
   const ctx = t.getContext('2d')!;
-  ctx.drawImage(c, -x * c.width, -d.y * c.height);
+  ctx.drawImage(c, -b.x * c.width, -b.y * c.height);
   ctx.globalCompositeOperation = 'destination-in';
   if (flip) { ctx.translate(t.width, 0); ctx.scale(-1, 1); }
   ctx.drawImage(mask, 0, 0, t.width, t.height);

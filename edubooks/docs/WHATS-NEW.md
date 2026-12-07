@@ -1,3 +1,11 @@
+# What's new in Knowledge Gate 1.4.71
+
+## ✂️ Die line now fits the back of the dangler too
+- The back of a dangler was cut in the wrong place — the die line was moved to the other side of the page. Back pages (2, 4, 6…) now use **the same place as the front**, so the cut fits.
+- If a back page has its shape somewhere else, open **✂️ Die line**, choose **Back pages** and drag the die line onto the back shape — front and back each keep their own place. **Same place as the front** puts it back.
+- **👁 See the cut** works on back pages too, so you can check both sides before saving.
+- “Turn the die line over (mirror image)” only flips the outline itself now (for shapes that are not the same left and right); switch it off if your back shape is not mirrored.
+
 # What's new in Knowledge Gate 1.4.70
 
 ## ✂️ Die lines for danglers — the exact cut shape
