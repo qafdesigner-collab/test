@@ -252,16 +252,18 @@ function OptimiseCard() {
     <li className="flex items-start gap-2 text-sm">{ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />}<span>{label}</span></li>);
   return (
     <Card className="overflow-hidden">
-      <div className="flex flex-wrap items-center gap-4 bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 p-5 text-white">
-        <span className="grid size-12 place-items-center rounded-2xl bg-white/20 text-2xl shadow-inner" aria-hidden>⚡</span>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-bold">Optimise website</h2>
-          <p className="text-sm text-white/85">Makes the whole site lighter and quicker. Your books, users and work are never deleted.</p>
+      <div className="flex flex-col gap-4 bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 p-5 text-white sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-4">
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/20 text-2xl shadow-inner" aria-hidden>⚡</span>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold">Optimise website</h2>
+            <p className="text-sm text-white/85">Makes the whole site lighter and quicker. Your books, users and work are never deleted.</p>
+          </div>
         </div>
         {running
           ? <Button variant="secondary" loading={busy} onClick={() => call('/system/optimise/stop')}>Stop</Button>
           : <button type="button" disabled={busy} onClick={() => call('/system/optimise/run')}
-              className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 font-bold text-indigo-700 shadow-[0_6px_0_rgba(0,0,0,0.15)] transition hover:-translate-y-0.5 disabled:opacity-60">
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-6 py-3 font-bold text-indigo-700 shadow-[0_6px_0_rgba(0,0,0,0.15)] transition hover:-translate-y-0.5 disabled:opacity-60">
               {busy ? <Loader2 className="size-5 animate-spin" /> : <span aria-hidden>⚡</span>}Optimise now</button>}
       </div>
       <div className="space-y-4 p-5">
@@ -286,7 +288,7 @@ function OptimiseCard() {
         {j?.finishedAt && !running && (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
             <div className="font-semibold">{j.stopped ? 'Stopped' : j.error ? 'Finished with a problem' : 'Done'} · {fmtDate(j.finishedAt)}</div>
-            <ul className="mt-1 list-inside list-disc space-y-0.5">
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
               <li>{j.done} {j.done === 1 ? 'file' : 'files'} checked, {size(j.before - j.after)} saved{j.failed ? ` (${j.failed} could not be changed and were kept as they are)` : ''}</li>
               <li>{j.junkFiles} leftover {j.junkFiles === 1 ? 'file' : 'files'} removed ({size(j.junkBytes)})</li>
               <li>{j.sessions} old sign-ins, {j.notifications} old notifications and {j.messages} sent messages cleared</li>
@@ -296,9 +298,14 @@ function OptimiseCard() {
         {d.biggest.length > 0 && (
           <details className="text-sm">
             <summary className="cursor-pointer font-semibold text-slate-700">Biggest files</summary>
-            <table className="mt-2 w-full"><tbody className="divide-y divide-slate-100">
-              {d.biggest.map((b: any, i: number) => <tr key={i}><td className="max-w-0 truncate py-1.5 pr-3 text-slate-700" title={b.name}>{b.name}</td><td className="whitespace-nowrap py-1.5 text-right tabular-nums">{size(b.size)}</td><td className="w-28 py-1.5 pl-3 text-xs">{b.optimized ? <span className="text-emerald-700">made smaller</span> : <span className="text-slate-400">—</span>}</td></tr>)}
-            </tbody></table>
+            <ul className="mt-2 divide-y divide-slate-100">
+              {d.biggest.map((b: any, i: number) => (
+                <li key={i} className="flex items-center gap-3 py-1.5">
+                  <span className="min-w-0 flex-1 truncate text-slate-700" title={b.name}>{b.name}</span>
+                  <span className="shrink-0 tabular-nums">{size(b.size)}</span>
+                  <span className="w-24 shrink-0 text-right text-xs">{b.optimized ? <span className="text-emerald-700">made smaller</span> : <span className="text-slate-400">—</span>}</span>
+                </li>))}
+            </ul>
           </details>)}
         <p className="text-xs text-slate-500">What it does: removes pieces of uploads that never finished; clears sign-ins that ended, notifications read more than 90 days ago and messages sent more than 30 days ago; refreshes database statistics; and makes older PDFs, photos and videos smaller (the original is kept when that does not save at least 10%).</p>
         {err ? <ErrorBox error={err} /> : null}
