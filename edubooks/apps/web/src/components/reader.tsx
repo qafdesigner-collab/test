@@ -474,7 +474,6 @@ function PartMenu({ parts, title, onOpen, kid, current }: { parts: any[]; title:
   if (!main) return null;
   const p = pct(main);
   const action = main.progress ? '▶ Continue reading' : main.hasPdf || main.flipbook ? '▶ Open the book' : '▶ Open';
-  const cols = Math.min(5, others.length);
   return (
     <div className="m-auto w-full max-w-5xl px-4 py-6 text-center">
       <p className={cn('font-black text-slate-900', kid ? 'text-3xl' : 'text-2xl')}>{title}</p>
@@ -492,9 +491,9 @@ function PartMenu({ parts, title, onOpen, kid, current }: { parts: any[]; title:
           <span className="mt-1 rounded-full bg-white px-6 py-2.5 text-lg font-black text-slate-900 shadow-[0_6px_0_rgba(0,0,0,0.15)]">{action}</span>
         </span>
       </button>
-      {others.length > 0 && <div className={cn('mt-7 grid gap-4 sm:gap-5', cols === 1 ? 'mx-auto max-w-[15rem] grid-cols-1' : cols === 2 ? 'mx-auto max-w-lg grid-cols-2' : 'grid-cols-2', cols >= 3 && 'sm:grid-cols-3', cols >= 4 && 'lg:grid-cols-4', cols >= 5 && 'lg:grid-cols-5')}>
+      {others.length > 0 && <div className="mt-7 flex flex-wrap justify-center gap-4 sm:gap-5">
         {others.map((c, i) => (
-          <div key={c.id} className={cn('animate-[kg-rise_.7s_cubic-bezier(.34,1.56,.64,1)_backwards] [perspective:600px]', others.length % 2 === 1 && i === others.length - 1 && cols > 1 && 'col-span-2 sm:col-span-1')} style={{ animationDelay: `${(i + 1) * 0.1}s` }}>
+          <div key={c.id} className="w-[calc(50%-0.5rem)] animate-[kg-rise_.7s_cubic-bezier(.34,1.56,.64,1)_backwards] [perspective:600px] sm:w-[calc(33.333%-0.84rem)] lg:w-[calc(20%-1rem)]" style={{ animationDelay: `${(i + 1) * 0.1}s` }}>
             <button onClick={() => onOpen(c)} aria-label={`Open ${c.title}`} style={clay(g(c))}
               className={cn('group relative flex size-full min-h-40 flex-col items-center justify-center gap-1 rounded-[2rem] px-3 py-5 text-white transition duration-300 hover:[transform:rotateX(10deg)_translateY(-8px)]', ring, c.id === current && 'ring-4 ring-white')}>
               {gloss}

@@ -1,3 +1,8 @@
+# What's new in Knowledge Gate 1.4.83
+
+## 🎯 Book start screen: part tiles always centred
+- The tiles under the big banner are now **always in the middle**, however many parts a book has (2, 3, 4 or more). A last row that is not full is centred too.
+
 # What's new in Knowledge Gate 1.4.82
 
 ## 🌈 Book start screen: big gradient banner and a row of clay tiles
