@@ -41,7 +41,7 @@ export function configureApp(app: INestApplication) {
   const ex = app as NestExpressApplication;
   ex.set('trust proxy', 1);
   ex.disable('x-powered-by');
-  ex.use(json({ limit: '2mb' }));
+  ex.use(json({ limit: '3mb' })); // a 2 MB photo sent as base64 is about 2.8 MB
   ex.use(urlencoded({ extended: false, limit: '100kb' }));
   ex.use(securityHeaders);
   if (process.env.NODE_ENV !== 'test') ex.use(accessLog);

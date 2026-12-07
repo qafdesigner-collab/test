@@ -21,7 +21,7 @@ async function shrink(file: File): Promise<string> {
     const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
     c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
     let q = 0.82; let out = c.toDataURL('image/jpeg', q);
-    while (out.length > 1_300_000 && q > 0.4) { q -= 0.12; out = c.toDataURL('image/jpeg', q); }
+    while (out.length > 2_700_000 && q > 0.4) { q -= 0.12; out = c.toDataURL('image/jpeg', q); }
     return out;
   } finally { URL.revokeObjectURL(url); }
 }

@@ -1,3 +1,4 @@
+import { checkUploadSize } from '../common/upload-limits';
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, Module, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
@@ -25,7 +26,7 @@ const MAX_IMAGES = 8;
 const IMAGE = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/;
 const REACTIONS = ['❤️', '👏', '😊', '🎉', '⭐'];
 
-class UploadDto { @IsString() @MaxLength(1_400_000) image!: string; }
+class UploadDto { @IsString() @MaxLength(3_100_000) image!: string; } // a photo of up to 2 MB as base64 (the size itself is checked after decoding)
 class PostDto {
   @IsOptional() @IsUUID() classId?: string | null;
   @IsOptional() @IsIn(['POST', 'EVENT']) kind?: 'POST' | 'EVENT';
@@ -125,7 +126,8 @@ export class TimelineService {
   async upload(image: string) {
     const m = IMAGE.exec(image); if (!m) throw new BadRequestException('Send a JPEG, PNG or WebP picture');
     const buf = Buffer.from(m[2], 'base64');
-    if (buf.length < 100 || buf.length > 1_000_000) throw new BadRequestException('Each picture must be smaller than 1 MB');
+    if (buf.length < 100) throw new BadRequestException('This picture is empty');
+    checkUploadSize(buf.length, `image/${m[1]}`);
     const ok = m[1] === 'jpeg' ? buf[0] === 0xff && buf[1] === 0xd8 : m[1] === 'png' ? buf[0] === 0x89 && buf[1] === 0x50 : buf.subarray(8, 12).toString() === 'WEBP';
     if (!ok) throw new BadRequestException('This is not a picture');
     const key = `${this.ctx.publisherId}/timeline/${this.ctx.schoolId}/${this.ctx.userId}-${randomBytes(8).toString('hex')}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`;

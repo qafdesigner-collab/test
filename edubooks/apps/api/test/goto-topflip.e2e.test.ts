@@ -40,3 +40,16 @@ describe('Top flip and “go to page” elements', () => {
     await editor.delete(`/api/reader/hotspots/${d.body.id}`);
   });
 });
+
+describe('School timeline photos follow the 2 MB photo limit', () => {
+  let app: any; let teacher: any;
+  beforeAll(async () => { app = await createApp(); teacher = await login(app, 'teacher1', 'Teacher@12345', 'SUN01'); });
+  afterAll(async () => { await app.close(); });
+  const jpeg = (bytes: number) => `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(bytes - 4, 7)]).toString('base64')}`;
+  it('a 1.5 MB photo is accepted, a 2.1 MB photo is refused with a clear message', async () => {
+    const ok = await teacher.post('/api/timeline/uploads').send({ image: jpeg(1.5 * 1048576) });
+    expect(ok.status).toBe(200);
+    const big = await teacher.post('/api/timeline/uploads').send({ image: jpeg(Math.round(2.1 * 1048576)) });
+    expect(big.status).toBe(413); expect(big.body.message).toMatch(/Photos can be up to 2 MB/);
+  });
+});

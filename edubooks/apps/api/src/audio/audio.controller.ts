@@ -1,3 +1,4 @@
+import { UPLOAD_LIMITS, checkUploadSize } from '../common/upload-limits';
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -17,7 +18,7 @@ import { LmsModule } from '../lms/lms.module';
 import { AssetsService } from '../storage/assets.service';
 import { StorageModule } from '../storage/storage.module';
 
-const MAX_BYTES = 8 * 1048576; // ~8 minutes of voice
+const MAX_BYTES = UPLOAD_LIMITS.audio; // 10 MB: about 10 minutes of voice
 /** Recorded audio formats: what browsers' MediaRecorder produces, plus common phone formats. */
 const AUDIO: { ext: string; mime: string; sniff: (h: Buffer) => boolean }[] = [
   { ext: 'webm', mime: 'audio/webm', sniff: (h) => h[0] === 0x1a && h[1] === 0x45 && h[2] === 0xdf && h[3] === 0xa3 },
@@ -43,7 +44,8 @@ export class AudioService {
       if (!this.db.ctx.schoolId) throw new ForbiddenException('Recordings belong to a school account');
       if (d.kind === 'FEEDBACK' && !this.access.is('TEACHER') && !this.access.is('SCHOOL_ADMIN')) throw new ForbiddenException('Only teachers record feedback');
       if (d.kind === 'ENTRY' && !this.access.is('STUDENT')) throw new ForbiddenException('Only students record competition entries');
-      if (!file.size || file.size > MAX_BYTES) throw new BadRequestException('The recording is empty or too long');
+      if (!file.size) throw new BadRequestException('The recording is empty');
+      checkUploadSize(file.size, file.mimetype || 'audio/webm');
       const fd = await fs.promises.open(file.path, 'r'); const head = Buffer.alloc(16);
       await fd.read(head, 0, 16, 0); await fd.close();
       const type = AUDIO.find((a) => a.sniff(head));
@@ -103,7 +105,7 @@ export class AudioController {
   constructor(private readonly svc: AudioService, private readonly db: DbService) {}
 
   @Roles('SCHOOL_ADMIN', 'TEACHER', 'PARENT', 'STUDENT') @ManualTx() @Post()
-  @UseInterceptors(FileInterceptor('file', { storage: diskStorage({ destination: appTmp('uploads'), filename: (_r: any, _f: any, cb: any) => cb(null, randomBytes(16).toString('hex')) }), limits: { fileSize: MAX_BYTES, files: 1 } }))
+  @UseInterceptors(FileInterceptor('file', { storage: diskStorage({ destination: appTmp('uploads'), filename: (_r: any, _f: any, cb: any) => cb(null, randomBytes(16).toString('hex')) }), limits: { fileSize: MAX_BYTES + 1048576, files: 1 } })) // a little over, so the clear “up to 10 MB” message is shown
   upload(@UploadedFile() file: Express.Multer.File, @Body() d: UploadDto, @Req() req: any) { return this.db.withContext(req.ctx, () => this.svc.upload(file, d)); }
 
   /** Streams a recording (with byte ranges, which phones need to play audio). */

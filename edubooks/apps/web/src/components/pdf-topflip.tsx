@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { cn } from '@/components/ui';
 import { HotspotLayer } from '@/components/hotspots';
 import { PageCanvas, type Shape } from '@/components/pdf-flip';
-import { flipSound } from '@/components/pdf-curl';
+import { flipSound, preloadFlipSound } from '@/components/pdf-curl';
 
 type PDFDoc = { numPages: number; getPage: (n: number) => Promise<any> };
 type Turn = { dir: 1 | -1; from: number; to: number; go: boolean };
@@ -28,6 +28,7 @@ export function PdfTopFlip({ doc, page, pages, onPage, shape, componentId, kid, 
   const target = Math.min(Math.max(1, page), pages);
   const [shown, setShown] = useState(target);
   const [turn, setTurn] = useState<Turn | null>(null);
+  useEffect(() => { preloadFlipSound(soundUrl); }, [soundUrl]);
   const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   useEffect(() => {
     if (target === shown) return;

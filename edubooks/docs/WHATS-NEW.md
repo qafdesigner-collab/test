@@ -1,3 +1,14 @@
+# What's new in Knowledge Gate 1.4.68
+
+## 🔊 Page-turn sound plays together with the turn
+- The flipbook's page sound used to come **after** the page had turned, sometimes 1–2 seconds late. It now starts **the moment the page starts turning** — with the arrows, a click, a swipe or by pulling a corner — and also in the top-flip (calendar) book.
+- Your own page-turn sound file is loaded once when the book opens, so it no longer waits for the file every time.
+
+## 📏 Upload limits for teachers, students and parents
+- **Photos: up to 2 MB** · **Videos: up to 10 MB** · **PDF files: up to 10 MB** · **Voice and reading recordings: up to 10 MB** · **Other files: up to 2 MB**.
+- Photos taken with a phone are made smaller automatically before they are sent, so they fit; a file that is still too big gets a clear message, e.g. “Photos can be up to 2 MB — this one is 3.4 MB.”
+- Publisher staff uploading books, covers and media keep their own, larger limits. A host can change these numbers with the settings UPLOAD_MAX_IMAGE_MB, UPLOAD_MAX_VIDEO_MB, UPLOAD_MAX_PDF_MB, UPLOAD_MAX_AUDIO_MB and UPLOAD_MAX_OTHER_MB.
+
 # What's new in Knowledge Gate 1.4.67
 
 ## 📌 Master elements: one element on every page

@@ -1,3 +1,4 @@
+import { checkUploadSize } from '../common/upload-limits';
 import { BadRequestException, ConflictException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
@@ -39,7 +40,7 @@ class EntryDto {
   @IsOptional() @Matches(/^[\w./-]{10,300}$/) imageKey?: string | null;
   @IsOptional() @IsUUID() audioId?: string | null;
 }
-class UploadDto { @IsString() @MaxLength(1_400_000) image!: string; }
+class UploadDto { @IsString() @MaxLength(3_100_000) image!: string; } // a photo of up to 2 MB as base64 (the size itself is checked after decoding)
 class VoteDto { @IsUUID() entryId!: string; }
 class PlaceDto { @IsUUID() entryId!: string; @Type(() => Number) @IsInt() @Min(1) @Max(3) place!: number; }
 class ResultsDto {
@@ -211,7 +212,8 @@ export class CompetitionsService {
   async upload(image: string) {
     const m = IMAGE.exec(image); if (!m) throw new BadRequestException('Send a JPEG, PNG or WebP picture');
     const buf = Buffer.from(m[2], 'base64');
-    if (buf.length < 100 || buf.length > 1_000_000) throw new BadRequestException('The picture must be smaller than 1 MB');
+    if (buf.length < 100) throw new BadRequestException('This picture is empty');
+    checkUploadSize(buf.length, `image/${m[1]}`);
     const ok = m[1] === 'jpeg' ? buf[0] === 0xff && buf[1] === 0xd8 : m[1] === 'png' ? buf[0] === 0x89 && buf[1] === 0x50 : buf.subarray(8, 12).toString() === 'WEBP';
     if (!ok) throw new BadRequestException('This is not a picture');
     const key = `${this.ctx.publisherId}/competitions/${this.ctx.schoolId}/${this.ctx.userId}-${randomBytes(8).toString('hex')}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`;

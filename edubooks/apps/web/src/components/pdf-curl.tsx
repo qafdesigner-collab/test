@@ -11,15 +11,36 @@ type PDFDoc = { numPages: number; getPage: (n: number) => Promise<any> };
 /** A short paper "swish" made with the browser's own sound engine (no sound file needed). */
 let audioCtx: AudioContext | null = null;
 let ownSound: HTMLAudioElement | null = null;
-/** The page-turn sound: the publisher's own file when there is one, else the built-in swish. */
+/** The publisher's own sound, decoded once in advance so it starts at the same moment as the page turn. */
+let ownBuffer: { url: string; buf: AudioBuffer | null; loading?: Promise<void> } | null = null;
+const ctxNow = () => { audioCtx ??= new (window.AudioContext || (window as any).webkitAudioContext)(); if (audioCtx.state === 'suspended') void audioCtx.resume().catch(() => undefined); return audioCtx; };
+/** Loads the page-turn sound before the first turn (call when the book opens). */
+export function preloadFlipSound(url?: string | null) {
+  if (!url || typeof window === 'undefined' || ownBuffer?.url === url) return;
+  const entry: NonNullable<typeof ownBuffer> = { url, buf: null }; ownBuffer = entry;
+  entry.loading = fetch(url, { credentials: 'include' }).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('no sound'))))
+    .then((data) => new Promise<AudioBuffer>((ok, bad) => { const c = audioCtx ?? new (window.AudioContext || (window as any).webkitAudioContext)(); audioCtx = c; c.decodeAudioData(data, ok, bad); }))
+    .then((buf) => { entry.buf = buf; }).catch(() => { /* falls back to the audio element */ });
+  try { ownSound = new Audio(url); ownSound.preload = 'auto'; ownSound.dataset.src = url; } catch { /* no audio */ }
+}
+/** The page-turn sound: the publisher's own file when there is one, else the built-in swish. Plays immediately. */
 export function flipSound(url?: string | null) {
-  if (url) { try { if (!ownSound || ownSound.dataset.src !== url) { ownSound = new Audio(url); ownSound.dataset.src = url; } const a = ownSound.cloneNode() as HTMLAudioElement; a.volume = 0.8; void a.play().catch(() => undefined); return; } catch { /* built-in below */ } }
+  if (url) {
+    try {
+      if (ownBuffer?.url === url && ownBuffer.buf) {
+        const ctx = ctxNow(); const src = ctx.createBufferSource(); src.buffer = ownBuffer.buf;
+        const g = ctx.createGain(); g.gain.value = 0.8; src.connect(g).connect(ctx.destination); src.start(); return;
+      }
+      preloadFlipSound(url);
+      if (!ownSound || ownSound.dataset.src !== url) { ownSound = new Audio(url); ownSound.dataset.src = url; }
+      const a = ownSound.cloneNode() as HTMLAudioElement; a.volume = 0.8; void a.play().catch(() => undefined); return;
+    } catch { /* built-in below */ }
+  }
   builtInSound();
 }
 function builtInSound() {
   try {
-    audioCtx ??= new (window.AudioContext || (window as any).webkitAudioContext)();
-    const ctx = audioCtx; const len = Math.floor(ctx.sampleRate * 0.45);
+    const ctx = ctxNow(); const len = Math.floor(ctx.sampleRate * 0.45);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate); const d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) { const t = i / len; d[i] = (Math.random() * 2 - 1) * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.6)), 2) * (1 - t) * 0.5; }
     const src = ctx.createBufferSource(); src.buffer = buf;
@@ -127,6 +148,7 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
   const soundRef = useRef(sound); soundRef.current = sound;
   const pageRef = useRef(page);
   const soundUrlRef = useRef(soundUrl); soundUrlRef.current = soundUrl;
+  useEffect(() => { preloadFlipSound(soundUrl); }, [soundUrl]);
   // the order of pages inside the book: a right-to-left book (Arabic, Urdu) is laid out from its last page, so it opens
   // and turns the other way; a blank leaf keeps right-hand and left-hand pages on their sides (0 = blank)
   const order = useMemo(() => {
@@ -303,11 +325,15 @@ export function PdfCurlbook({ doc, page, pages, onPage, onWide, layout, shape, c
           if (this.state === 'read' || this.state === 'fold_corner') { this.animateFlippingTo(t0, { x: r0.pageWidth, y: this.calc.getCorner() === 'bottom' ? r0.height : 0 }, false); return; }
           const t = this.calc.getPosition(); const r = this.getBoundsRect(); const y = this.calc.getCorner() === 'bottom' ? r.height : 0;
           const pulled = r.pageWidth - t.x;
-          if (t.x <= 0 || pulled > r.pageWidth * 0.12) this.animateFlippingTo(t, { x: -r.pageWidth, y }, true);
+          // a page pulled far enough turns: its sound starts now, with the turn
+          if (t.x <= 0 || pulled > r.pageWidth * 0.12) { if (soundRef.current) flipSound(soundUrlRef.current); this.animateFlippingTo(t, { x: -r.pageWidth, y }, true); }
           else this.animateFlippingTo(t, { x: r.pageWidth, y }, false);
         };
       }
-      pf.on('flip', (e: any) => { const idx = Number(e.data); const n = realOf(idx); setShownIdx(pairOf(idx)); setCurrent(n); pageRef.current = n; onPage(n); if (soundRef.current) flipSound(soundUrlRef.current); });
+      pf.on('flip', (e: any) => { const idx = Number(e.data); const n = realOf(idx); setShownIdx(pairOf(idx)); setCurrent(n); pageRef.current = n; onPage(n); });
+      // the sound starts with the turn (the 'flip' event only comes when the page has landed)
+      let was = 'read';
+      pf.on('changeState', (e: any) => { const st = String(e.data); if (st === 'flipping' && was !== 'flipping' && soundRef.current) flipSound(soundUrlRef.current); was = st; });
       flip.current = pf; setEls(made.filter((m) => m.n > 0)); setCurrent(startReal); setShownIdx(pairOf(Math.max(0, order.indexOf(startReal))));
     });
     return () => {

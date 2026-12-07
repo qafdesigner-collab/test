@@ -94,8 +94,14 @@ describe('Stickers and voice feedback, class goals, plan my week, the parents’
   it('plans the week from the book index, skipping holidays', async () => {
     const books = (await teacher.get('/api/teacher/books')).body; const book = books.find((b: any) => /English/.test(b.title ?? b.packageTitle ?? '')) ?? books[0];
     const editionId = book.editionId;
-    // next week's Wednesday is a school holiday
-    const next = new Date(); next.setUTCDate(next.getUTCDate() + ((8 - next.getUTCDay()) % 7 || 7)); const monday = next.toISOString().slice(0, 10);
+    // the first coming week without a holiday of its own (e.g. not in the winter break); its Wednesday becomes one
+    const next = new Date(); next.setUTCDate(next.getUTCDate() + ((8 - next.getUTCDay()) % 7 || 7));
+    for (let i = 0; i < 12; i++) {
+      const pre = await teacher.post('/api/teacher/plans/week/preview').send({ classId: kg, editionId, weekStart: next.toISOString().slice(0, 10), perDay: 1 });
+      if (!pre.body.days?.some((d: any) => d.holiday)) break;
+      next.setUTCDate(next.getUTCDate() + 7);
+    }
+    const monday = next.toISOString().slice(0, 10);
     const wed = new Date(next.getTime() + 2 * 864e5).toISOString().slice(0, 10);
     await principal.post('/api/calendar').send({ title: 'Test holiday', kind: 'HOLIDAY', startsOn: wed, endsOn: wed });
     const p = await teacher.post('/api/teacher/plans/week/preview').send({ classId: kg, editionId, weekStart: monday, perDay: 1 });
@@ -135,7 +141,7 @@ describe('Stickers and voice feedback, class goals, plan my week, the parents’
     expect(w.body.entries[0]).toMatchObject({ day: 1, part: part.title, pageFrom: 2, pageTo: 4 });
     if (lesson) expect(w.body.entries[0].lesson).toContain(lesson.title);
     expect(w.body.entries[2]).toMatchObject({ title: 'Library visit', editionId: null });
-    expect((await teacher.get('/api/teacher/weekly-plans')).body[0]).toMatchObject({ id: w.body.id, entries: 3 });
+    expect((await teacher.get('/api/teacher/weekly-plans')).body.find((x: any) => x.id === w.body.id)).toMatchObject({ id: w.body.id, entries: 3 });
     const up = await teacher.put(`/api/teacher/weekly-plans/${w.body.id}`).send({ ...body, entries: body.entries.slice(0, 2) });
     expect(up.body.entries).toHaveLength(2);
     expect((await student.get(`/api/teacher/weekly-plans/${w.body.id}`)).status).toBe(403);
