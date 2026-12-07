@@ -481,8 +481,8 @@ function PartMenu({ parts, title, onOpen, kid, current }: { parts: any[]; title:
       <h2 className={cn('mt-1 font-semibold text-slate-600', kid ? 'text-xl' : 'text-lg')}>What would you like to open?</h2>
       <div className={cn('mt-20 grid grid-cols-2 gap-x-5 gap-y-20', top.length >= 3 ? 'lg:grid-cols-[1.4fr_1fr_1fr]' : top.length ? 'lg:grid-cols-[1.4fr_1fr]' : 'mx-auto max-w-md lg:grid-cols-1')}>
         <button onClick={() => onOpen(main)} aria-label={`Open ${main.title}`} style={bg(main)}
-          className={cn(tile, 'col-span-2 flex min-h-64 flex-col items-center justify-end gap-2 rounded-[2rem] px-6 pb-7 pt-28 lg:col-span-1', top.length > 1 && 'lg:row-span-2 lg:pt-36', ring(main))}>
-          <span className={cn(pop, '-top-16 text-[120px] leading-none', top.length > 1 && 'lg:-top-20 lg:text-[150px]')} aria-hidden>{PART_ICON[main.type] ?? '📘'}</span>
+          className={cn(tile, 'col-span-2 flex flex-col items-center justify-end gap-2 rounded-[2rem] px-6 pb-7 pt-20 lg:col-span-1 lg:min-h-64 lg:pt-28', top.length > 1 && 'lg:row-span-2 lg:pt-36', ring(main))}>
+          <span className={cn(pop, '-top-12 text-[96px] leading-none lg:-top-16 lg:text-[120px]', top.length > 1 && 'lg:-top-20 lg:text-[150px]')} aria-hidden>{PART_ICON[main.type] ?? '📘'}</span>
           <span className={cn('font-black leading-tight', kid ? 'text-3xl' : 'text-[1.75rem]')}>{main.title}</span>
           {pct(main) > 0 && <span className="text-sm font-bold text-slate-700">{pct(main)}% done · page {main.progress.lastPage}</span>}
           {pct(main) > 0 && <span className="block h-2.5 w-2/3 overflow-hidden rounded-full bg-white/60" aria-label={`${pct(main)}% read`}><span className="block h-full rounded-full bg-indigo-600" style={{ width: `${pct(main)}%` }} /></span>}
@@ -491,7 +491,7 @@ function PartMenu({ parts, title, onOpen, kid, current }: { parts: any[]; title:
         {top.map((c, i) => (
           <button key={c.id} onClick={() => onOpen(c)} aria-label={`Open ${c.title}`} style={bg(c)}
             className={cn(tile, 'flex min-h-36 flex-col items-center justify-end gap-1 rounded-[1.75rem] px-4 pb-5 pt-16',
-              top.length === 1 && 'col-span-2 lg:col-span-1', top.length === 3 && i === 2 && 'col-span-2', ring(c))}>
+              top.length === 1 && 'col-span-2 lg:col-span-1 lg:self-end', top.length === 3 && i === 2 && 'col-span-2', ring(c))}>
             <span className={cn(pop, '-top-11 text-7xl leading-none')} aria-hidden>{PART_ICON[c.type] ?? '📘'}</span>
             <span className="text-lg font-black leading-tight">{c.title}</span>
             <span className="text-sm font-bold text-slate-700">{what(c)}</span>
