@@ -121,12 +121,14 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
     window.addEventListener('message', on); return () => window.removeEventListener('message', on);
   }, []);
 
+  const readable = (x: any) => x.hasPdf || (x.flipbook && x.type !== 'CD' && x.type !== 'MOBILE_APP');
+  const noBook = comps.length > 0 && !comps.some(readable);
   // Default part: the first book to read (pages or a flipbook — never a CD or app); resume at last page read.
   // With no such book, the start screen lets the reader choose a part (CD, app, resources…).
   useEffect(() => {
     if (!b || compId || home) return;
     const wanted = initial?.componentId && comps.find((x) => x.id === initial.componentId);
-    const c = wanted || comps.find((x) => x.hasPdf || (x.flipbook && x.type !== 'CD' && x.type !== 'MOBILE_APP')) || (comps.length === 1 ? comps[0] : undefined);
+    const c = wanted || comps.find(readable) || (comps.length === 1 && comps[0].type !== 'CD' && comps[0].type !== 'MOBILE_APP' ? comps[0] : undefined);
     if (c) { setCompId(c.id); setPage(wanted && initial?.page ? initial.page : c.progress?.lastPage ?? 1); }
     else if (comps.length) setHome(true);
   }, [b, compId, comps, home]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -329,7 +331,7 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
         {toc && (
           <aside className="w-72 shrink-0 overflow-y-auto border-r border-slate-200 bg-white p-3 text-sm max-md:absolute max-md:inset-y-14 max-md:left-0 max-md:z-20 max-md:shadow-xl">
             <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Contents</p>
-            {comps.length > 1 && <button onClick={() => setHome(true)} aria-pressed={home}
+            {(comps.length > 1 || noBook) && <button onClick={() => setHome(true)} aria-pressed={home}
               className={cn('mb-2 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left font-medium', home ? 'bg-brand-50 text-brand-800' : 'hover:bg-slate-50')}>▦ All parts</button>}
             {comps.map((c) => (
               <div key={c.id} className="mb-2">
@@ -347,7 +349,7 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
           </aside>
         )}
         <main ref={wrap} className="relative flex min-w-0 flex-1 items-start justify-center overflow-auto p-4">
-          {home || (!comp && comps.length > 1) ? <PartMenu parts={comps} title={b?.title ?? ''} onOpen={choosePart} kid={kid} current={compId || undefined} />
+          {home || (!comp && comps.length > 0) ? <PartMenu parts={comps} title={b?.title ?? ''} onOpen={choosePart} kid={kid} current={compId || undefined} />
           : comp?.type === 'MOBILE_APP' ? <AppPanel componentId={comp.id} title={comp.title} />
           : flipMode ? (flip.error ? <div className="m-auto"><ErrorBox error={flip.error} /></div>
             : !flip.data ? <Spinner className="m-auto size-8" />
