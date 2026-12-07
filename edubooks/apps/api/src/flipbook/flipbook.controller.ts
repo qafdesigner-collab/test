@@ -53,10 +53,10 @@ function flipHeaders(res: Response, mime: string) {
     : "frame-ancestors 'self'");
 }
 
-class UploadQuery { @IsOptional() @IsString() @Length(1, 120) unit?: string; @IsOptional() @IsUUID() replace?: string; }
+class UploadQuery { @IsOptional() @IsString() @Length(1, 120) unit?: string; @IsOptional() @IsString() @Length(0, 120) group?: string; @IsOptional() @IsUUID() replace?: string; }
 class LinkQuery { @IsOptional() @IsUUID() unit?: string; }
 class StartDto { @IsString() @Length(1, 500) file!: string; }
-class UnitDto { @IsOptional() @IsString() @Length(0, 120) unitTitle?: string; @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10000) sort?: number; }
+class UnitDto { @IsOptional() @IsString() @Length(0, 120) unitTitle?: string; @IsOptional() @IsString() @Length(0, 120) groupTitle?: string; @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10000) sort?: number; }
 
 @ApiTags('flipbooks')
 @Controller()
@@ -73,7 +73,7 @@ export class FlipbookController {
   upload(@Param('id', ParseUUIDPipe) id: string, @UploadedFile() file: Express.Multer.File, @Req() req: any, @Query() q: UploadQuery) {
     if (!file) throw new BadRequestException('Choose the flipbook (.zip with index.html, or .swf)');
     return this.db.withContext(req.ctx, async () => {
-      const r = await this.svc.upload(id, file, { unitTitle: q.unit, replaceId: q.replace });
+      const r = await this.svc.upload(id, file, { unitTitle: q.unit, groupTitle: q.group, replaceId: q.replace });
       // a part without a PDF: read its flipbook pages for the AI in the background (when the flipbook has page pictures)
       const [c] = await this.db.q.select({ pdf: bookComponents.bookAssetId }).from(bookComponents).where(eq(bookComponents.id, id));
       if (!c?.pdf && await this.svc.pageFiles(id)) await this.indexer.start(id).catch(() => undefined);

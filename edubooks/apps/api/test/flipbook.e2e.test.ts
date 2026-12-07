@@ -134,6 +134,21 @@ describe('Flipbooks (HTML zip and Flash/SWF)', () => {
     expect((await teacher.get(`/api/reader/components/${comp}/flipbook`)).status).toBe(404);
   });
 
+  it('CD lessons can be put together in units: readers see Unit 1, Unit 2…, then the lessons of the one they open', async () => {
+    const swf = (n: number) => Buffer.concat([Buffer.from('FWS'), Buffer.from([10, 30, 0, 0, 0]), Buffer.alloc(22 + n)]);
+    const up = (title: string, group: string, n: number) => admin.post(`/api/publishing/components/${comp}/flipbook?unit=${encodeURIComponent(title)}&group=${encodeURIComponent(group)}`).attach('file', swf(n), `${title}.swf`);
+    const a = await up('Lesson 1', 'Unit 1', 1); const b = await up('Lesson 2', 'Unit 1', 2); const c = await up('Lesson 1', 'Unit 2', 3);
+    expect(a.status).toBe(201); expect(a.body).toMatchObject({ unitTitle: 'Lesson 1', groupTitle: 'Unit 1' });
+    const link = (await teacher.get(`/api/reader/components/${comp}/flipbook`)).body;
+    expect(link.units.map((u: any) => [u.group, u.title])).toEqual([['Unit 1', 'Lesson 1'], ['Unit 1', 'Lesson 2'], ['Unit 2', 'Lesson 1']]);
+    // rename a unit's lesson's unit, take a lesson out of its unit; replacing a file keeps its unit
+    expect((await admin.patch(`/api/publishing/flipbooks/${c.body.id}`).send({ groupTitle: 'Unit 2: Numbers' })).body.groupTitle).toBe('Unit 2: Numbers');
+    const rep = await admin.post(`/api/publishing/components/${comp}/flipbook?replace=${b.body.id}`).attach('file', swf(4), 'new.swf');
+    expect(rep.body).toMatchObject({ unitTitle: 'Lesson 2', groupTitle: 'Unit 1' });
+    expect((await admin.patch(`/api/publishing/flipbooks/${a.body.id}`).send({ groupTitle: '' })).body.groupTitle).toBeNull();
+    for (const id of [a.body.id, rep.body.id, c.body.id]) expect((await admin.delete(`/api/publishing/flipbooks/${id}`)).status).toBe(200);
+  });
+
   it('a whole CD package: opens on its menu, and the files the menu opens play too (any case, .exe → .swf, 🏠 home)', async () => {
     const swf = (n: number) => Buffer.concat([Buffer.from('FWS'), Buffer.from([10, 30, 0, 0, 0]), Buffer.alloc(22 + n)]);
     const zip = makeZip({ 'big.swf': swf(500), 'Menu.swf': swf(1), 'Unit A/a.swf': swf(2), 'b.swf': swf(3) });

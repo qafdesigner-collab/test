@@ -1,3 +1,15 @@
+# What's new in Knowledge Gate 1.4.76
+
+## 💿 CD units: Unit 1, Unit 2… with their lessons
+- In a **CD** part you can now put the uploaded lessons in **units**. Students open the CD and first see big tiles — **Unit 1, Unit 2, Unit 3…** Clicking a unit shows **its lessons**; clicking a lesson plays it.
+- While a lesson plays, the bar under the player shows only that unit's lessons, and **☰ Units** goes back to all the units.
+- **Uploading puts lessons in their units by themselves:**
+  - **Add several at once…** — files named like **U1-1, U1-2, U2-1**, **U1 L2** or **Unit1_Lesson3** go into Unit 1, Unit 2… as Lesson 1, Lesson 2…
+  - **📁 Add a whole folder (U1, U2…)** — choose the CD folder that has one folder per unit (U1, U2… or Unit 1, Unit 2…); every folder becomes a unit with its files as lessons.
+  - **Add unit** — type the unit (e.g. *Unit 1*) and the lesson name, then choose the file.
+- In the list, lessons are shown under their unit (📁 Unit 1 …). Change a lesson's unit in its **Unit…** box, or tick several lessons and use **📁 Put in unit…** / **Take out of unit**.
+- A CD without units works as before.
+
 # What's new in Knowledge Gate 1.4.75
 
 ## ✅ Only the super admin confirms orders

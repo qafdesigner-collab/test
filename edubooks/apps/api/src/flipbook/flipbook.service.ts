@@ -41,7 +41,7 @@ export class FlipbookService {
    * Upload a flipbook / CD. With no unit: replaces the part's main upload. With `unitTitle`: adds a unit
    * (e.g. one SWF per CD unit). With `replaceId`: replaces that one unit's files and keeps its name and place.
    */
-  async upload(componentId: string, file: { path: string; originalname: string; size: number }, opts: { unitTitle?: string; replaceId?: string } = {}) {
+  async upload(componentId: string, file: { path: string; originalname: string; size: number }, opts: { unitTitle?: string; groupTitle?: string; replaceId?: string } = {}) {
     const tmp = fs.mkdtempSync(path.join(appTmp(), 'flip-'));
     try {
       const [c] = await this.q.select({ id: bookComponents.id, title: bookComponents.title, editionId: bookComponents.editionId, publisherId: bookComponents.publisherId })
@@ -95,13 +95,14 @@ export class FlipbookService {
         : await this.q.select().from(flipbooks).where(and(eq(flipbooks.componentId, componentId), isNull(flipbooks.unitTitle)));
       if (opts.replaceId && !old) throw new NotFoundException('That unit was not found');
       const unitTitle = old ? old.unitTitle : opts.unitTitle?.trim() || null;
+      const groupTitle = old ? old.groupTitle : (unitTitle && opts.groupTitle?.trim().slice(0, 120)) || null;
       const sort = old ? old.sort : unitTitle ? Number(((await this.q.execute(sql`SELECT coalesce(max(sort), 0) + 1 AS n FROM flipbooks WHERE component_id = ${componentId}`)).rows[0] as any).n) : 0;
       const oldFiles = old ? await this.q.select({ path: flipbookFiles.path }).from(flipbookFiles).where(eq(flipbookFiles.flipbookId, old.id)) : [];
       if (old) await this.q.delete(flipbooks).where(eq(flipbooks.id, old.id));
       const total = files.reduce((n, f) => n + f.size, 0);
       const [row] = await this.q.insert(flipbooks).values({
         id, publisherId: c.publisherId, componentId, kind, storagePrefix: prefix, entry, fileCount: files.length, totalBytes: total,
-        originalName: file.originalname.slice(0, 200), skippedFiles: skipped, uploadedBy: this.db.ctx.userId, unitTitle, sort,
+        originalName: file.originalname.slice(0, 200), skippedFiles: skipped, uploadedBy: this.db.ctx.userId, unitTitle, groupTitle, sort,
       }).returning();
       for (let i = 0; i < files.length; i += 1000) {
         await this.q.insert(flipbookFiles).values(files.slice(i, i + 1000).map((f) => ({ flipbookId: id, publisherId: c.publisherId, path: f.path, sizeBytes: f.size, mimeType: FLIP_MIME[extOf(f.path)] })));
@@ -120,7 +121,7 @@ export class FlipbookService {
   }
 
   summary(f: typeof flipbooks.$inferSelect) {
-    return { id: f.id, unitTitle: f.unitTitle, sort: f.sort, kind: f.kind, entry: f.entry, fileCount: f.fileCount, totalBytes: f.totalBytes, originalName: f.originalName, skippedFiles: f.skippedFiles, createdAt: f.createdAt };
+    return { id: f.id, unitTitle: f.unitTitle, groupTitle: f.groupTitle, sort: f.sort, kind: f.kind, entry: f.entry, fileCount: f.fileCount, totalBytes: f.totalBytes, originalName: f.originalName, skippedFiles: f.skippedFiles, createdAt: f.createdAt };
   }
 
   /** All uploads of a part: the main one first, then the units in order. */
@@ -147,10 +148,11 @@ export class FlipbookService {
     return this.summary(row);
   }
 
-  async updateUnit(id: string, d: { unitTitle?: string; sort?: number }) {
+  async updateUnit(id: string, d: { unitTitle?: string; groupTitle?: string | null; sort?: number }) {
     const [f] = await this.q.select().from(flipbooks).where(eq(flipbooks.id, id));
     if (!f) throw new NotFoundException('Unit not found');
-    const [row] = await this.q.update(flipbooks).set({ ...(d.unitTitle !== undefined ? { unitTitle: d.unitTitle.trim() || null } : {}), ...(d.sort !== undefined ? { sort: d.sort } : {}) })
+    const [row] = await this.q.update(flipbooks).set({ ...(d.unitTitle !== undefined ? { unitTitle: d.unitTitle.trim() || null } : {}), ...(d.sort !== undefined ? { sort: d.sort } : {}),
+      ...(d.groupTitle !== undefined && f.unitTitle ? { groupTitle: d.groupTitle?.trim() || null } : {}) })
       .where(eq(flipbooks.id, id)).returning();
     await this.audit.log('publishing.flipbook.unit', 'book_component', f.componentId, `Unit “${row.unitTitle ?? 'main'}” updated`);
     return this.summary(row);
@@ -196,7 +198,7 @@ export class FlipbookService {
     const files = f.kind === 'SWF' ? cdFiles((await this.q.select({ path: flipbookFiles.path }).from(flipbookFiles).where(eq(flipbookFiles.flipbookId, f.id))).map((r) => r.path), f.entry) : [];
     const enc = (p: string) => p.split('/').map(encodeURIComponent).join('/');
     return { url: `/api/flip/${token}/${enc(f.entry)}`, kind: f.kind, expiresAt: new Date(exp * 1000),
-      id: f.id, units: all.map((x) => ({ id: x.id, title: x.unitTitle, file: fileLabel(x.originalName) })),
+      id: f.id, units: all.map((x) => ({ id: x.id, title: x.unitTitle, group: x.groupTitle ?? null, file: fileLabel(x.originalName) })),
       files: files.length > 1 ? files.map((x) => ({ ...x, url: `/api/flip/${token}/${enc(x.path)}` })) : [] };
   }
 

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDown, ArrowUp, BookOpen, Sparkles, ChevronRight, ExternalLink, FileUp, FolderOpen, GraduationCap, Layers, Lock, Pencil, Plus, Recycle, ShieldAlert, Trash2, UploadCloud,
@@ -18,7 +18,7 @@ export type Visible = 'ALL' | 'TEACHER' | 'STUDENT';
 export interface Lesson { id: string; number: number; title: string; objectives: string; pageStart: number | null; pageEnd: number | null; unitId: string; visibleTo?: Visible }
 export interface Unit { id: string; number: number; title: string; description: string; componentId: string; lessons: Lesson[]; visibleTo?: Visible }
 export interface Flipbook { id: string; kind: 'HTML' | 'SWF'; entry: string; fileCount: number; totalBytes: number; originalName: string; skippedFiles: number; createdAt: string }
-export interface FlipUnit { id: string; unitTitle: string; sort: number; kind: 'HTML' | 'SWF'; fileCount: number; totalBytes: number; originalName: string; createdAt: string }
+export interface FlipUnit { id: string; unitTitle: string; groupTitle?: string | null; sort: number; kind: 'HTML' | 'SWF'; fileCount: number; totalBytes: number; originalName: string; createdAt: string }
 export interface Component { id: string; type: string; title: string; visibleTo?: Visible; partNumber: number | null; description: string; pageCount: number | null; units: Unit[]; bookFile: { id: string; name: string; size: number } | null; flipbook: Flipbook | null; flipUnits?: FlipUnit[]; indexStatus: string; indexedPages: number; indexError: string | null; contentsSuggestion?: FoundContents | null; displayMode?: 'PDF' | 'FLIP' | 'CARDS' | 'DANGLER'; dieLine?: DieLine | null; flipLayout?: 'COVER' | 'PAIRS' | 'SINGLE'; readingDirection?: 'AUTO' | 'LTR' | 'RTL' | 'TOP'; firstPage?: number }
 export interface FoundContents { source: 'AI' | 'HEADINGS'; units: { number: number; title: string; page: number; lessons: { number: number; title: string; page: number; pageEnd?: number }[] }[]; foundAt: string; applied?: boolean; result?: string; running?: boolean; error?: string }
 export interface Resource {
@@ -486,6 +486,27 @@ function FlipbookRow({ comp, editionStatus, readOnly }: { comp: Component; editi
   );
 }
 
+/**
+ * The unit and lesson of an uploaded CD file, from its folder or its name:
+ * “U1/2.swf” or “Unit 1/2.swf” → Unit 1 · Lesson 2; “U1-2.swf”, “U1 L2.swf”, “Unit1_Lesson2.swf” → Unit 1 · Lesson 2; “ABC.swf” → no unit · ABC.
+ */
+export function guessCdUnit(name: string, relPath = ''): { group: string; title: string } {
+  const clean = (x: string) => x.replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const base = clean(name.replace(/\.(swf|zip)$/i, ''));
+  const lessonOf = (x: string) => { const r = clean(x.replace(/^[\s.\-]+/, '')); const m = r.match(/^(?:l|lesson|les|ch|chapter)?\s*[.\-]?\s*(\d+)$/i); return m ? `Lesson ${Number(m[1])}` : r; };
+  const unitRe = /^(?:u|unit)\s*[.\-]?\s*(\d+)(?:\s*[.\-:]\s*|\s+|(?=[a-z]))?(.*)$/i;
+  const parts = relPath.split('/').filter(Boolean);
+  const folder = parts.length >= 3 ? clean(parts[parts.length - 2]) : '';
+  if (folder) {
+    const fm = folder.match(/^(?:u|unit)\s*[.\-]?\s*(\d+)$/i);
+    const m = base.match(unitRe);
+    return { group: fm ? `Unit ${Number(fm[1])}` : folder, title: (m && m[2] ? lessonOf(m[2]) : lessonOf(base)) || base };
+  }
+  const m = base.match(unitRe);
+  if (m && m[2]?.trim()) return { group: `Unit ${Number(m[1])}`, title: lessonOf(m[2]) || base };
+  return { group: '', title: base };
+}
+
 /** Units of a CD / flipbook uploaded one by one (e.g. one SWF per unit). Readers pick the unit they want. */
 function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; editionStatus: string; readOnly: boolean }) {
   const qc = useQueryClient(); const toast = useToast(); const one = useRef<HTMLInputElement>(null); const many = useRef<HTMLInputElement>(null); const rep = useRef<HTMLInputElement>(null);
@@ -496,7 +517,11 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
   const units = order ?? comp.flipUnits ?? [];
   // several units can be ticked and moved up / down together
   const [picked, setPicked] = useState<Set<string>>(new Set()); const lastTick = useRef<number | null>(null);
-  const [title, setTitle] = useState(''); const [busy, setBusy] = useState<string | null>(null); const [replaceId, setReplaceId] = useState<string | null>(null);
+  const [title, setTitle] = useState(''); const [group, setGroup] = useState(''); const [busy, setBusy] = useState<string | null>(null); const [replaceId, setReplaceId] = useState<string | null>(null);
+  const folder = useRef<HTMLInputElement>(null);
+  useEffect(() => { folder.current?.setAttribute('webkitdirectory', ''); folder.current?.setAttribute('directory', ''); }, []);
+  const groups = [...new Set(units.map((u) => u.groupTitle).filter((g): g is string => !!g))];
+  const listId = `cd-units-${comp.id}`;
   const refresh = () => ['edition', 'package'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
   const nextName = (n = units.length) => `Unit ${n + 1}`;
   // the unit is named after its file (“ABCD.swf” → “ABCD”); readers see this name on the buttons under the CD player
@@ -505,18 +530,28 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
     const fd = new FormData(); fd.append('file', file);
     await api.upload(`/publishing/components/${comp.id}/flipbook?${q}`, fd, (p) => setBusy(`${label} — ${p}%`));
   };
+  const q = (t: string, g: string) => `unit=${encodeURIComponent(t)}${g ? `&group=${encodeURIComponent(g)}` : ''}`;
   const addOne = async (file?: File) => {
-    if (!file) return; const t = title.trim() || nameFromFile(file, 0);
-    try { setBusy(t); await send(file, `unit=${encodeURIComponent(t)}`, t); toast(`“${t}” added`); setTitle(''); refresh(); } catch (e: any) { toast(e.message, 'err'); } finally { setBusy(null); }
+    if (!file) return; const t = title.trim() || nameFromFile(file, 0); const g = group.trim();
+    try { setBusy(t); await send(file, q(t, g), t); toast(`“${t}” added${g ? ` to ${g}` : ''}`); setTitle(''); refresh(); } catch (e: any) { toast(e.message, 'err'); } finally { setBusy(null); }
   };
-  const addMany = async (files: File[]) => {
-    files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    let ok = 0;
+  /** Several files (or a whole folder): each file is a lesson; its unit comes from its folder (U1, U2…) or its name (U1-1, U1 L2…). */
+  const addMany = async (picked: File[]) => {
+    const path = (f: File) => (f as any).webkitRelativePath || f.name;
+    const files = picked.filter((f) => /\.(swf|zip)$/i.test(f.name)).sort((a, b) => path(a).localeCompare(path(b), undefined, { numeric: true }));
+    if (!files.length) { toast('No .swf or .zip files found', 'err'); return; }
+    let ok = 0; const made = new Set<string>();
     for (const [i, f] of files.entries()) {
-      const t = nameFromFile(f, i);
-      try { setBusy(`${t} (${i + 1}/${files.length})`); await send(f, `unit=${encodeURIComponent(t)}`, t); ok++; } catch (e: any) { toast(`${f.name}: ${e.message}`, 'err'); }
+      const gu = guessCdUnit(f.name, (f as any).webkitRelativePath); const t = gu.title || nameFromFile(f, i); const g = gu.group || group.trim();
+      try { setBusy(`${g ? `${g} · ` : ''}${t} (${i + 1}/${files.length})`); await send(f, q(t, g), t); ok++; if (g) made.add(g); } catch (e: any) { toast(`${f.name}: ${e.message}`, 'err'); }
     }
-    setBusy(null); if (ok) toast(`${ok} unit(s) added`); refresh();
+    setBusy(null); if (ok) toast(`${ok} lesson(s) added${made.size ? ` in ${made.size} unit(s): ${[...made].slice(0, 4).join(', ')}${made.size > 4 ? '…' : ''}` : ''}`); refresh();
+  };
+  /** Puts the ticked lessons in a unit (or takes them out with an empty name). */
+  const putIn = async (g: string | null) => {
+    if (g === null) return;
+    try { await Promise.all(sel.map((u) => api.patch(`/publishing/flipbooks/${u.id}`, { groupTitle: g.trim() }))); toast(g.trim() ? `${sel.length} lesson(s) put in ${g.trim()}` : `${sel.length} lesson(s) taken out of their unit`); setPicked(new Set()); refresh(); }
+    catch (e: any) { toast(e.message, 'err'); }
   };
   const replace = async (file?: File) => {
     const id = replaceId; setReplaceId(null); if (!file || !id) return;
@@ -557,7 +592,7 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-lg" aria-hidden>💿</span>
         <b className="text-slate-800">{comp.type === 'CD' ? 'CD units' : 'Flipbook units'}</b>
-        <span className="text-xs text-slate-600">Upload each unit on its own (one .swf or .zip per unit). Students choose the unit they want.</span>
+        <span className="text-xs text-slate-600">Upload each lesson (one .swf or .zip each) and put lessons in <b>units</b> (Unit 1, Unit 2…): students open the CD, choose a unit, then its lesson. Files named <b>U1-1, U1-2, U2-1…</b> or a folder with <b>U1, U2…</b> folders are put in their units by themselves.</span>
       </div>
       {canEdit && units.length > 1 && (
         <div className={cn('sticky top-0 z-10 flex flex-wrap items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs', sel.length ? 'bg-violet-600 text-white shadow' : 'bg-slate-50 text-slate-600')} role="toolbar" aria-label="Move the ticked units">
@@ -570,19 +605,28 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
             <button type="button" className="rounded-md bg-white/15 px-2 py-1 font-semibold hover:bg-white/25 disabled:opacity-40" disabled={packedTop} onClick={() => moveSet(picked, 'up')}>↑ Up</button>
             <button type="button" className="rounded-md bg-white/15 px-2 py-1 font-semibold hover:bg-white/25 disabled:opacity-40" disabled={packedBottom} onClick={() => moveSet(picked, 'down')}>↓ Down</button>
             <button type="button" className="rounded-md bg-white/15 px-2 py-1 font-semibold hover:bg-white/25 disabled:opacity-40" disabled={packedBottom} onClick={() => moveSet(picked, 'bottom')}>⤓ To bottom</button>
+            <button type="button" className="rounded-md bg-white/15 px-2 py-1 font-semibold hover:bg-white/25" onClick={() => putIn(prompt('Put the ticked lessons in which unit? (e.g. Unit 1)', groups[0] ?? 'Unit 1'))}>📁 Put in unit…</button>
+            {sel.some((u) => u.groupTitle) && <button type="button" className="rounded-md bg-white/15 px-2 py-1 font-semibold hover:bg-white/25" onClick={() => putIn('')}>Take out of unit</button>}
             <button type="button" className="rounded-md px-2 py-1 hover:bg-white/15" onClick={() => setPicked(new Set())}>Clear</button></>}
         </div>
       )}
       {units.length > 0 && (
         <ol className="divide-y divide-slate-100 rounded-lg border border-slate-200">
-          {units.map((u, i) => (
-            <li key={u.id} className={cn('flex flex-wrap items-center gap-2 px-2 py-1.5', picked.has(u.id) && 'bg-violet-50')}>
+          {units.map((u, i) => (<Fragment key={u.id}>
+            {u.groupTitle && u.groupTitle !== units[i - 1]?.groupTitle && (
+              <li className="flex items-center gap-2 bg-violet-50 px-2 py-1.5 text-xs font-bold uppercase tracking-wide text-violet-800">📁 {u.groupTitle}
+                <span className="font-normal normal-case text-violet-600">· {units.filter((x) => x.groupTitle === u.groupTitle).length} lesson(s)</span></li>)}
+            <li className={cn('flex flex-wrap items-center gap-2 px-2 py-1.5', u.groupTitle && 'pl-6', picked.has(u.id) && 'bg-violet-50')}>
               {canEdit && units.length > 1 && <input type="checkbox" className="size-4 accent-violet-600" checked={picked.has(u.id)} aria-label={`Tick ${u.unitTitle}`}
                 onChange={(e) => tick(i, !!(e.nativeEvent as MouseEvent).shiftKey)} />}
               <span className="w-6 text-center text-xs font-semibold text-slate-500">{i + 1}</span>
               {canEdit ? <input key={u.unitTitle} defaultValue={u.unitTitle} aria-label="Unit name" maxLength={120} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== u.unitTitle) patch(u.id, { unitTitle: v }); }}
                 className="min-w-[10rem] flex-1 rounded-md border border-transparent px-2 py-1 font-medium hover:border-slate-200 focus:border-violet-400 focus:outline-none" />
                 : <span className="flex-1 font-medium">{u.unitTitle}</span>}
+              {canEdit ? <input key={`g-${u.groupTitle ?? ''}`} defaultValue={u.groupTitle ?? ''} list={listId} placeholder="Unit…" aria-label={`Unit of ${u.unitTitle}`} maxLength={120} title="The unit this lesson belongs to (readers open the unit, then the lesson). Empty: on its own."
+                  onBlur={(e) => { const v = e.target.value.trim(); if (v !== (u.groupTitle ?? '')) patch(u.id, { groupTitle: v }); }}
+                  className="w-28 rounded-md border border-slate-200 px-2 py-1 text-xs text-violet-800 placeholder:text-slate-400 focus:border-violet-400 focus:outline-none" />
+                : u.groupTitle ? <span className="text-xs text-violet-700">📁 {u.groupTitle}</span> : null}
               <span className="text-xs text-slate-500">{u.kind === 'SWF' ? 'Flash' : 'HTML'} · {u.originalName} · {fmtBytes(u.totalBytes)}</span>
               {u.kind === 'SWF' && u.fileCount > 1 && <StartPicker fid={u.id} readOnly={!canEdit} />}
               <Button size="sm" variant="ghost" onClick={() => preview(u.id)} aria-label={`Preview ${u.unitTitle}`}><ExternalLink className="size-4" /></Button>
@@ -591,18 +635,23 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
                 <Button size="sm" variant="ghost" disabled={i === units.length - 1} onClick={() => move(i, 1)} aria-label="Move down">↓</Button>
                 <Button size="sm" variant="ghost" onClick={() => { setReplaceId(u.id); rep.current?.click(); }} aria-label={`Replace the file of ${u.unitTitle}`}><UploadCloud className="size-4" /></Button>
                 <Button size="sm" variant="ghost" onClick={() => del(u)} aria-label={`Remove ${u.unitTitle}`}><Trash2 className="size-4 text-red-500" /></Button></>}
-            </li>))}
+            </li></Fragment>))}
         </ol>
       )}
       {canEdit && (
         <div className="flex flex-wrap items-center gap-2">
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Unit name (empty: the file's name is used)" aria-label="New unit name" maxLength={120}
+          <datalist id={listId}>{groups.map((g) => <option key={g} value={g} />)}</datalist>
+          <input value={group} onChange={(e) => setGroup(e.target.value)} list={listId} placeholder="Unit (e.g. Unit 1) — optional" aria-label="Unit of the new lesson" maxLength={120}
+            className="h-9 w-48 rounded-lg border border-slate-300 px-3" />
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Lesson name (empty: the file's name is used)" aria-label="New unit name" maxLength={120}
             className="h-9 min-w-[14rem] flex-1 rounded-lg border border-slate-300 px-3" />
           <input ref={one} type="file" accept=".swf,.zip,application/zip,application/x-shockwave-flash" hidden onChange={(e) => { addOne(e.target.files?.[0]); e.target.value = ''; }} />
           <input ref={many} type="file" multiple accept=".swf,.zip,application/zip,application/x-shockwave-flash" hidden onChange={(e) => { addMany(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
           <input ref={rep} type="file" accept=".swf,.zip,application/zip,application/x-shockwave-flash" hidden onChange={(e) => { replace(e.target.files?.[0]); e.target.value = ''; }} />
           <Button size="sm" variant="secondary" loading={!!busy} onClick={() => one.current?.click()}><UploadCloud className="size-4" />Add unit</Button>
-          <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => many.current?.click()}>Add several units at once…</Button>
+          <input ref={folder} type="file" multiple hidden onChange={(e) => { addMany(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+          <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => many.current?.click()} title="Files named U1-1, U1-2, U2-1… go into Unit 1, Unit 2… by themselves">Add several at once…</Button>
+          <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => folder.current?.click()} title="A folder with one folder per unit (U1, U2…), each holding that unit's lessons">📁 Add a whole folder (U1, U2…)</Button>
           {busy && <span className="text-xs text-slate-600">Uploading {busy}</span>}
         </div>
       )}

@@ -785,6 +785,8 @@ export const flipbooks = pgTable('flipbooks', {
   uploadedBy: uuid('uploaded_by').references(() => users.id, { onDelete: 'set null' }),
   /** null = the part's main upload; otherwise one unit of a CD/flipbook uploaded on its own */
   unitTitle: text('unit_title'),
+  /** The unit this lesson belongs to (e.g. “Unit 1”); readers first see the units, then the lessons of one. null = on its own. */
+  groupTitle: text('group_title'),
   sort: integer('sort').notNull().default(0),
   createdAt: createdAt(),
 }, (t) => [index('flipbooks_component_idx').on(t.componentId, t.sort)]);

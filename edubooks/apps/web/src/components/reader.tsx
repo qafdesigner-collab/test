@@ -80,7 +80,12 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
   const [flipUnit, setFlipUnit] = useState<string>('');
   useEffect(() => setFlipUnit(''), [comp?.id]);
   const flip = useQuery({ queryKey: ['flipbook', comp?.id, flipUnit], queryFn: () => api.get(`/reader/components/${comp!.id}/flipbook${flipUnit ? `?unit=${flipUnit}` : ''}`), enabled: !!comp?.flipbook && view === 'flip', staleTime: 5 * 3600_000 , placeholderData: (prev: any) => (prev && flipUnit ? prev : undefined) });
-  const flipUnits: { id: string; title: string | null; file?: string | null }[] = (flip.data as any)?.units ?? [];
+  const flipUnits: { id: string; title: string | null; group?: string | null; file?: string | null }[] = (flip.data as any)?.units ?? [];
+  // CD lessons put in units: the CD opens on its units (Unit 1, Unit 2…); a unit opens its lessons; ☰ Units comes back
+  const hasGroups = flipUnits.some((u) => u.group);
+  const [cdMenu, setCdMenu] = useState<string | null>('');   // '' = the units; a unit's name = its lessons; null = playing
+  useEffect(() => setCdMenu(''), [comp?.id]);
+  const openLesson = (id: string) => { setFlipUnit(id); setCdMenu(null); };
   // a unit's button shows its file's name (“ABCD.swf” → “ABCD”), or the name the publisher gave it
   const unitLabel = (u: { title: string | null; file?: string | null }) => {
     const t = u.title?.trim(); if (t && !/^unit\s*\d+$/i.test(t)) return t;
@@ -338,10 +343,17 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
           {comp?.type === 'MOBILE_APP' ? <AppPanel componentId={comp.id} title={comp.title} />
           : flipMode ? (flip.error ? <div className="m-auto"><ErrorBox error={flip.error} /></div>
             : !flip.data ? <Spinner className="m-auto size-8" />
+              : hasGroups && cdMenu !== null ? <CdMenu units={flipUnits.map((u) => ({ id: u.id, group: u.group ?? null, label: unitLabel(u) }))} open={cdMenu} onOpen={setCdMenu} onPlay={openLesson} title={comp?.title ?? ''} kid={kid} current={flipUnit || undefined} />
               : <div className="absolute inset-0 flex flex-col">
                   <ContentGuard className="relative min-h-0 flex-1"><iframe ref={flipRef} key={playUrl} src={playUrl} title={`${comp?.title} — ${flipUnits.length > 1 ? unitLabel(flipUnits[Math.max(0, unitIdx)]) : 'flipbook'}`} className={cn('absolute inset-0 size-full border-0 bg-white', kid && 'rounded-2xl')}
                     sandbox="allow-scripts allow-popups allow-forms allow-modals allow-pointer-lock allow-downloads allow-presentation" allow="fullscreen; autoplay" allowFullScreen referrerPolicy="no-referrer" /></ContentGuard>
-                  {flipUnits.length > 1 && <UnitBar units={flipUnits.map((u) => ({ id: u.id, label: unitLabel(u) }))} current={unitNow} onPick={setFlipUnit} loading={flip.isFetching} kid={kid} cd={comp?.type === 'CD'} />}
+                  {flipUnits.length > 1 && (() => {
+                    // with units: only the lessons of the playing unit, and a ☰ Units button back to the units
+                    const g = hasGroups ? flipUnits.find((u) => u.id === unitNow)?.group ?? null : undefined;
+                    const list = g === undefined ? flipUnits : flipUnits.filter((u) => (u.group ?? null) === g);
+                    return <UnitBar units={list.map((u) => ({ id: u.id, label: unitLabel(u) }))} current={unitNow} onPick={setFlipUnit} loading={flip.isFetching} kid={kid} cd={comp?.type === 'CD'}
+                      home={hasGroups ? { label: g ?? 'Units', onClick: () => setCdMenu('') } : undefined} />;
+                  })()}
                   {cdFiles.length > 1 && <UnitBar units={cdFiles.map((f) => ({ id: f.path, label: f.label, badge: f.home ? '🏠' : f.end ? '🏁' : undefined }))} current={cdFile || cdFiles.find((f) => f.url === (flip.data as any).url)?.path || cdFiles[0].path} onPick={setCdFile} kid={kid} cd />}
                 </div>)
           : !comp?.hasPdf ? <div className="m-auto max-w-sm text-center text-slate-500"><FileText className="mx-auto mb-2 size-10" />This part has resources only — see the files listed for it.</div>
@@ -380,13 +392,15 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
 const UNIT_COLOURS = ['from-orange-400 to-pink-500', 'from-sky-400 to-indigo-500', 'from-emerald-400 to-teal-600', 'from-violet-400 to-fuchsia-500', 'from-amber-400 to-orange-500', 'from-rose-400 to-red-500', 'from-cyan-400 to-blue-600', 'from-lime-400 to-green-600'];
 
 /** The units of a CD / flipbook as big coloured buttons under the player, named after their files; ◀ ▶ go to the unit before / after. */
-function UnitBar({ units, current, onPick, loading, kid, cd }: { units: { id: string; label: string; badge?: string }[]; current?: string; onPick: (id: string) => void; loading?: boolean; kid?: boolean; cd?: boolean }) {
+function UnitBar({ units, current, onPick, loading, kid, cd, home }: { units: { id: string; label: string; badge?: string }[]; current?: string; onPick: (id: string) => void; loading?: boolean; kid?: boolean; cd?: boolean; home?: { label: string; onClick: () => void } }) {
   const i = Math.max(0, units.findIndex((u) => u.id === current));
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => { row.current?.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }, [current]);
   const arrow = 'grid size-11 shrink-0 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/25 hover:bg-white/25 disabled:opacity-30';
   return (
     <nav aria-label={cd ? 'CD units' : 'Units'} className="flex shrink-0 items-center gap-2 bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-950 px-2 py-2 shadow-[0_-6px_20px_rgba(0,0,0,.25)]">
+      {home && <button type="button" onClick={home.onClick} title="Back to all the units" className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-amber-400 px-3.5 text-sm font-black text-slate-900 shadow hover:bg-amber-300">
+        ☰ <span className="max-w-[8rem] truncate">{home.label === 'Units' ? 'Units' : `${home.label} · Units`}</span></button>}
       <button type="button" className={arrow} onClick={() => onPick(units[i - 1].id)} disabled={i === 0} aria-label="Unit before"><ChevronLeft className="size-6" /></button>
       <div ref={row} className="flex min-w-0 flex-1 snap-x gap-2 overflow-x-auto px-1.5 py-1.5 [scrollbar-width:thin]">
         {units.map((u, k) => {
@@ -404,6 +418,46 @@ function UnitBar({ units, current, onPick, loading, kid, cd }: { units: { id: st
       </div>
       <button type="button" className={arrow} onClick={() => onPick(units[i + 1].id)} disabled={i >= units.length - 1} aria-label="Unit after"><ChevronRight className="size-6" /></button>
     </nav>
+  );
+}
+
+/**
+ * A CD whose lessons are put in units: big tiles for the units (and any lesson on its own);
+ * a unit's tile opens its lessons, a lesson's tile plays it.
+ */
+function CdMenu({ units, open, onOpen, onPlay, title, kid, current }: { units: { id: string; group: string | null; label: string }[]; open: string; onOpen: (g: string) => void; onPlay: (id: string) => void; title: string; kid?: boolean; current?: string }) {
+  type Tile = { key: string; label: string; sub?: string; act: () => void; on?: boolean };
+  let tiles: Tile[];
+  if (!open) {
+    const seen = new Set<string>(); tiles = [];
+    for (const u of units) {
+      if (!u.group) { tiles.push({ key: u.id, label: u.label, sub: 'Play', act: () => onPlay(u.id), on: u.id === current }); continue; }
+      if (seen.has(u.group)) continue; seen.add(u.group);
+      const n = units.filter((x) => x.group === u.group).length; const g = u.group;
+      tiles.push({ key: `g:${g}`, label: g, sub: `${n} lesson${n === 1 ? '' : 's'}`, act: () => onOpen(g), on: units.some((x) => x.group === g && x.id === current) });
+    }
+  } else tiles = units.filter((u) => u.group === open).map((u) => ({ key: u.id, label: u.label, sub: 'Play', act: () => onPlay(u.id), on: u.id === current }));
+  return (
+    <div className="absolute inset-0 overflow-auto bg-gradient-to-br from-indigo-950 via-slate-900 to-violet-950 p-5 sm:p-8">
+      <div className="mx-auto max-w-5xl">
+        <div className="mb-5 flex flex-wrap items-center gap-3 text-white">
+          {open && <button type="button" onClick={() => onOpen('')} className="flex items-center gap-1 rounded-full bg-white/15 px-4 py-2 text-sm font-bold ring-1 ring-white/25 hover:bg-white/25"><ChevronLeft className="size-4" />All units</button>}
+          <div><p className="text-xs font-semibold uppercase tracking-widest text-white/60">💿 {title}</p>
+            <h2 className={cn('font-black', kid ? 'text-3xl' : 'text-2xl')}>{open || 'Choose a unit'}</h2>
+            {open && <p className="text-sm text-white/70">Choose a lesson</p>}</div>
+        </div>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          {tiles.map((t, k) => (
+            <button key={t.key} type="button" onClick={t.act} aria-label={open ? `Play ${t.label}` : t.sub === 'Play' ? `Play ${t.label}` : `Open ${t.label}`}
+              className={cn('group relative flex aspect-[4/3] flex-col items-center justify-center gap-2 overflow-hidden rounded-3xl bg-gradient-to-br p-4 text-center text-white shadow-lg transition hover:-translate-y-1 hover:shadow-2xl focus-visible:outline focus-visible:outline-4 focus-visible:outline-white',
+                UNIT_COLOURS[k % UNIT_COLOURS.length], t.on && 'ring-4 ring-white')}>
+              <span className="grid size-14 place-items-center rounded-2xl bg-white/25 text-2xl font-black shadow-inner">{open ? k + 1 : t.sub === 'Play' ? '▶' : (t.label.match(/\d+/)?.[0] ?? '📁')}</span>
+              <span className={cn('line-clamp-2 font-black leading-tight drop-shadow', kid ? 'text-xl' : 'text-lg')}>{t.label}</span>
+              <span className="rounded-full bg-black/20 px-3 py-0.5 text-xs font-semibold">{open ? '▶ Play' : t.sub}</span>
+            </button>))}
+        </div>
+      </div>
+    </div>
   );
 }
 
