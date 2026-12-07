@@ -3,7 +3,7 @@ import * as fs from 'fs';
 
 /**
  * Makes uploaded PDFs smaller with Ghostscript (when the server has it): pictures are reduced to screen quality
- * (200 dpi), text stays real text, and the file is re-ordered for fast web viewing, so the first pages open
+ * (150 dpi), text stays real text, and the file is re-ordered for fast web viewing, so the first pages open
  * before the rest has arrived. Off with PDF_COMPRESS=0; another program path with GS_PATH.
  */
 const GS = process.env.GS_PATH || 'gs';
@@ -16,7 +16,7 @@ export function ghostscript(): string | null {
   return found;
 }
 
-const DPI = Number(process.env.PDF_COMPRESS_DPI || 200);
+const DPI = Number(process.env.PDF_COMPRESS_DPI || 150); // sharp on screens, small enough for pages to arrive quickly
 /** Only one PDF is compressed at a time, so a big upload never slows the whole server. */
 let queue: Promise<unknown> = Promise.resolve();
 

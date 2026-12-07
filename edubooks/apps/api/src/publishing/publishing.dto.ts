@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional, PartialType, PickType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEnum, IsHexColor, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min,
+  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsNumber, Matches, ValidateNested, IsEnum, IsHexColor, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min,
 } from 'class-validator';
 import { PageQuery } from '../common/pagination';
 
@@ -50,6 +50,18 @@ export class CreateEditionDto {
 }
 export class UpdateEditionDto extends PartialType(PickType(CreateEditionDto, ['label', 'editionYear', 'notes'] as const)) {}
 
+/** The cutting outline of cards and danglers: white inside the shape, see-through outside; placed on the page in 0–1 units. */
+export class DieLineDto {
+  @ApiProperty() @IsString() @Matches(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/) @MaxLength(1_500_000) mask: string;
+  @ApiProperty() @IsNumber() @Min(-1) @Max(2) x: number;
+  @ApiProperty() @IsNumber() @Min(-1) @Max(2) y: number;
+  @ApiProperty() @IsNumber() @Min(0.02) @Max(3) w: number;
+  @ApiProperty() @IsNumber() @Min(0.02) @Max(3) h: number;
+  /** back pages (2, 4, 6…) use the die line turned over, as printed */
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() mirrorBack?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) name?: string;
+}
+
 export class CreateComponentDto {
   @ApiProperty({ enum: COMPONENT_TYPES }) @IsEnum(COMPONENT_TYPES) type: (typeof COMPONENT_TYPES)[number];
   @ApiProperty() @IsString() @Length(1, 120) title: string;
@@ -66,6 +78,8 @@ export class CreateComponentDto {
   @ApiPropertyOptional({ enum: ['AUTO', 'LTR', 'RTL', 'TOP'] }) @IsOptional() @IsIn(['AUTO', 'LTR', 'RTL', 'TOP']) readingDirection?: 'AUTO' | 'LTR' | 'RTL' | 'TOP';
   /** the PDF page that is page 1 of the printed book (earlier pages are shown as intro pages) */
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(5000) firstPage?: number;
+  /** null removes the die line */
+  @ApiPropertyOptional({ type: DieLineDto, nullable: true }) @IsOptional() @ValidateNested() @Type(() => DieLineDto) dieLine?: DieLineDto | null;
 }
 export class UpdateComponentDto extends PartialType(CreateComponentDto) {}
 

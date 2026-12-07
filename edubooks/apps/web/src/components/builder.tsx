@@ -10,6 +10,7 @@ import { AUDIENCES, COMPONENT_TYPES, RESOURCE_TYPES } from '@/lib/catalog';
 import { Badge, Button, Card, Confirm, Dialog, EmptyState, ErrorBox, Field, Input, Select, Spinner, Textarea, cn } from '@/components/ui';
 import { useToast } from '@/components/ui/toast';
 import { FirstPagePicker } from '@/components/first-page';
+import { DieLineDialog, type DieLine } from '@/components/die-line';
 import { IndexMaker } from '@/components/index-maker';
 
 // ---------- types ----------
@@ -18,7 +19,7 @@ export interface Lesson { id: string; number: number; title: string; objectives:
 export interface Unit { id: string; number: number; title: string; description: string; componentId: string; lessons: Lesson[]; visibleTo?: Visible }
 export interface Flipbook { id: string; kind: 'HTML' | 'SWF'; entry: string; fileCount: number; totalBytes: number; originalName: string; skippedFiles: number; createdAt: string }
 export interface FlipUnit { id: string; unitTitle: string; sort: number; kind: 'HTML' | 'SWF'; fileCount: number; totalBytes: number; originalName: string; createdAt: string }
-export interface Component { id: string; type: string; title: string; visibleTo?: Visible; partNumber: number | null; description: string; pageCount: number | null; units: Unit[]; bookFile: { id: string; name: string; size: number } | null; flipbook: Flipbook | null; flipUnits?: FlipUnit[]; indexStatus: string; indexedPages: number; indexError: string | null; contentsSuggestion?: FoundContents | null; displayMode?: 'PDF' | 'FLIP' | 'CARDS' | 'DANGLER'; flipLayout?: 'COVER' | 'PAIRS' | 'SINGLE'; readingDirection?: 'AUTO' | 'LTR' | 'RTL' | 'TOP'; firstPage?: number }
+export interface Component { id: string; type: string; title: string; visibleTo?: Visible; partNumber: number | null; description: string; pageCount: number | null; units: Unit[]; bookFile: { id: string; name: string; size: number } | null; flipbook: Flipbook | null; flipUnits?: FlipUnit[]; indexStatus: string; indexedPages: number; indexError: string | null; contentsSuggestion?: FoundContents | null; displayMode?: 'PDF' | 'FLIP' | 'CARDS' | 'DANGLER'; dieLine?: DieLine | null; flipLayout?: 'COVER' | 'PAIRS' | 'SINGLE'; readingDirection?: 'AUTO' | 'LTR' | 'RTL' | 'TOP'; firstPage?: number }
 export interface FoundContents { source: 'AI' | 'HEADINGS'; units: { number: number; title: string; page: number; lessons: { number: number; title: string; page: number; pageEnd?: number }[] }[]; foundAt: string; applied?: boolean; result?: string; running?: boolean; error?: string }
 export interface Resource {
   id: string; title: string; resourceType: string; audience: string; componentId: string | null; unitId: string | null; lessonId: string | null;
@@ -291,18 +292,20 @@ function BookPdf({ comp, editionId, editionStatus, readOnly }: { comp: Component
   const qc = useQueryClient(); const toast = useToast(); const input = useRef<HTMLInputElement>(null);
   const [pct, setPct] = useState<number | null>(null);
   const remove = useBuilderMutation(() => api.del(`/publishing/components/${comp.id}/book-pdf`), 'Book PDF removed');
-  const canUpload = !readOnly && (editionStatus === 'DRAFT' || !comp.bookFile);
+  // replacing the PDF of a published edition is fine: only the pages change, the elements on them stay
+  const canUpload = !readOnly && editionStatus !== 'ARCHIVED';
   // after choosing the PDF: show it as a flipbook (page turn, with videos and elements) or as simple PDF pages?
   const [asking, setAsking] = useState<File | null>(null); const [indexing, setIndexing] = useState(false);
   // which PDF page is page 1 of the printed book (asked after every upload; can be changed later)
   const [firstAsk, setFirstAsk] = useState<null | 'upload' | 'edit'>(null);
   // the second, simple step for a flipbook: reading direction, page shape and cover
   const [flipQs, setFlipQs] = useState<{ dir: 'LTR' | 'RTL' | 'TOP'; shape: 'PORTRAIT' | 'LANDSCAPE'; cover: boolean } | null>(null);
-  useEffect(() => { if (!asking) setFlipQs(null); }, [asking]);
+  const [dieQ, setDieQ] = useState(false); const [dieOpen, setDieOpen] = useState<null | 'upload' | 'edit'>(null);
+  useEffect(() => { if (!asking) { setFlipQs(null); setDieQ(false); } }, [asking]);
   const setDir = useBuilderMutation((d: 'AUTO' | 'LTR' | 'RTL' | 'TOP') => api.patch(`/publishing/components/${comp.id}`, { readingDirection: d }), 'Reading direction saved');
   const setMode = useBuilderMutation((m: 'PDF' | 'FLIP' | 'CARDS' | 'DANGLER') => api.patch(`/publishing/components/${comp.id}`, { displayMode: m }), undefined);
   const setLayout = useBuilderMutation((l: 'COVER' | 'PAIRS' | 'SINGLE') => api.patch(`/publishing/components/${comp.id}`, { flipLayout: l }), 'Page layout saved');
-  const upload = async (file?: File, mode?: 'PDF' | 'FLIP' | 'CARDS' | 'DANGLER', q?: { dir: 'LTR' | 'RTL' | 'TOP'; shape: 'PORTRAIT' | 'LANDSCAPE'; cover: boolean } | null) => {
+  const upload = async (file?: File, mode?: 'PDF' | 'FLIP' | 'CARDS' | 'DANGLER', q?: { dir: 'LTR' | 'RTL' | 'TOP'; shape: 'PORTRAIT' | 'LANDSCAPE'; cover: boolean } | null, die?: boolean) => {
     if (!file) return;
     setAsking(null); setPct(0);
     const extra = mode === 'FLIP' && q ? { readingDirection: q.dir, flipLayout: q.shape === 'LANDSCAPE' ? 'SINGLE' : q.cover ? 'COVER' : 'PAIRS' } : {};
@@ -312,8 +315,9 @@ function BookPdf({ comp, editionId, editionStatus, readOnly }: { comp: Component
       const uploadId = await uploadBig(file, (p) => setPct(Math.min(99, p.pct)));
       const r = await api.post<any>(`/publishing/components/${comp.id}/book-pdf-from-upload`, { uploadId });
       toast(`Book PDF attached${mode === 'FLIP' ? ' as a flipbook' : mode === 'CARDS' ? ' as cards' : mode === 'DANGLER' ? ' as danglers' : ''}${r.pages ? ` — ${r.pages} pages` : ''}${r.compressing && !r.reused ? '. It is being made smaller on the server — readers will get the light version in a few minutes.' : ''}`);
+      if (r.replaced && r.elementsKept) toast(`The ${r.elementsKept} element${r.elementsKept === 1 ? '' : 's'} on the pages (videos, links, games…) stayed where they were${r.elementsBeyond ? ` — ${r.elementsBeyond} of them are on pages after the new last page and come back if those pages are added again` : ''}.`);
       ['edition', 'package', 'stats'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
-      setFirstAsk('upload');
+      if (die) setDieOpen('upload'); else if (mode !== 'DANGLER') setFirstAsk('upload');
     } catch (e: any) { toast(e.message, 'err'); } finally { setPct(null); }
   };
   return (
@@ -338,7 +342,9 @@ function BookPdf({ comp, editionId, editionStatus, readOnly }: { comp: Component
               <button key={m} type="button" role="radio" aria-checked={(comp.displayMode ?? 'PDF') === m} disabled={readOnly || setMode.isPending} onClick={() => setMode.mutate(m)}
                 className={cn('rounded-md px-2.5 py-1 font-medium', (comp.displayMode ?? 'PDF') === m ? 'bg-brand-600 text-white' : 'text-slate-700 hover:bg-slate-50')}>{l}</button>))}
           </div>
-          <span className="text-slate-500">{comp.displayMode === 'FLIP' ? 'Pages turn like a real book. Add videos, audio, pictures, links and games with “Add videos & elements”.' : comp.displayMode === 'CARDS' ? 'Every page is a card: card stack, slideshow with effects, collage, 3D carousel, hanging danglers, hide & guess, spotlight and a memory game. Teachers switch the look in the reader.' : comp.displayMode === 'DANGLER' ? 'Every page hangs on a string and swings in the air like a real dangler — it twists slowly to show its back, and readers tap it to give it a push. Only the dangler look is shown.' : 'Plain pages with zoom.'}</span>
+          {(comp.displayMode === 'DANGLER' || comp.displayMode === 'CARDS') && !readOnly && <button type="button" onClick={() => setDieOpen('edit')}
+            className={cn('rounded-lg px-2.5 py-1 font-medium ring-1', comp.dieLine ? 'bg-fuchsia-50 text-fuchsia-800 ring-fuchsia-200' : 'bg-white text-slate-700 ring-slate-200 hover:bg-slate-50')}>✂️ Die line{comp.dieLine ? ' ✓' : ''}</button>}
+          <span className="text-slate-500">{comp.displayMode === 'FLIP' ? 'Pages turn like a real book. Add videos, audio, pictures, links and games with “Add videos & elements”.' : comp.displayMode === 'CARDS' ? 'Every page is a card: card stack, slideshow with effects, collage, 3D carousel, hide & guess, spotlight and a memory game. Teachers switch the look in the reader.' : comp.displayMode === 'DANGLER' ? 'Every page hangs on a string and swings in the air like a real dangler — it twists slowly to show its back, and readers tap it to give it a push. Only the dangler look is shown.' : 'Plain pages with zoom.'}</span>
           {comp.displayMode === 'FLIP' && <div className="flex w-full flex-wrap items-center gap-2">
             <span className="font-medium text-slate-700">Page layout:</span>
             <div role="radiogroup" aria-label="Page layout" className="flex flex-wrap rounded-lg bg-white p-0.5 ring-1 ring-slate-200">
@@ -362,22 +368,33 @@ function BookPdf({ comp, editionId, editionStatus, readOnly }: { comp: Component
           <span className="text-slate-600">{(comp.firstPage ?? 1) > 1 ? <>book page 1 is <b>PDF page {comp.firstPage}</b> · the {(comp.firstPage ?? 1) - 1} page{comp.firstPage === 2 ? '' : 's'} before it show as <b>Intro</b></> : 'start at the first page of the PDF'}</span>
           {!readOnly && <Button size="sm" variant="ghost" onClick={() => setFirstAsk('edit')}>Choose page 1…</Button>}
         </div>)}
+      {dieOpen && <DieLineDialog componentId={comp.id} value={comp.dieLine} afterUpload={dieOpen === 'upload'} onClose={() => setDieOpen(null)} />}
       {firstAsk && <FirstPagePicker componentId={comp.id} value={comp.firstPage ?? 1} pages={comp.pageCount} afterUpload={firstAsk === 'upload'} onClose={() => setFirstAsk(null)} />}
       {comp.bookFile && <AiIndexStatus comp={comp} />}
       <Dialog open={!!asking} onOpenChange={(o) => !o && setAsking(null)} title="How should readers see this book?" description={asking ? `${asking.name} · ${fmtBytes(asking.size)}` : ''}>
-        <div className={cn('grid gap-3', flipQs ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4')}>
-          <button type="button" onClick={() => setFlipQs({ dir: 'LTR', shape: 'PORTRAIT', cover: true })} className={cn('rounded-xl border-2 border-brand-200 bg-brand-50 p-4 text-left hover:border-brand-500', flipQs && 'hidden')}>
+        <div className={cn('grid gap-3', flipQs || dieQ ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4')}>
+          <button type="button" onClick={() => setFlipQs({ dir: 'LTR', shape: 'PORTRAIT', cover: true })} className={cn('rounded-xl border-2 border-brand-200 bg-brand-50 p-4 text-left hover:border-brand-500', (flipQs || dieQ) && 'hidden')}>
             <div className="text-3xl">📖</div><div className="mt-1 font-bold text-slate-900">Make a flipbook</div>
             <p className="mt-1 text-sm text-slate-600">Pages turn like a real book (two pages side by side, swipe on phones). Add your own videos, audio, pictures, links and games on the pages.</p></button>
-          <button type="button" onClick={() => upload(asking!, 'PDF')} className={cn('rounded-xl border-2 border-slate-200 bg-white p-4 text-left hover:border-slate-400', flipQs && 'hidden')}>
+          <button type="button" onClick={() => upload(asking!, 'PDF')} className={cn('rounded-xl border-2 border-slate-200 bg-white p-4 text-left hover:border-slate-400', (flipQs || dieQ) && 'hidden')}>
             <div className="text-3xl">📄</div><div className="mt-1 font-bold text-slate-900">Keep as a simple PDF</div>
             <p className="mt-1 text-sm text-slate-600">One page at a time with zoom. You can still add elements, and switch to a flipbook later.</p></button>
-          <button type="button" onClick={() => upload(asking!, 'CARDS')} className={cn('rounded-xl border-2 p-4 text-left', CARD_TYPES.has(comp.type) ? 'border-amber-300 bg-amber-50 hover:border-amber-500' : 'border-slate-200 bg-white hover:border-slate-400', flipQs && 'hidden')}>
+          <button type="button" onClick={() => upload(asking!, 'CARDS')} className={cn('rounded-xl border-2 p-4 text-left', CARD_TYPES.has(comp.type) ? 'border-amber-300 bg-amber-50 hover:border-amber-500' : 'border-slate-200 bg-white hover:border-slate-400', (flipQs || dieQ) && 'hidden')}>
             <div className="text-3xl">🃏</div><div className="mt-1 font-bold text-slate-900">Show as cards{CARD_TYPES.has(comp.type) && <span className="ml-1 rounded-full bg-amber-200 px-2 py-0.5 text-xs text-amber-900">best for {comp.title}</span>}</div>
-            <p className="mt-1 text-sm text-slate-600">Every page is a card: card stack, slideshow with effects, collage, 3D carousel, hanging danglers, hide & guess, spotlight and memory game.</p></button>
-          <button type="button" onClick={() => upload(asking!, 'DANGLER')} className={cn('rounded-xl border-2 border-sky-200 bg-sky-50 p-4 text-left hover:border-sky-500', flipQs && 'hidden')}>
+            <p className="mt-1 text-sm text-slate-600">Every page is a card: card stack, slideshow with effects, collage, 3D carousel, hide & guess, spotlight and memory game.</p></button>
+          <button type="button" onClick={() => setDieQ(true)} className={cn('rounded-xl border-2 border-sky-200 bg-sky-50 p-4 text-left hover:border-sky-500', (flipQs || dieQ) && 'hidden')}>
             <div className="text-3xl">🎐</div><div className="mt-1 font-bold text-slate-900">Show as a dangler</div>
             <p className="mt-1 text-sm text-slate-600">Every page hangs on a string and swings in the air like a real dangler. It twists to show its back; tap it to give it a push.</p></button>
+          {dieQ && <>
+            <p className="font-semibold text-slate-800 sm:col-span-2">✂️ Do you have the die line (the cutting outline) of these danglers?</p>
+            <button type="button" onClick={() => upload(asking!, 'DANGLER', null, true)} className="rounded-xl border-2 border-fuchsia-200 bg-fuchsia-50 p-4 text-left hover:border-fuchsia-500">
+              <div className="text-3xl">✂️</div><div className="mt-1 font-bold text-slate-900">Yes — I’ll add the die line</div>
+              <p className="mt-1 text-sm text-slate-600">Upload the die line file (PDF, SVG, PNG or JPG) next, drag it onto the shape and every dangler is cut exactly on that line.</p></button>
+            <button type="button" onClick={() => upload(asking!, 'DANGLER')} className="rounded-xl border-2 border-slate-200 bg-white p-4 text-left hover:border-slate-400">
+              <div className="text-3xl">🎐</div><div className="mt-1 font-bold text-slate-900">No die line</div>
+              <p className="mt-1 text-sm text-slate-600">The shape is taken from the page itself (the white paper around it is cut away). You can add a die line later.</p></button>
+            <button type="button" onClick={() => setDieQ(false)} className="justify-self-start text-sm text-slate-500 underline sm:col-span-2">← Back</button>
+          </>}
           {flipQs && (
             <div className="space-y-4 sm:col-span-2">
               {([

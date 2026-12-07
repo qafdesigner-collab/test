@@ -96,9 +96,16 @@ describe('Phase 4 — classes, reader, assessments, reports', () => {
       const t = (await teacher.get(`/api/reader/editions/${englishEd}`)).body.components[0];
       expect(t.bookmarks).toEqual([]);
     });
-    it('publishers attach the book PDF once; published editions cannot replace it', async () => {
+    it('publishers can replace the book PDF, also of a published edition, and the page elements stay', async () => {
       const admin = await login(app, 'admin', 'Admin@12345');
-      expect((await admin.post(`/api/publishing/components/${part1}/book-pdf`).attach('file', PDF, 'new.pdf')).status).toBe(409);
+      const h = await admin.post(`/api/reader/components/${part1}/hotspots`).send({ page: 1, x: 0.1, y: 0.1, w: 0.2, h: 0.1, kind: 'LINK', title: 'Kept link', url: 'https://example.com' });
+      expect(h.status).toBe(201);
+      const rep = await admin.post(`/api/publishing/components/${part1}/book-pdf`).attach('file', PDF, 'new.pdf');
+      expect(rep.status).toBe(201);
+      expect(rep.body.replaced).toBe(true); expect(rep.body.elementsKept).toBeGreaterThanOrEqual(1);
+      const after = (await admin.get(`/api/reader/components/${part1}/hotspots?page=1`)).body;
+      expect(JSON.stringify(after)).toContain('Kept link');
+      await admin.delete(`/api/reader/hotspots/${h.body.id}`);
       const part2 = (await admin.get(`/api/publishing/editions/${englishEd}`)).body.components[1];
       const r = await admin.post(`/api/publishing/components/${part2.id}/book-pdf`).attach('file', PDF, 'part2.pdf');
       expect(r.status).toBe(201);

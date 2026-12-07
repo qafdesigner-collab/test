@@ -4,6 +4,7 @@
  * a card stack, a slideshow with effects, a collage wall, a 3D carousel, hanging danglers,
  * hide & guess tiles, a spotlight, or a memory game. The teacher switches the look at any time.
  */
+import type { DieLine } from '@/components/die-line';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pause, Play, Shuffle, Volume2, VolumeX, X } from 'lucide-react';
 import { cn, Spinner } from '@/components/ui';
@@ -13,7 +14,7 @@ type Doc = { numPages: number; getPage: (n: number) => Promise<any> };
 export type CardStyle = 'stack' | 'show' | 'collage' | 'carousel' | 'hang' | 'guess' | 'spot' | 'memory';
 type Effect = 'fade' | 'slide' | 'zoom' | 'cube' | 'fall';
 type Back = 'same' | 'pairs';
-type Prefs = { style: CardStyle; effect: Effect; secs: number; back: Back };
+type Prefs = { style: CardStyle; effect: Effect; secs: number; back: Back; hang?: number };
 
 export const CARD_STYLES: [CardStyle, string, string][] = [
   ['stack', '🃏', 'Card stack'], ['show', '▶️', 'Slideshow'], ['collage', '🖼️', 'Collage'], ['carousel', '🎠', 'Carousel'],
@@ -89,8 +90,21 @@ function cutShape(c: HTMLCanvasElement): HTMLCanvasElement | null {
   return t;
 }
 
+/** Cuts a page on the publisher's die line. Back pages (2, 4, 6…) use the line turned over when `mirrorBack` is on. */
+function cutDie(c: HTMLCanvasElement, mask: HTMLImageElement, d: DieLine, page: number): HTMLCanvasElement {
+  const flip = d.mirrorBack !== false && page % 2 === 0;
+  const x = flip ? 1 - d.x - d.w : d.x;
+  const t = document.createElement('canvas'); t.width = Math.max(2, Math.round(d.w * c.width)); t.height = Math.max(2, Math.round(d.h * c.height));
+  const ctx = t.getContext('2d')!;
+  ctx.drawImage(c, -x * c.width, -d.y * c.height);
+  ctx.globalCompositeOperation = 'destination-in';
+  if (flip) { ctx.translate(t.width, 0); ctx.scale(-1, 1); }
+  ctx.drawImage(mask, 0, 0, t.width, t.height);
+  return t;
+}
+
 /** Each PDF page drawn once as a picture (nearest pages first), kept in memory while the deck is open. */
-function useCardImages(doc: Doc, focus: number) {
+function useCardImages(doc: Doc, focus: number, die?: DieLine | null) {
   const n = doc.numPages;
   const [urls, setUrls] = useState<(string | undefined)[]>(() => Array(n).fill(undefined));
   const [ratio, setRatio] = useState(0.75);
@@ -102,6 +116,9 @@ function useCardImages(doc: Doc, focus: number) {
     (async () => {
       const first = await doc.getPage(1); const v = first.getViewport({ scale: 1 }); if (!off) setRatio(v.width / v.height);
       let deckShaped: boolean | null = null; // decided by the first page drawn, so every card in the deck looks alike
+      // the publisher's die line: every card is cut on it (back pages turned over when asked)
+      const mask = die ? await new Promise<HTMLImageElement | null>((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = die.mask; }) : null;
+      if (mask && die && !off) { deckShaped = true; setShaped(true); setRatio((die.w * v.width) / (die.h * v.height)); }
       const order = Array.from({ length: n }, (_, i) => i + 1).sort((a, b) => Math.abs(a - start.current) - Math.abs(b - start.current));
       for (const p of order) {
         if (off) return;
@@ -112,7 +129,7 @@ function useCardImages(doc: Doc, focus: number) {
           c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
           const ctx = c.getContext('2d')!; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
           await page.render({ canvasContext: ctx, viewport: vp }).promise;
-          const cut: HTMLCanvasElement | null = deckShaped === false ? null : cutShape(c);
+          const cut: HTMLCanvasElement | null = mask && die ? cutDie(c, mask, die, p) : deckShaped === false ? null : cutShape(c);
           if (deckShaped === null) { deckShaped = !!cut; if (!off) { setShaped(!!cut); if (cut) setRatio(cut.width / cut.height); } }
           const blob = await new Promise<Blob | null>((r) => (cut ? cut.toBlob(r, 'image/png') : c.toBlob(r, 'image/jpeg', 0.86)));
           if (!blob || off) continue;
@@ -122,7 +139,7 @@ function useCardImages(doc: Doc, focus: number) {
       }
     })().catch(() => undefined);
     return () => { off = true; made.forEach((u) => URL.revokeObjectURL(u)); };
-  }, [doc, n]);
+  }, [doc, n, die]);
   return { urls, ratio, shaped };
 }
 
@@ -143,15 +160,18 @@ function loadPrefs(id: string, type?: string): Prefs {
   try { const x = { ...d, ...JSON.parse(localStorage.getItem(`kg-cards-${id}`) || '{}') }; if (x.back !== 'same') x.back = 'pairs'; return x; } catch { return d; }
 }
 
-export function CardDeck({ doc, page, onPage, componentId, type, kid, rtl, only }: {
+export function CardDeck({ doc, page, onPage, componentId, type, kid, rtl, only, dieLine }: {
   doc: Doc; page: number; onPage: (n: number) => void; componentId: string; type?: string; kid?: boolean; rtl?: boolean;
   /** the publisher chose one look for this part (e.g. Dangler): no other looks are offered */
   only?: CardStyle;
+  /** the publisher's die line: the cards are cut to this shape */
+  dieLine?: DieLine | null;
 }) {
-  const { urls, ratio, shaped } = useCardImages(doc, page);
+  const { urls, ratio, shaped } = useCardImages(doc, page, dieLine);
   const n = doc.numPages;
   const [saved, setPrefs] = useState<Prefs>(() => loadPrefs(componentId, type));
-  const prefs: Prefs = only ? { ...saved, style: only } : saved;
+  // the dangler look belongs to Dangler parts only; card parts offer the other looks
+  const prefs: Prefs = only ? { ...saved, style: only } : saved.style === 'hang' ? { ...saved, style: 'stack' } : saved;
   const set = (p: Partial<Prefs>) => setPrefs((o) => { const x = { ...o, ...p }; try { localStorage.setItem(`kg-cards-${componentId}`, JSON.stringify(x)); } catch { /* private window */ } return x; });
   // the cards in play: every page, or only the fronts when pages are front + back pairs
   const base = useMemo(() => Array.from({ length: n }, (_, i) => i + 1).filter((p) => prefs.back !== 'pairs' || p % 2 === 1), [n, prefs.back]);
@@ -206,9 +226,12 @@ export function CardDeck({ doc, page, onPage, componentId, type, kid, rtl, only 
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200/70 bg-white/60 px-3 py-2 backdrop-blur">
         {only === 'hang' ? <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-700">🎐 Danglers <span className="font-normal text-slate-500 max-sm:hidden">— tap one to give it a push</span>
           <select aria-label="Back of the dangler" value={prefs.back} onChange={(e) => set({ back: e.target.value as Back })} className="ml-2 h-8 rounded-lg border border-slate-300 bg-white px-2 text-sm font-normal">
-            <option value="pairs">Next page on the back (front & back)</option><option value="same">Same card on the back</option></select></span>
+            <option value="pairs">Next page on the back (front & back)</option><option value="same">Same card on the back</option></select>
+          <label className="ml-2 flex items-center gap-1.5 font-normal">On screen
+            <select aria-label="Danglers on the screen" value={prefs.hang ?? 4} onChange={(e) => { set({ hang: Number(e.target.value) }); setIdx(0); }} className="h-8 rounded-lg border border-slate-300 bg-white px-2 text-sm font-semibold">
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((x) => <option key={x} value={x}>{x}</option>)}</select></label></span>
         : <div role="radiogroup" aria-label="Show the cards as" className={cn(bar, 'max-w-full overflow-x-auto')}>
-          {CARD_STYLES.map(([v, e, l]) => (
+          {CARD_STYLES.filter(([v]) => v !== 'hang').map(([v, e, l]) => (
             <button key={v} type="button" role="radio" aria-checked={s === v} onClick={() => set({ style: v })} title={l} className={chip(s === v)}>
               <span aria-hidden>{e}</span><span className="ml-1 max-sm:sr-only">{l}</span></button>))}
         </div>}
@@ -235,7 +258,7 @@ export function CardDeck({ doc, page, onPage, componentId, type, kid, rtl, only 
         {s === 'show' && <SlideView order={order} idx={idx} go={go} Pic={Pic} effect={prefs.effect} secs={prefs.secs} playing={playing} />}
         {s === 'collage' && <CollageView order={order} Pic={Pic} ratio={ratio} kid={kid} open={(p) => { setBig(p); setIdx(order.indexOf(p)); }} />}
         {s === 'carousel' && <CarouselView order={order} idx={idx} setIdx={setIdx} go={go} Pic={Pic} size={size} ratio={ratio} open={setBig} />}
-        {s === 'hang' && <HangView order={order} idx={idx} setIdx={setIdx} Pic={Pic} size={size} ratio={ratio} back={prefs.back} pages={n} />}
+        {s === 'hang' && <HangView order={order} idx={idx} setIdx={setIdx} Pic={Pic} size={size} ratio={ratio} back={prefs.back} pages={n} want={prefs.hang} />}
         {s === 'guess' && <GuessView key={`g${cur}`} p={cur} Pic={Pic} size={size} ratio={ratio} kid={kid} />}
         {s === 'spot' && <SpotView key={`s${cur}`} p={cur} Pic={Pic} size={size} ratio={ratio} />}
         {s === 'memory' && <MemoryView cards={base} Pic={Pic} size={size} ratio={ratio} kid={kid} />}
@@ -251,8 +274,8 @@ export function CardDeck({ doc, page, onPage, componentId, type, kid, rtl, only 
           <button type="button" onClick={() => go(rtl ? 1 : -1, s === 'show' || s === 'carousel')} className={cn(bar, 'size-11 justify-center', kid && 'size-12')} aria-label={rtl ? 'Next card' : 'Previous card'}><ChevronLeft className="size-6" /></button>
           {s === 'show' && <button type="button" onClick={() => setPlaying(!playing)} className={cn('flex h-11 items-center gap-1 rounded-xl px-4 font-semibold text-white shadow', playing ? 'bg-pink-600' : 'bg-brand-600', kid && 'h-12 text-lg')} aria-pressed={playing}>
             {playing ? <><Pause className="size-5" />Pause</> : <><Play className="size-5" />Play</>}</button>}
-          <span className="min-w-[5rem] text-center text-sm font-semibold tabular-nums text-slate-700">{s === 'hang' ? `${idx + 1}–${Math.min(count, idx + hangCount(size.w))}` : idx + 1} / {count}</span>
-          <button type="button" onClick={() => (s === 'hang' ? setIdx((i) => Math.min(Math.max(0, count - 1), i + hangCount(size.w))) : go(rtl ? -1 : 1, s === 'show' || s === 'carousel'))} className={cn(bar, 'size-11 justify-center', kid && 'size-12')} aria-label={rtl ? 'Previous card' : 'Next card'}><ChevronRight className="size-6" /></button>
+          <span className="min-w-[5rem] text-center text-sm font-semibold tabular-nums text-slate-700">{s === 'hang' ? `${idx + 1}–${Math.min(count, idx + hangCount(size.w, prefs.hang))}` : idx + 1} / {count}</span>
+          <button type="button" onClick={() => (s === 'hang' ? setIdx((i) => Math.min(Math.max(0, count - 1), i + hangCount(size.w, prefs.hang))) : go(rtl ? -1 : 1, s === 'show' || s === 'carousel'))} className={cn(bar, 'size-11 justify-center', kid && 'size-12')} aria-label={rtl ? 'Previous card' : 'Next card'}><ChevronRight className="size-6" /></button>
         </div>)}
     </div>
     </Urls.Provider>
@@ -383,58 +406,97 @@ function CarouselView({ order, idx, setIdx, go, Pic, size, ratio, open }: { orde
   );
 }
 
-const hangCount = (w: number) => (w < 640 ? 1 : w < 1100 ? 2 : 3);
+/** how many danglers hang side by side: the teacher's choice (4 at first), fewer on small screens */
+const hangCount = (w: number, want = 4) => Math.max(1, Math.min(want, w < 640 ? 2 : w < 1100 ? 4 : 8));
 /**
  * 5. Danglers: each card hangs from a hook on a thin string through a metal eyelet, and moves like a real dangler
  * in the air — it sways like a pendulum and slowly twists round (its back shows the same card, or the next page for
  * front + back pairs), with its shadow moving below. Tap a dangler to give it a push: it spins and swings harder.
  */
-function HangView({ order, idx, setIdx, Pic, size, ratio, back, pages }: { order: number[]; idx: number; setIdx: (n: number) => void; Pic: PicT; size: { w: number; h: number }; ratio: number; back?: Back; pages: number }) {
-  const per = hangCount(size.w); const start = Math.floor(idx / per) * per;
+function HangView({ order, idx, setIdx, Pic, size, ratio, back, pages, want }: { order: number[]; idx: number; setIdx: (n: number) => void; Pic: PicT; size: { w: number; h: number }; ratio: number; back?: Back; pages: number; want?: number }) {
+  const per = hangCount(size.w, want); const start = Math.floor(idx / per) * per;
   useEffect(() => { if (idx !== start) setIdx(start); }, [idx, start, setIdx]);
   const show = order.slice(start, start + per);
-  const [push, setPush] = useState<Record<number, number>>({});
-  const string = [34, 62, 46];
-  const card = fit((size.w - 40) / per - 56, size.h - 150 - Math.max(...string.slice(0, per)), ratio);
+  const string = [34, 62, 46, 54];
+  const card = fit((size.w - 40) / per - (per > 4 ? 24 : 48), size.h - 150 - Math.max(...string.slice(0, Math.min(per, 4))), ratio);
   return (
     <div className="absolute inset-0 overflow-hidden" style={{ perspective: 1400 }}>
       {/* the ceiling with its hooks */}
       <div className="absolute inset-x-0 top-0 h-4 bg-gradient-to-b from-slate-300/70 to-transparent" />
       <div className="absolute inset-x-4 top-0 flex justify-around">
-        {show.map((p, k) => {
-          const n = push[p] ?? 0;
-          return (
-            <div key={p} className="flex flex-col items-center">
-              <span aria-hidden className="block h-3 w-4 rounded-b-full border-2 border-t-0 border-slate-500" />
-              <button type="button" onClick={() => setPush((x) => ({ ...x, [p]: (x[p] ?? 0) + 1 }))} aria-label={`Dangler ${p}: tap to push it`}
-                className="kgc-a flex flex-col items-center focus:outline-none" style={{ transformOrigin: '50% 0', marginTop: -2,
-                  animation: `${n ? `kgd-push${n % 2} 3.2s cubic-bezier(.3,.6,.4,1) both, ` : ''}kgd-sway ${3.6 + k * 0.45}s ease-in-out ${n ? '3.2s' : `${k * -1.3}s`} infinite` }}>
-                {/* the string */}
-                <span aria-hidden className="block w-px bg-gradient-to-b from-slate-600 to-slate-400" style={{ height: string[k % 3] }} />
-                {/* the card turning in the air: front and back */}
-                <span className="relative block" style={{ ...card, transformStyle: 'preserve-3d', transformOrigin: '50% 0',
-                  animation: `${n ? `kgd-spin 2.4s cubic-bezier(.2,.7,.3,1) both, ` : ''}kgd-twist ${16 + k * 3.5}s ease-in-out ${n ? '2.4s' : `${k * -2.1}s`} infinite` }}>
-                  {[0, 1].map((side) => (
-                    <span key={side} className="kgc-card absolute inset-0 overflow-hidden rounded-xl bg-white p-1.5 ring-1 ring-black/10"
-                      style={{ backfaceVisibility: 'hidden', transform: side ? 'rotateY(180deg)' : undefined, boxShadow: '0 18px 30px -12px rgba(15,23,42,.45), inset 0 0 0 1px rgba(255,255,255,.6)' }}>
-                      <Pic p={side && back === 'pairs' && p < pages ? p + 1 : p} />
-                      {/* light catching the card as it turns */}
-                      <span aria-hidden className="kgc-gloss pointer-events-none absolute inset-0" style={{ background: 'linear-gradient(115deg, rgba(255,255,255,.35), transparent 40%, rgba(0,0,0,.06))' }} />
-                      {/* the punched eyelet the string goes through */}
-                      <span aria-hidden className="absolute left-1/2 top-1.5 size-3.5 -translate-x-1/2 rounded-full bg-gradient-to-br from-slate-200 via-slate-400 to-slate-600 shadow ring-2 ring-white/80"><span className="m-[3px] block size-2 rounded-full bg-slate-800/80" /></span>
-                    </span>))}
-                </span>
-              </button>
-              {/* its shadow on the floor, moving with it */}
-              <span aria-hidden className="mt-6 block h-3 rounded-[50%] bg-slate-900/15 blur-[3px]" style={{ width: card.width * 0.7, animation: `kgd-shadow ${3.6 + k * 0.45}s ease-in-out ${k * -1.3}s infinite` }} />
-            </div>);
-        })}
+        {show.map((p, k) => <Dangler key={p} p={p} k={k} Pic={Pic} card={card} string={string[k % 4]} back={back === 'pairs' && p < pages ? p + 1 : p} />)}
       </div>
     </div>
   );
 }
 
-/** 6a. The card hidden under coloured tiles: tap the tiles away one by one and guess the picture. */
+/**
+ * One dangler. Moving the mouse across it blows it about (it swings and turns a little, then settles); holding it
+ * down (mouse button or finger) holds it still, like catching it in your hand. A quick tap gives it a push.
+ */
+function Dangler({ p, k, Pic, card, string, back }: { p: number; k: number; Pic: PicT; card: { width: number; height: number }; string: number; back: number }) {
+  const [push, setPush] = useState(0); const [held, setHeld] = useState(false);
+  const air = useRef<HTMLDivElement>(null); const turn = useRef<HTMLSpanElement>(null);
+  const st = useRef({ a: 0, v: 0, y: 0, vy: 0, held: false, raf: 0, last: 0, down: 0, moved: 0 });
+  const tick = useCallback(() => {
+    const s = st.current; const now = performance.now(); const dt = Math.min(0.05, (now - (s.last || now)) / 1000) || 0.016; s.last = now;
+    if (s.held) { s.a *= 0.8; s.y *= 0.8; s.v = 0; s.vy = 0; }
+    else { s.v += (-28 * s.a - 2.2 * s.v) * dt; s.a += s.v * dt; s.vy += (-18 * s.y - 1.6 * s.vy) * dt; s.y += s.vy * dt; }
+    if (air.current) air.current.style.transform = `rotate(${s.a.toFixed(2)}deg)`;
+    if (turn.current) turn.current.style.transform = `rotateY(${s.y.toFixed(2)}deg)`;
+    if (!s.held && Math.abs(s.a) < 0.02 && Math.abs(s.v) < 0.02 && Math.abs(s.y) < 0.02 && Math.abs(s.vy) < 0.02) { s.raf = 0; s.last = 0; return; }
+    s.raf = requestAnimationFrame(tick);
+  }, []);
+  const wake = () => { if (!st.current.raf) st.current.raf = requestAnimationFrame(tick); };
+  useEffect(() => () => cancelAnimationFrame(st.current.raf), []);
+  const still = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  // the mouse passing over it: a breath of air in the direction it moves
+  const blow = (e: React.PointerEvent) => {
+    const s = st.current; if (s.held || still) return;
+    if (s.down) s.moved += Math.abs(e.movementX) + Math.abs(e.movementY);
+    const dx = Math.max(-40, Math.min(40, e.movementX || 0));
+    s.v += dx * 1.6; s.vy += dx * 3.2; s.v = Math.max(-140, Math.min(140, s.v)); s.vy = Math.max(-320, Math.min(320, s.vy)); wake();
+  };
+  const grab = (e: React.PointerEvent) => { (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); const s = st.current; s.held = true; s.down = performance.now(); s.moved = 0; setHeld(true); wake(); };
+  const letGo = () => {
+    const s = st.current; if (!s.held) return; s.held = false; setHeld(false);
+    if (s.down && performance.now() - s.down < 260 && s.moved < 8) setPush((n) => n + 1); // a quick tap: a push
+    s.down = 0; wake();
+  };
+  const pause = held ? 'paused' : 'running';
+  return (
+    <div className="flex flex-col items-center">
+      <span aria-hidden className="block h-3 w-4 rounded-b-full border-2 border-t-0 border-slate-500" />
+      <div ref={air} style={{ transformOrigin: '50% 0', marginTop: -2 }}>
+        <button type="button" onPointerMove={blow} onPointerDown={grab} onPointerUp={letGo} onPointerCancel={letGo} onLostPointerCapture={letGo}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPush((n) => n + 1); } }}
+          aria-label={`Dangler ${p}: tap to push it, hold it to keep it still`}
+          className={cn('kgc-a flex touch-none flex-col items-center focus:outline-none', held ? 'cursor-grabbing' : 'cursor-grab')} style={{ transformOrigin: '50% 0',
+            animation: `${push ? `kgd-push${push % 2} 3.2s cubic-bezier(.3,.6,.4,1) both, ` : ''}kgd-sway ${3.6 + k * 0.45}s ease-in-out ${push ? '3.2s' : `${k * -1.3}s`} infinite`, animationPlayState: pause }}>
+          {/* the string */}
+          <span aria-hidden className="block w-px bg-gradient-to-b from-slate-600 to-slate-400" style={{ height: string }} />
+          <span ref={turn} className="block" style={{ transformStyle: 'preserve-3d', transformOrigin: '50% 0' }}>
+            {/* the card turning in the air: front and back */}
+            <span className="relative block" style={{ ...card, transformStyle: 'preserve-3d', transformOrigin: '50% 0',
+              animation: `${push ? `kgd-spin 2.4s cubic-bezier(.2,.7,.3,1) both, ` : ''}kgd-twist ${16 + k * 3.5}s ease-in-out ${push ? '2.4s' : `${k * -2.1}s`} infinite`, animationPlayState: pause }}>
+              {[0, 1].map((side) => (
+                <span key={side} className="kgc-card absolute inset-0 overflow-hidden rounded-xl bg-white p-1.5 ring-1 ring-black/10"
+                  style={{ backfaceVisibility: 'hidden', transform: side ? 'rotateY(180deg)' : undefined, boxShadow: '0 18px 30px -12px rgba(15,23,42,.45), inset 0 0 0 1px rgba(255,255,255,.6)' }}>
+                  <Pic p={side ? back : p} />
+                  {/* light catching the card as it turns */}
+                  <span aria-hidden className="kgc-gloss pointer-events-none absolute inset-0" style={{ background: 'linear-gradient(115deg, rgba(255,255,255,.35), transparent 40%, rgba(0,0,0,.06))' }} />
+                  {/* the punched eyelet the string goes through */}
+                  <span aria-hidden className="absolute left-1/2 top-1.5 size-3.5 -translate-x-1/2 rounded-full bg-gradient-to-br from-slate-200 via-slate-400 to-slate-600 shadow ring-2 ring-white/80"><span className="m-[3px] block size-2 rounded-full bg-slate-800/80" /></span>
+                </span>))}
+            </span>
+          </span>
+        </button>
+      </div>
+      {/* its shadow on the floor, moving with it */}
+      <span aria-hidden className="mt-6 block h-3 rounded-[50%] bg-slate-900/15 blur-[3px]" style={{ width: card.width * 0.7, animation: `kgd-shadow ${3.6 + k * 0.45}s ease-in-out ${k * -1.3}s infinite`, animationPlayState: pause }} />
+    </div>);
+}
+
 function GuessView({ p, Pic, size, ratio, kid }: { p: number; Pic: PicT; size: { w: number; h: number }; ratio: number; kid?: boolean }) {
   const [grid, setGrid] = useState(kid ? 3 : 4); const [open, setOpen] = useState<Set<number>>(new Set());
   const box = fit(size.w * 0.86, size.h * 0.8, ratio);

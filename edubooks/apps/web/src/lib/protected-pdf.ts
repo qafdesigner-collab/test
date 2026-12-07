@@ -19,6 +19,7 @@ export async function fetchPdf(link: FileLink): Promise<ArrayBuffer> {
 
 const FIRST = 512 * 1024; // the first part: enough for pdf.js to read the page list of a fast-web-view file
 const CHUNK = 256 * 1024;
+const AUTO_FETCH = 120 * 1048576;
 
 /** Decrypts a part of the file that starts at byte `start` (a multiple of 16) — AES-CTR counts in 16-byte blocks. */
 async function decryptAt(data: ArrayBuffer, enc: NonNullable<FileLink['enc']>, start: number) {
@@ -59,5 +60,7 @@ export async function openPdf(link: FileLink, refresh?: () => Promise<FileLink>)
     get(begin, end).then((r) => transport.onDataRange(begin, new Uint8Array(r.whole ? r.data.slice(begin, end) : r.data)))
       .catch(() => undefined); // pdf.js shows the page as not loaded
   };
-  return pdfjs.getDocument({ range: transport, length: first.total, rangeChunkSize: CHUNK, disableAutoFetch: true, disableStream: true, isEvalSupported: false }).promise;
+  // Books up to AUTO_FETCH keep downloading in the background once the first pages show, so turning pages never waits;
+  // bigger files (teacher guides of hundreds of MB) load only the pages that are looked at.
+  return pdfjs.getDocument({ range: transport, length: first.total, rangeChunkSize: CHUNK, disableAutoFetch: first.total > AUTO_FETCH, disableStream: true, isEvalSupported: false }).promise;
 }

@@ -1,3 +1,29 @@
+# What's new in Knowledge Gate 1.4.70
+
+## ✂️ Die lines for danglers — the exact cut shape
+- When you choose **🎐 Show as a dangler** on upload, you are now asked: **“Do you have the die line (the cutting outline)?”**
+  - **Yes** — after the PDF is uploaded, the die-line window opens. Upload the die line (**PDF, SVG, PNG or JPG**), **drag it onto the shape** and pull the corners until it sits on the cut line (arrow keys move it a little). **👁 See the cut** shows the dangler exactly as it will be cut. Save — every dangler is cut on that line.
+  - **No** — the shape is taken from the page itself, as before.
+- A die-line PDF made on the same page size as the artwork is placed in the right spot automatically.
+- Back pages (2, 4, 6…) use the die line turned over, as in print (you can switch this off).
+- Add, change or remove the die line any time with the **✂️ Die line** button next to *Readers see it as* (Dangler and Cards).
+
+## 🎐 Danglers: how many on screen, blown by the mouse, held by hand
+- **4 danglers** hang on the screen at first. Teachers change it with **On screen** at the top (1 to 8). Phones show up to 2, tablets up to 4.
+- **Move the mouse across a dangler** and it swings and turns a little, as if you blew on it, then settles down.
+- **Click and hold** a dangler (or hold it with a finger) and it **stops moving** — like catching it in your hand. Let go and it swings again. A quick tap still gives it a push.
+- The dangler look is now **only for Dangler parts**. Card parts offer card stack, slideshow, collage, carousel, hide & guess, spotlight and memory game — without danglers.
+
+## 📌 Replacing a PDF keeps the elements on the pages
+- **Replace PDF** now changes **only the pages**: videos, audio, links, games, go-to-page buttons and other elements stay exactly where they were.
+- This works for **published books too** — no need to make a new edition just to fix the PDF. After replacing you see how many elements were kept.
+- When you do make a new edition by copying the old one, the page elements (and the die line) are now copied with it.
+
+## ⚡ Pages appear faster
+- The flipbook now fetches and prepares the **next pages while you read** the current one, so turning a page no longer waits for a download.
+- Books keep loading in the background after the first page shows (very big files, over 120 MB, still load page by page).
+- Uploaded PDFs are made lighter on the server: pictures inside are now kept at **150 dpi** (was 200) — still sharp on screens, smaller to download. Text stays real, sharp text.
+
 # What's new in Knowledge Gate 1.4.69
 
 ## 🎐 Danglers that swing in the air

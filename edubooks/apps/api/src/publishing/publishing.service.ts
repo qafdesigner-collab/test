@@ -351,6 +351,11 @@ export class PublishingService {
         ...p, componentId: compMap.get(p.componentId)!, lessonId: p.lessonId ? lessonMap.get(p.lessonId) ?? null : null,
       })));
     }
+    // the publisher's elements on the pages (videos, links, games…) come along; teachers' own ones stay with the old edition
+    if (compMap.size) await this.q.execute(sql`INSERT INTO page_hotspots (publisher_id, component_id, page, x, y, w, h, kind, title, body, url, game_id, created_by, asset_id, inline, data)
+      SELECT h.publisher_id, m.n, h.page, h.x, h.y, h.w, h.h, h.kind, h.title, h.body, h.url, h.game_id, h.created_by, h.asset_id, h.inline, h.data
+      FROM page_hotspots h JOIN (SELECT unnest(${sql.raw(`ARRAY[${[...compMap.keys()].map((k) => `'${k}'`).join(',')}]`)}::uuid[]) AS o, unnest(${sql.raw(`ARRAY[${[...compMap.values()].map((k) => `'${k}'`).join(',')}]`)}::uuid[]) AS n) m ON m.o = h.component_id
+      WHERE h.school_id IS NULL AND h.owner_id IS NULL ORDER BY h.created_at`);
     const res = await this.q.select().from(teachingResources).where(eq(teachingResources.editionId, fromId));
     if (res.length) await this.q.insert(teachingResources).values(res.map(({ id, createdAt, ...r }) => ({
       ...r, editionId: toId,
@@ -585,8 +590,7 @@ export class PublishingService {
       const c = await this.component(componentId);
       const e = await this.edition(c.editionId);
       if (e.status === 'ARCHIVED') throw new ConflictException('This edition is archived.');
-      // Page numbering is part of the structure: a published edition may receive its PDF once, but not replace it.
-      if (e.status === 'PUBLISHED' && c.bookAssetId) throw new ConflictException('This edition is published — its book PDF cannot be replaced. Create a new edition.');
+      // Replacing the PDF changes only the pages: the elements on the pages (videos, links, games…) stay where they are.
       if (!/\.pdf$/i.test(file.originalname)) throw new BadRequestException('The digital book must be a PDF file');
       const head = require('fs').readFileSync(file.path);
       // the real number of pages (modern PDFs keep their pages in compressed parts the quick count cannot see)
@@ -601,8 +605,9 @@ export class PublishingService {
       await this.q.update(bookComponents).set({ bookAssetId: asset.id, pageCount: pages ?? c.pageCount, pagesChecked: checked })
         .where(eq(bookComponents.id, componentId));
       await this.touch(c.editionId);
+      const { rows: [kept] } = await this.q.execute(sql`SELECT count(*)::int AS n, count(*) FILTER (WHERE page > ${pages ?? 1e9})::int AS beyond FROM page_hotspots WHERE component_id = ${componentId}`);
       await this.audit.log('publishing.component.book_pdf', 'book_component', componentId, `Attached the book PDF to "${c.title}" (${pages ?? '?'} pages${trimmed ? `, bleed and trim marks removed on ${trimmed} pages` : ''}${reused ? ', existing file reused' : ''})`);
-      return { ok: true, pages, reused, trimmed };
+      return { ok: true, pages, reused, trimmed, replaced: !!c.bookAssetId, elementsKept: Number((kept as any)?.n ?? 0), elementsBeyond: Number((kept as any)?.beyond ?? 0) };
     } finally {
       require('fs').promises.rm(file.path, { force: true }).catch(() => undefined);
     }

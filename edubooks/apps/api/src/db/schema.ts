@@ -242,6 +242,8 @@ export const bookComponents = pgTable('book_components', {
   readingDirection: text('reading_direction').notNull().default('AUTO'),
   /** the PDF page that is page 1 of the printed book; the pages before it are intro pages (cover, contents…) without a number */
   firstPage: integer('first_page').notNull().default(1),
+  /** cards / danglers: the cutting outline (die line) — a mask picture and where it sits on the page (0–1 of the page) */
+  dieLine: jsonb('die_line'),
   /** ALL, TEACHER (hidden from students) or STUDENT (hidden from teachers). */
   visibleTo: audienceEnum('visible_to').notNull().default('ALL'),
 }, (t) => [index('components_edition_idx').on(t.editionId)]);

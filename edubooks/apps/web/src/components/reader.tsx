@@ -156,6 +156,17 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
   const pages = doc?.numPages ?? comp?.pageCount ?? 1;
   // pages before the book's page 1 (cover, title, contents…) show as "Intro" without a number
   const first = Math.min(Math.max(1, comp?.firstPage ?? 1), pages);
+  // the next pages are made ready (their pictures and letters fetched) while this one is read, so turning is instant
+  useEffect(() => {
+    if (!doc) return; let off = false;
+    const t = setTimeout(async () => {
+      for (const n of [page + 1, page + 2, page + 3, page + 4, page - 1, page + 5, page + 6]) {
+        if (off) return; if (n < 1 || n > doc.numPages) continue;
+        try { const p: any = await doc.getPage(n); if (!off) await p.getOperatorList(); } catch { /* a broken page is skipped */ }
+      }
+    }, 250);
+    return () => { off = true; clearTimeout(t); };
+  }, [doc, page]);
   const go = useCallback((n: number) => { readRun.current++; stopVoice(); setSpeaking(false); setPage(Math.min(Math.max(1, n), pages)); }, [pages]);
   // next / previous: a whole spread in the flipbook view
   // TOP: pages turn upwards like a wall calendar, one page at a time
@@ -335,7 +346,7 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
                 </div>)
           : !comp?.hasPdf ? <div className="m-auto max-w-sm text-center text-slate-500"><FileText className="mx-auto mb-2 size-10" />This part has resources only — see the files listed for it.</div>
             : docError ? <div className="m-auto"><ErrorBox error={new Error(docError)} /></div>
-              : showCards ? (!doc ? <Spinner className="m-auto size-8" /> : <ContentGuard className="absolute inset-0"><CardDeck key={`${comp.id}-${docRev}`} doc={doc} page={page} onPage={setPage} componentId={comp.id} type={comp.type} kid={kid} rtl={rtl} only={comp.displayMode === 'DANGLER' ? 'hang' : undefined} /></ContentGuard>)
+              : showCards ? (!doc ? <Spinner className="m-auto size-8" /> : <ContentGuard className="absolute inset-0"><CardDeck key={`${comp.id}-${docRev}`} doc={doc} page={page} onPage={setPage} componentId={comp.id} type={comp.type} kid={kid} rtl={rtl} only={comp.displayMode === 'DANGLER' ? 'hang' : undefined} dieLine={comp.dieLine} /></ContentGuard>)
               : pdfFlip && doc && !editHot && topFlip ? <ContentGuard className="absolute inset-0"><PdfTopFlip doc={doc} page={page} pages={pages} onPage={go} shape={shape} componentId={comp.id} kid={kid}
                   games={(b?.games ?? []).map((g: any) => ({ id: g.id, title: g.title }))} soundUrl={b?.flipSound ? '/api/reader/flip-sound' : null} /></ContentGuard>
               : pdfFlip && doc && !editHot && (shape(page) > 1) === (shape(1) > 1) ? <ContentGuard className="absolute inset-0"><PdfCurlbook doc={doc} page={page} pages={pages} onPage={go} onWide={setWide} layout={layout} shape={shape}
