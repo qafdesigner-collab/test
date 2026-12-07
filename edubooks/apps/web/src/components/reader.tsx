@@ -482,17 +482,17 @@ function PartMenu({ parts, title, onOpen, kid, current }: { parts: any[]; title:
       <button onClick={() => onOpen(main)} aria-label={`Open ${main.title}`} style={clay(g(main))}
         className={cn('group relative mt-6 flex w-full animate-[kg-rise_.7s_cubic-bezier(.34,1.56,.64,1)_backwards] flex-col items-center gap-4 rounded-[2.75rem] px-6 py-7 text-white transition duration-300 hover:-translate-y-1 sm:flex-row sm:justify-center sm:gap-10 sm:px-10 sm:text-left', ring, main.id === current && 'ring-4 ring-white')}>
         {gloss}
-        <span aria-hidden className="relative animate-[float-y_3.5s_ease-in-out_infinite] text-[96px] leading-none drop-shadow-[0_12px_8px_rgba(0,0,0,0.3)] sm:text-[130px]">{PART_ICON[main.type] ?? '📘'}</span>
+        <span aria-hidden className="relative animate-[float-y_3.5s_ease-in-out_infinite] text-[84px] leading-none drop-shadow-[0_12px_8px_rgba(0,0,0,0.3)] sm:text-[130px]">{PART_ICON[main.type] ?? '📘'}</span>
         <span className="relative flex flex-col items-center gap-2 sm:items-start">
           <span className="text-sm font-bold text-white/90">{main.progress ? 'Keep going!' : 'Start here!'}</span>
-          <span className={cn('font-black leading-tight [text-shadow:0_2px_0_#0002]', kid ? 'text-4xl' : 'text-3xl sm:text-4xl')}>{main.title}</span>
+          <span className={cn('font-black leading-tight [text-shadow:0_2px_0_#0002]', kid ? 'text-3xl sm:text-4xl' : 'text-2xl sm:text-4xl')}>{main.title}</span>
           {p > 0 && <span className="block h-3.5 w-64 max-w-full overflow-hidden rounded-full bg-white/30 shadow-[inset_0_2px_4px_#0002] sm:w-80" aria-label={`${p}% read`}>
             <span className="block h-full animate-[kg-grow_1.6s_ease-out_backwards] rounded-full bg-gradient-to-r from-white to-amber-200" style={{ width: `${p}%` }} /></span>}
           {main.progress && <span className="text-sm font-bold text-white/90">You&apos;re on page {main.progress.lastPage}{p > 0 && ` · ${p}% done`}</span>}
           <span className="mt-1 rounded-full bg-white px-6 py-2.5 text-lg font-black text-slate-900 shadow-[0_6px_0_rgba(0,0,0,0.15)]">{action}</span>
         </span>
       </button>
-      {others.length > 0 && <div className={cn('mt-7 grid grid-cols-2 gap-4 sm:gap-5', cols >= 3 && 'sm:grid-cols-3', cols >= 4 && 'lg:grid-cols-4', cols >= 5 && 'lg:grid-cols-5', cols === 1 && 'mx-auto max-w-xs grid-cols-1')}>
+      {others.length > 0 && <div className={cn('mt-7 grid gap-4 sm:gap-5', cols === 1 ? 'mx-auto max-w-[15rem] grid-cols-1' : cols === 2 ? 'mx-auto max-w-lg grid-cols-2' : 'grid-cols-2', cols >= 3 && 'sm:grid-cols-3', cols >= 4 && 'lg:grid-cols-4', cols >= 5 && 'lg:grid-cols-5')}>
         {others.map((c, i) => (
           <div key={c.id} className={cn('animate-[kg-rise_.7s_cubic-bezier(.34,1.56,.64,1)_backwards] [perspective:600px]', others.length % 2 === 1 && i === others.length - 1 && cols > 1 && 'col-span-2 sm:col-span-1')} style={{ animationDelay: `${(i + 1) * 0.1}s` }}>
             <button onClick={() => onOpen(c)} aria-label={`Open ${c.title}`} style={clay(g(c))}
