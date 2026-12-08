@@ -305,3 +305,28 @@ Scan trees @ `6604b15` (API 1.4.20):
 | SQL | drizzle `sql\` / `sql.raw` / orderBy; LMS `pick`+`?` | Bound params; identifiers from schema/allowlists |
 | LMS | routes/auth/ai file serve | IDOR helpers; env AI URL; excluded seed/session/rate/CSP |
 | Packaging | public_html updater; cPanel updater unzip; restore tar | Known #16; unzip path checks held; restore needs FS write |
+
+---
+
+## Perfume ERP 0.10.1 AuthZ/IDOR/injection/SSRF/crypto hunt (2026-12-08 ~10:45 UTC) — NONE NEW
+
+Scan tree: `/tmp/sec-scan/perfume/perfume-erp` release **0.10.1** HEAD `1ac4c09` (unchanged since prior 0.10.1 hunts).
+
+**Result: NONE NEW** — no validated MEDIUM+ AuthZ/IDOR/injection/SSRF/crypto chain beyond known exclusions (cashier price override; artwork SHA-256 tokens; installer abort_if; System update owner+password; parameterized queries; logo no SVG; install code throttle; warehouse Invoice intentional; GET /api/products catalog; UpdatePackage owner ZIP; lot-expiry onclick XSS below bar).
+
+### Surfaces re-traced (held)
+
+| Area | Primary files | Gate that held |
+|---|---|---|
+| Routes / middleware | `routes/web.php`, `EnsureActiveUser`, `RedirectToInstaller`, web CSRF | API under `auth`+active except artwork-review/install/login/public media; no CSRF `$except` |
+| `allow()` / IDOR | Document/Shift/Design/Contact/Expense/Report/Inventory/Manufacturing | Cashier docs/Z-report scoped to self; designer `projectAccess`; pricing POST manager/accountant |
+| Artwork portal | `ArtworkPortalController` | 64-hex + SHA-256; phone bind; `project_id` file scope; CSP sandbox; mime/size caps |
+| 2FA | `TwoFactorController`, `TwoFactor` | Challenge guest until verify+regenerate; TOTP±1 + last-step; recovery hashed+lock; manager setup password-gated |
+| Installer | `InstallController`, `Installation`, `first-run.php` | `abort_if(isInstalled)`; install-code + throttle; env quote/newline reject |
+| System backup/update | `SystemController`, `Backup`, `UpdatePackage` | ownerOnly + password; PDO dump; `safeName` zip checks; `.env`/storage skipped |
+| Uploads / mass assign | Company/Catalogue/Design/User model | Validated subsets; logo mimes no SVG; GD re-encode refs/login; User fillable name/email/password |
+| SQL / SSRF / crypto / session | app/ + `config/{session,database}.php` | selectRaw literals; no Http::/curl user URL; session http_only + same_site=lax; JSON serialization; optional MySQL SSL CA only |
+
+### Discarded this pass (not MEDIUM+)
+
+QC `passed` via `$r->all()` string truthiness; warehouse Sale dead path (shift-gated); product original image polyglot; `userAction` ignores `sales_allowed`; unencrypted DB sessions; referencePhotoImage missing prefix; designer contacts credit; owner 2FA reset without password; UpdatePackage finish session-only; lot onclick XSS (#1). Detail: automation memory `perfume-erp-discarded.md` §85–90.
