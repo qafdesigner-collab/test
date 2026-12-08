@@ -28,7 +28,9 @@ const MAX_MB = Number(process.env.FLIPBOOK_MAX_MB || 1024);
 
 /** Sends a Flash player file (compressed when the browser takes it); usable from the sandboxed CD player frame. */
 function sendRuffle(svc: FlipbookService, file: string, req: Request, res: Response, cache: string) {
-  const r = svc.ruffleFile(file, String(req.headers['accept-encoding'] ?? ''));
+  let r = svc.ruffleFile(file, String(req.headers['accept-encoding'] ?? ''));
+  // the compressed copy vanished between the check and now: send the plain file rather than fail every SWF
+  if (r.encoding && !fs.existsSync(r.path)) r = { ...r, path: r.raw, encoding: null };
   res.setHeader('Content-Type', r.mime); res.setHeader('Cache-Control', cache); res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); res.setHeader('Vary', 'Accept-Encoding');
   // the real size too, so the CD player's loading bar shows true progress while a compressed copy arrives

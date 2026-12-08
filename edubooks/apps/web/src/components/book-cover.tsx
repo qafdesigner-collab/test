@@ -10,10 +10,14 @@ import { useToast } from '@/components/ui/toast';
 const CoverMaker = dynamic(() => import('@/components/cover-maker').then((m) => m.CoverMaker), { ssr: false });
 const MAX_MB = 10;
 
+/** The small copy of an uploaded cover (the server makes it once and keeps it). */
+export const smallCover = (url: string, w = 320) => (url.startsWith('/api/covers/') ? `${url}${url.includes('?') ? '&' : '?'}w=${w}` : url);
+
 /** The book's cover mockup when one was uploaded, otherwise a coloured cover with the title. */
 export function BookCover({ url, color, title, className, label = true }: { url?: string | null; color?: string | null; title: string; className?: string; label?: boolean }) {
   const c = color || '#6366f1';
-  if (url) return <div className={cn('relative overflow-hidden bg-slate-100', className)}><img src={url} alt={`Cover of ${title}`} className="size-full object-cover" loading="lazy" draggable={false} /></div>;
+  // lists and shelves show covers at most ~150 px wide: a small copy (320 px, sharp on phone screens) is enough
+  if (url) return <div className={cn('relative overflow-hidden bg-slate-100', className)}><img src={smallCover(url)} alt={`Cover of ${title}`} className="size-full object-cover" loading="lazy" decoding="async" draggable={false} /></div>;
   return (
     <div className={cn('relative flex items-end overflow-hidden p-3 text-white', className)} style={{ background: `linear-gradient(150deg, ${c}, ${c}bb 60%, ${c}88)` }} aria-label={`Cover of ${title}`} role="img">
       <span aria-hidden className="absolute -right-6 -top-6 size-24 rounded-full bg-white/15" /><span aria-hidden className="absolute -bottom-10 left-6 size-20 rounded-full bg-white/10" />

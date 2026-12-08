@@ -49,6 +49,25 @@ describe('Super admin → Updates → Optimise', () => {
     expect(fs.existsSync(old)).toBe(false); expect(fs.existsSync(fresh)).toBe(true);
     fs.rmSync(fresh, { force: true });
   });
+  it('keeps the Flash player working: its compressed copies are not leftovers', async () => {
+    const { RUFFLE_VERSION } = await import('../src/flipbook/flipbook.service');
+    const get = () => admin.get('/api/ruffle/ruffle.js').set('Accept-Encoding', 'gzip').buffer(true).parse((res: any, cb: any) => { res.on('data', () => undefined); res.on('end', () => cb(null, null)); });
+    // wait for the compressed copy, then make it look old (as it is on a server that has run for days)
+    let r: any;
+    for (let i = 0; i < 100; i++) { r = await get(); if (r.headers['content-encoding'] === 'gzip') break; await new Promise((ok) => setTimeout(ok, 200)); }
+    expect(r.headers['content-encoding']).toBe('gzip');
+    const dir = appTmp(`ruffle-${RUFFLE_VERSION}`); const t = (Date.now() - 48 * 3600_000) / 1000;
+    for (const f of fs.readdirSync(dir)) fs.utimesSync(path.join(dir, f), t, t);
+    const left = (await admin.get('/api/system/optimise')).body.junk.files;
+    expect((await admin.post('/api/system/optimise/run')).status).toBe(200);
+    for (let i = 0; i < 100; i++) { if (!(await admin.get('/api/system/optimise')).body.job.running) break; await new Promise((ok) => setTimeout(ok, 300)); }
+    expect(fs.existsSync(path.join(dir, 'ruffle.js.gz'))).toBe(true);
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect((await get()).status).toBe(200);
+    // even if something else removes them, the player is still sent (plain) and the copy is made again
+    fs.rmSync(dir, { recursive: true, force: true });
+    const again = await get(); expect(again.status).toBe(200);
+  });
   it('makes an older file (uploaded before compression) smaller and marks it done', async () => {
     const { mediaStatus } = await import('../src/storage/media-optimize');
     if (!mediaStatus().pdf) return; // this server cannot make PDFs smaller

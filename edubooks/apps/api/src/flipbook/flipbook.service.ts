@@ -290,7 +290,8 @@ const ruffleZ = new Map<string, 'busy' | string>();
 /** Compressed copies of the player files, made once in the background (served plain until ready). */
 function ruffleCompressed(name: string, ext: '.br' | '.gz'): string | null {
   const key = name + ext; const have = ruffleZ.get(key);
-  if (have && have !== 'busy') return have;
+  // a copy that was made earlier but has since been removed (a tidy-up of the temp folder) is made again
+  if (have && have !== 'busy') { if (fs.existsSync(have)) return have; ruffleZ.delete(key); return ruffleCompressed(name, ext); }
   if (have === 'busy') return null;
   const dir = appTmp(`ruffle-${RUFFLE_VERSION}`); const out = path.join(dir, key);
   if (fs.existsSync(out)) { ruffleZ.set(key, out); return out; }

@@ -9,6 +9,7 @@ import { randomUUID } from 'crypto';
 import { AppModule } from './app.module';
 import { config } from './config';
 import { JsonLogger } from './common/json-logger';
+import { compressJson } from './common/compress-json';
 
 /** Security headers for an API that only serves JSON and signed files. */
 function securityHeaders(_req: Request, res: Response, next: NextFunction) {
@@ -44,6 +45,7 @@ export function configureApp(app: INestApplication) {
   ex.use(json({ limit: '3mb' })); // a 2 MB photo sent as base64 is about 2.8 MB
   ex.use(urlencoded({ extended: false, limit: '100kb' }));
   ex.use(securityHeaders);
+  ex.use(compressJson);
   if (process.env.NODE_ENV !== 'test') ex.use(accessLog);
   app.setGlobalPrefix('api');
   app.use(cookieParser());

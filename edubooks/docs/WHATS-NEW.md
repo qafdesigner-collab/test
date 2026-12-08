@@ -1,3 +1,14 @@
+# What's new in Knowledge Gate 1.4.85
+
+## 🛠️ Fixed: Flash (SWF) books and CDs said "This file could not be played."
+- After **⚡ Optimise now** had run, every SWF part (CDs, Flash flipbooks) showed *"This file could not be played."* Optimise had removed the Flash player's ready-made compressed copies as if they were leftovers.
+- Optimise now leaves the player's files alone, and if they are ever missing the player is sent anyway and the copies are made again. Installing this update fixes it straight away.
+
+## 🚀 Pages load faster
+- **Small covers:** book lists now load a small cover picture (WebP) sized for the screen instead of the full uploaded picture. The Books page downloads far less.
+- **Covers kept by the browser:** a cover is downloaded once and kept until the book's cover is changed, so going back to a page is instant.
+- **Compressed data:** the lists and details the pages load from the server are now sent compressed, so they arrive quicker on slow connections.
+
 # What's new in Knowledge Gate 1.4.84
 
 ## ⚡ Optimise website (Super admin → Updates)

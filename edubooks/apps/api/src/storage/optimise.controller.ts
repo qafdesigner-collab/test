@@ -5,6 +5,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Roles } from '../common/decorators';
 import { appTmp } from '../common/tmp';
+import { RUFFLE_VERSION } from '../flipbook/flipbook.service';
 import { DbService } from '../db/db.service';
 import { digitalAssets } from '../db/schema';
 import { AuditService } from '../audit/audit.service';
@@ -19,7 +20,12 @@ function junk(remove: boolean): { files: number; bytes: number } {
     let list: fs.Dirent[] = []; try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of list) {
       const p = path.join(dir, e.name);
-      if (e.isDirectory()) { if (dir === base) walk(p, e.name === 'chunked' ? 24 * 3600_000 : 3600_000); continue; }
+      if (e.isDirectory()) {
+        // the Flash player's compressed copies are a cache, not leftovers: keep the current player's, tidy older versions
+        if (dir === base && e.name === `ruffle-${RUFFLE_VERSION}`) continue;
+        if (dir === base) walk(p, e.name === 'chunked' ? 24 * 3600_000 : 3600_000);
+        continue;
+      }
       if (!e.isFile() || e.name === 'restart.txt') continue;
       try {
         const st = fs.statSync(p);

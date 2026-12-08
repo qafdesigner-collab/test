@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Delete, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Controller, Delete, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { SkipThrottle } from '@nestjs/throttler';
@@ -6,6 +6,7 @@ import { diskStorage } from 'multer';
 import { Response } from 'express';
 import { createHash, randomBytes } from 'crypto';
 import * as fs from 'fs';
+import * as path from 'path';
 import { sql } from 'drizzle-orm';
 import { ManualTx, PUBLISHER_STAFF, Roles } from '../common/decorators';
 import { appTmp } from '../common/tmp';
@@ -14,7 +15,7 @@ import { AuditService } from '../audit/audit.service';
 import { AssetsService } from '../storage/assets.service';
 import { StorageModule } from '../storage/storage.module';
 import { LOGO_TYPES } from '../branding/branding.controller';
-import { sharp } from '../storage/media-optimize';
+import { sharp, toolsDir } from '../storage/media-optimize';
 
 /** Covers are shop-window pictures: at most this many pixels on the long side. */
 const COVER_MAX_PX = 1200;
@@ -55,12 +56,47 @@ export class CoversService {
   }
 
   /** Any signed-in user of the publisher may see covers (they are shop-window images, not book content). */
-  async read(packageId: string) {
-    const { rows: [p] } = await this.db.q.execute(sql`SELECT cover_key, cover_mime FROM book_packages WHERE id = ${packageId}`) as any;
+  async read(packageId: string, width?: number) {
+    const { rows: [p] } = await this.db.q.execute(sql`SELECT cover_key, cover_mime, cover_version FROM book_packages WHERE id = ${packageId}`) as any;
     if (!p?.cover_key) throw new NotFoundException('No cover');
+    if (width) {
+      const small = await this.thumb(packageId, p.cover_key, p.cover_version, width).catch(() => null);
+      if (small) return { stream: fs.createReadStream(small), mime: 'image/webp' };
+    }
     return { stream: await this.assets.driver.read(p.cover_key), mime: p.cover_mime };
   }
+
+  /**
+   * A small copy of the cover for lists and shelves (WebP, `width` px wide), made once and kept on disk.
+   * Lists show covers 60–150 px wide, so this is a fraction of the full 1200 px picture.
+   */
+  private readonly making = new Map<string, Promise<string | null>>();
+  private thumb(packageId: string, key: string, version: string, width: number): Promise<string | null> {
+    const dir = path.join(path.dirname(toolsDir()), 'cache', 'covers');
+    const file = path.join(dir, `${packageId}-${version}-${width}.webp`);
+    if (fs.existsSync(file)) return Promise.resolve(file);
+    const s = sharp(); if (!s) return Promise.resolve(null);
+    let job = this.making.get(file);
+    if (!job) {
+      job = (async () => {
+        fs.mkdirSync(dir, { recursive: true });
+        const chunks: Buffer[] = [];
+        for await (const c of await this.assets.driver.read(key)) chunks.push(c as Buffer);
+        const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`;
+        await s(Buffer.concat(chunks), { failOn: 'none' }).resize({ width, withoutEnlargement: true }).webp({ quality: 78, effort: 4 }).toFile(tmp);
+        fs.renameSync(tmp, file);
+        // small copies of this book's older covers are no longer used
+        for (const f of fs.readdirSync(dir)) if (f.startsWith(`${packageId}-`) && !f.startsWith(`${packageId}-${version}-`)) fs.rmSync(path.join(dir, f), { force: true });
+        return file;
+      })().finally(() => this.making.delete(file));
+      this.making.set(file, job);
+    }
+    return job;
+  }
 }
+
+/** Widths the small covers come in (the browser asks for one; anything else is rounded up). */
+export const COVER_WIDTHS = [160, 320, 640];
 
 /** Resize and re-compress a cover picture with sharp; null when sharp is missing or the picture is broken. */
 export async function shrinkCover(buf: Buffer): Promise<{ buf: Buffer; ext: 'jpg' | 'png' } | null> {
@@ -82,9 +118,12 @@ export async function shrinkCover(buf: Buffer): Promise<{ buf: Buffer; ext: 'jpg
 export class CoversController {
   constructor(private readonly svc: CoversService, private readonly db: DbService) {}
   @SkipThrottle() @Get('covers/:id')
-  async cover(@Param('id', new ParseUUIDPipe()) id: string, @Res() res: Response) {
-    const c = await this.svc.read(id);
-    res.setHeader('Content-Type', c.mime); res.setHeader('Cache-Control', 'private, max-age=604800'); res.setHeader('X-Content-Type-Options', 'nosniff');
+  async cover(@Param('id', new ParseUUIDPipe()) id: string, @Query('v') v: string | undefined, @Query('w') w: string | undefined, @Res() res: Response) {
+    const want = Number(w) || 0;
+    const width = want > 0 ? COVER_WIDTHS.find((x) => x >= want) ?? COVER_WIDTHS[COVER_WIDTHS.length - 1] : undefined;
+    const c = await this.svc.read(id, width);
+    // the link carries the cover's version (?v=…), so a new cover gets a new link: browsers may keep this one for a year
+    res.setHeader('Content-Type', c.mime); res.setHeader('Cache-Control', v ? 'private, max-age=31536000, immutable' : 'private, max-age=604800'); res.setHeader('X-Content-Type-Options', 'nosniff');
     c.stream.on('error', () => res.destroy()).pipe(res);
   }
   @Roles(...PUBLISHER_STAFF) @ManualTx() @Post('publishing/packages/:id/cover')
