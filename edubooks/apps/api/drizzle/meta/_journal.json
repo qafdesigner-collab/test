@@ -687,6 +687,13 @@
       "when": 1799164800000,
       "tag": "0097_optimise",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1799251200000,
+      "tag": "0098_end_sign_ins",
+      "breakpoints": true
     }
   ]
 }

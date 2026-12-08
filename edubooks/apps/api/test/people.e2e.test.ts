@@ -37,6 +37,31 @@ describe('Profile photos, the sales team with their own demo accounts, and the w
     expect((await student.delete('/api/me/photo')).body.photoUrl).toBeNull();
   });
 
+  it('the super admin edits a team member: name, username, email and role', async () => {
+    const u0 = `ed${Date.now() % 1e6}`;
+    const add = (await admin.post('/api/admin/team').send({ displayName: 'Ed Itor', username: u0, role: 'PUBLISHER_SALES' })).body;
+    const before = await login(app, u0, add.password);
+    expect((await teacher.patch(`/api/admin/team/${add.id}`).send({ displayName: 'X', username: 'xyz', role: 'PUBLISHER_SALES' })).status).toBe(403);
+    const u1 = `${u0}.new`;
+    const r = await admin.patch(`/api/admin/team/${add.id}`).send({ displayName: 'Edna Editor', username: u1, email: 'Edna@Example.com', role: 'PUBLISHER_EDITOR' });
+    expect(r.status).toBe(200);
+    expect((await admin.get('/api/admin/team')).body.find((u: any) => u.id === add.id)).toMatchObject({ displayName: 'Edna Editor', username: u1, email: 'edna@example.com', roles: ['PUBLISHER_EDITOR'] });
+    // the role changed, so the old sign-in ends; the new username works with the same password
+    expect((await before.get('/api/auth/me')).status).toBe(401);
+    expect((await (await login(app, u1, add.password)).get('/api/auth/me')).body.roles).toEqual(['PUBLISHER_EDITOR']);
+    // a username already in use is refused
+    expect((await admin.patch(`/api/admin/team/${add.id}`).send({ displayName: 'Edna', username: 'admin', role: 'PUBLISHER_EDITOR' })).status).toBe(409);
+    // the super admin cannot take away their own super admin role
+    const me = (await admin.get('/api/auth/me')).body;
+    expect((await admin.patch(`/api/admin/team/${me.id}`).send({ displayName: me.displayName, username: me.username, role: 'PUBLISHER_EDITOR' })).status).toBe(400);
+    // a new password ends the old sign-in too
+    const signedIn = await login(app, u1, add.password);
+    expect((await admin.post(`/api/admin/team/${add.id}/reset-password`)).status).toBe(200);
+    expect((await signedIn.get('/api/auth/me')).status).toBe(401);
+    // but can change their own name
+    expect((await admin.patch(`/api/admin/team/${me.id}`).send({ displayName: me.displayName, username: me.username, role: 'PUBLISHER_ADMIN' })).status).toBe(200);
+  });
+
   it('the super admin adds a sales person; the sales person gets their own demo school and opens the demo accounts', async () => {
     expect((await teacher.post('/api/admin/team').send({ displayName: 'X', username: 'xyz', role: 'PUBLISHER_SALES' })).status).toBe(403);
     const add = await admin.post('/api/admin/team').send({ displayName: 'Sara Sales', username: uname, role: 'PUBLISHER_SALES' });

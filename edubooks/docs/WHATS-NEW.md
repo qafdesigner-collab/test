@@ -1,3 +1,13 @@
+# What's new in Knowledge Gate 1.4.86
+
+## ✏️ Edit team members (Super admin → Team)
+- Each team member now has an **Edit** button: change their **name, username, email and role** (Sales, Editor or Super admin).
+- When the role changes, they are signed out once and sign in again with the new role.
+- Safe by design: a username already in use is refused, you cannot take away your own super admin role, and there is always at least one super admin.
+
+## 🔒 Fixed: signing people out
+- **New password** and **Suspend** (on the Team page and for school accounts) now really end that person's open sign-ins on every device. Before, an old sign-in could keep working until it timed out.
+
 # What's new in Knowledge Gate 1.4.85
 
 ## 🛠️ Fixed: Flash (SWF) books and CDs said "This file could not be played."

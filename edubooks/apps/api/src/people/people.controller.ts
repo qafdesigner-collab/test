@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Res } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { IsEmail, IsIn, IsOptional, IsString, Length, Matches, MaxLength, MinLength , IsBoolean } from 'class-validator';
@@ -41,6 +41,12 @@ class StaffDto {
   @IsOptional() @IsString() @MinLength(8) @MaxLength(100) password?: string;
 }
 class AvatarDto { @IsOptional() @IsIn([...AVATARS, null]) avatar!: string | null; }
+class EditStaffDto {
+  @IsString() @Length(2, 120) displayName!: string;
+  @Matches(/^[a-z0-9._-]{3,40}$/, { message: 'Username: 3–40 small letters, digits, dot, dash or underscore' }) username!: string;
+  @IsOptional() @IsEmail() email?: string;
+  @IsIn(['PUBLISHER_SALES', 'PUBLISHER_EDITOR', 'PUBLISHER_ADMIN']) role!: string;
+}
 class StatusDto { @IsIn(['ACTIVE', 'SUSPENDED']) status!: string; }
 class GuideDto { @IsOptional() @IsString() @Matches(/^[a-z0-9-]{1,40}$/) part?: string; @IsOptional() @IsBoolean() tour?: boolean; }
 
@@ -178,15 +184,40 @@ export class PeopleService {
   async resetStaff(id: string) {
     const u = await this.staff(id); const password = `${friendlyPassword()}!K`;
     await this.rows(sql`UPDATE users SET password_hash = ${await hashPassword(password)}, issued_password = ${seal(password)}, must_change_password = true, failed_logins = 0, locked_until = NULL WHERE id = ${id}`);
-    await this.rows(sql`UPDATE sessions SET revoked_at = now() WHERE user_id = ${id} AND revoked_at IS NULL`);
+    await this.rows(sql`SELECT kg_end_sign_ins(${id})`);
     await this.audit.log('team.reset_password', 'user', id, `Reset the password of ${u.name}`);
     return { username: u.username, password };
+  }
+  /** Changes a team member's name, username, email and role. */
+  async editStaff(id: string, d: EditStaffDto) {
+    const u = await this.staff(id);
+    const [dup] = await this.rows(sql`SELECT 1 FROM users WHERE school_id IS NULL AND username = ${d.username} AND id <> ${id}`);
+    if (dup) throw new ConflictException(`The username “${d.username}” is already used`);
+    const [cur] = await this.rows(sql`SELECT array_agg(role::text) AS roles FROM user_roles WHERE user_id = ${id}`);
+    const was: string[] = cur?.roles ?? []; const role = d.role;
+    const roleChanged = !(was.length === 1 && was[0] === role);
+    if (roleChanged && was.includes('PUBLISHER_ADMIN') && role !== 'PUBLISHER_ADMIN') {
+      if (id === this.ctx.userId) throw new BadRequestException('You cannot take away your own super admin role.');
+      const [{ n }] = await this.rows(sql`SELECT count(*)::int AS n FROM users u JOIN user_roles r ON r.user_id = u.id
+        WHERE u.school_id IS NULL AND u.status = 'ACTIVE' AND r.role = 'PUBLISHER_ADMIN' AND u.id <> ${id}`);
+      if (!n) throw new BadRequestException('There must always be at least one super admin.');
+    }
+    await this.rows(sql`UPDATE users SET display_name = ${d.displayName.trim()}, username = ${d.username}, email = ${d.email?.toLowerCase() || null} WHERE id = ${id}`);
+    if (roleChanged) {
+      await this.rows(sql`DELETE FROM user_roles WHERE user_id = ${id} AND role::text IN ('PUBLISHER_SALES', 'PUBLISHER_EDITOR', 'PUBLISHER_ADMIN')`);
+      await this.rows(sql`INSERT INTO user_roles (user_id, role, publisher_id) VALUES (${id}, ${role}::role, ${this.ctx.publisherId})`);
+      // signed in again so the new role applies everywhere at once
+      if (id !== this.ctx.userId) await this.rows(sql`SELECT kg_end_sign_ins(${id})`);
+    }
+    const what = [u.name !== d.displayName.trim() && 'name', u.username !== d.username && 'username', roleChanged && `role (now ${role.replace('PUBLISHER_', '').toLowerCase()})`].filter(Boolean).join(', ');
+    await this.audit.log('team.edit', 'user', id, `Edited ${d.displayName.trim()}${what ? `: ${what}` : ''}`);
+    return { id, username: d.username };
   }
   async staffStatus(id: string, status: string) {
     if (id === this.ctx.userId) throw new BadRequestException('You cannot suspend your own account.');
     const u = await this.staff(id);
     await this.rows(sql`UPDATE users SET status = ${status}::account_status WHERE id = ${id}`);
-    if (status === 'SUSPENDED') await this.rows(sql`UPDATE sessions SET revoked_at = now() WHERE user_id = ${id} AND revoked_at IS NULL`);
+    if (status === 'SUSPENDED') await this.rows(sql`SELECT kg_end_sign_ins(${id})`);
     await this.audit.log(`team.${status.toLowerCase()}`, 'user', id, `${status === 'ACTIVE' ? 'Reactivated' : 'Suspended'} ${u.name}`);
     return { status };
   }
@@ -240,7 +271,7 @@ export class PeopleService {
     for (const l of d.logins) {
       const pw = friendlyPassword();
       await this.rows(sql`UPDATE users SET password_hash = ${await hashPassword(pw)}, issued_password = ${seal(pw)}, must_change_password = false, failed_logins = 0, locked_until = NULL, status = 'ACTIVE' WHERE id = ${l.id}`);
-      await this.rows(sql`UPDATE sessions SET revoked_at = now() WHERE user_id = ${l.id} AND revoked_at IS NULL AND impersonator_id IS NULL`);
+      await this.rows(sql`SELECT kg_end_sign_ins(${l.id}, true)`);
     }
     return this.myDemo();
   }
@@ -277,6 +308,7 @@ export class PeopleController {
 
   @Roles('PUBLISHER_ADMIN') @Get('admin/team') team() { return this.svc.team(); }
   @Roles('PUBLISHER_ADMIN') @Post('admin/team') add(@Body() d: StaffDto) { return this.svc.addStaff(d); }
+  @Roles('PUBLISHER_ADMIN') @Patch('admin/team/:id') edit(@Param('id', ParseUUIDPipe) id: string, @Body() d: EditStaffDto) { return this.svc.editStaff(id, d); }
   @Roles('PUBLISHER_ADMIN') @Post('admin/team/:id/reset-password') @HttpCode(200) reset(@Param('id', ParseUUIDPipe) id: string) { return this.svc.resetStaff(id); }
   @Roles('PUBLISHER_ADMIN') @Post('admin/team/:id/status') @HttpCode(200) status(@Param('id', ParseUUIDPipe) id: string, @Body() d: StatusDto) { return this.svc.staffStatus(id, d.status); }
 

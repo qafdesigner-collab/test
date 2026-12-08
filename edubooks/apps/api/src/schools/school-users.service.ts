@@ -3,7 +3,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { and, asc, count, eq, ilike, or, sql, SQL } from 'drizzle-orm';
 import { DbService } from '../db/db.service';
 import { qc } from '../db/qualify';
-import { sessions, userRoles, users } from '../db/schema';
+import { userRoles, users } from '../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { hashPassword } from '../auth/password';
 import { friendlyPassword, slugUser } from '../common/creds';
@@ -122,7 +122,7 @@ export class SchoolUsersService {
     }
     if (id === this.db.ctx.userId && d.status && d.status !== 'ACTIVE') throw new BadRequestException('You cannot suspend your own account.');
     await this.q.update(users).set({ ...d, updatedAt: new Date() }).where(eq(users.id, id));
-    if (d.status === 'SUSPENDED') await this.q.update(sessions).set({ revokedAt: new Date() }).where(and(eq(sessions.userId, id), sql`revoked_at IS NULL`));
+    if (d.status === 'SUSPENDED') await this.q.execute(sql`SELECT kg_end_sign_ins(${id})`);
     await this.audit.log('school.user.update', 'user', id, `Updated account ${u.username}${d.status ? ` (${d.status.toLowerCase()})` : ''}`, { displayName: u.displayName, status: u.status }, d, schoolId);
     return { ok: true };
   }
@@ -161,7 +161,7 @@ export class SchoolUsersService {
     for (const u of chosen) {
       const password = friendlyPassword();
       await this.q.update(users).set({ passwordHash: await hashPassword(password), issuedPassword: seal(password), mustChangePassword: u.role === 'Teacher', failedLogins: 0, lockedUntil: null, updatedAt: new Date() }).where(eq(users.id, u.id));
-      await this.q.update(sessions).set({ revokedAt: new Date() }).where(and(eq(sessions.userId, u.id), sql`revoked_at IS NULL`));
+      await this.q.execute(sql`SELECT kg_end_sign_ins(${u.id})`);
       out.push({ id: u.id, displayName: u.displayName, username: u.username, password, className: u.className ?? (u.roleKey === 'PARENT' && u.children ? `Parent of ${u.children}` : null), role: u.role });
     }
     await this.audit.log('school.user.reset_passwords', 'school', schoolId, `New passwords for ${out.length} ${role.toLowerCase()} account(s)${opts.classId ? ' in one class' : ''}`, undefined, out.map((o) => ({ id: o.id, username: o.username })), schoolId);
@@ -172,7 +172,7 @@ export class SchoolUsersService {
     const u = await this.user(schoolId, id);
     const password = friendlyPassword();
     await this.q.update(users).set({ passwordHash: await hashPassword(password), issuedPassword: seal(password), failedLogins: 0, lockedUntil: null, updatedAt: new Date() }).where(eq(users.id, id));
-    await this.q.update(sessions).set({ revokedAt: new Date() }).where(and(eq(sessions.userId, id), sql`revoked_at IS NULL`));
+    await this.q.execute(sql`SELECT kg_end_sign_ins(${id})`);
     await this.audit.log('school.user.reset_password', 'user', id, `Reset password of ${u.username}`, undefined, undefined, schoolId);
     return { username: u.username, password };
   }
