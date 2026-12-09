@@ -373,7 +373,7 @@ export function Reader({ editionId, backHref, initial }: { editionId: string; ba
           </aside>
         )}
         <main ref={wrap} className="relative flex min-w-0 flex-1 items-start justify-center overflow-auto p-4">
-          {home || (!comp && comps.length > 0) ? <PartMenu parts={comps} title={b?.title ?? ''} onOpen={choosePart} kid={kid} current={compId || undefined} />
+          {home || (!comp && comps.length > 0) ? <PartMenu parts={comps} title={b?.title ?? ''} onOpen={choosePart} kid={kid} current={compId || undefined} about={b?.about} />
           : comp?.type === 'MOBILE_APP' ? <AppPanel componentId={comp.id} title={comp.title} />
           : flipMode ? (flip.error ? <div className="m-auto"><ErrorBox error={flip.error} /></div>
             : !flip.data ? <Spinner className="m-auto size-8" />
@@ -461,7 +461,7 @@ const PART_ICON: Record<string, string> = { STUDENT_BOOK: '📘', HOMEWORK_BOOK:
 const PART_GRAD = [['#a5b4fc', '#6366f1', '#4338ca'], ['#6ee7b7', '#10b981', '#047857'], ['#fda4af', '#f43f5e', '#be123c'], ['#fde68a', '#f59e0b', '#c2410c'],
   ['#e9d5ff', '#a855f7', '#7e22ce'], ['#a5f3fc', '#06b6d4', '#0e7490'], ['#fed7aa', '#f97316', '#c2410c'], ['#fbcfe8', '#ec4899', '#be185d']];
 const clay = (g: string[]) => ({ backgroundImage: `linear-gradient(160deg, ${g[0]}, ${g[1]} 55%, ${g[2]})`, boxShadow: `inset 0 -14px 18px #0000002e, inset 0 10px 16px #ffffff70, 0 22px 34px -8px ${g[1]}aa` });
-function PartMenu({ parts, title, onOpen, kid, current }: { parts: any[]; title: string; onOpen: (c: any) => void; kid?: boolean; current?: string }) {
+function PartMenu({ parts, title, onOpen, kid, current, about }: { parts: any[]; title: string; onOpen: (c: any) => void; kid?: boolean; current?: string; about?: any }) {
   const pct = (c: any) => c.progress && c.pageCount ? Math.min(100, Math.round((c.progress.maxPage / c.pageCount) * 100)) : 0;
   const what = (c: any) => c.progress && c.pageCount ? `Continue · ${pct(c)}%` : c.type === 'MOBILE_APP' ? 'Mobile app' : c.type === 'CD' ? (c.flipbook ? 'CD · Play' : 'CD') : c.flipbook ? 'Flipbook' : c.hasPdf ? (c.pageCount ? `${c.pageCount} pages` : 'Book') : 'Resources';
   // The main part is shown as a big banner: the one used last, else the Student Book, else the first part.
@@ -503,7 +503,46 @@ function PartMenu({ parts, title, onOpen, kid, current }: { parts: any[]; title:
             </button>
           </div>))}
       </div>}
+      {about && <AboutBook about={about} parts={parts} kid={kid} />}
     </div>);
+}
+
+/** "About this book" from the publisher: author, introduction, what children learn, standards, skills, scope and sequence. */
+function AboutBook({ about, parts, kid }: { about: any; parts: any[]; kid?: boolean }) {
+  const scope = about.showScope !== false ? parts.filter((c) => c.units?.length) : [];
+  const box = 'rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm';
+  const h = cn('flex items-center gap-2 font-black text-slate-900', kid ? 'text-xl' : 'text-lg');
+  if (!about.author && !about.introduction && !about.learning?.length && !about.standards?.length && !about.skills?.length && !scope.length) return null;
+  return (
+    <section aria-labelledby="about-book" className="mt-10 space-y-4 text-left">
+      <h2 id="about-book" className={cn('text-center font-black text-slate-900', kid ? 'text-3xl' : 'text-2xl')}>About this book</h2>
+      {(about.author || about.introduction) && <div className={box}>
+        {about.author && <p className="text-sm font-semibold text-slate-600">✍️ Author: <span className="text-slate-900">{about.author}</span></p>}
+        {about.introduction && <div className={cn('space-y-2 leading-relaxed text-slate-700', about.author && 'mt-3', kid ? 'text-lg' : 'text-base')}>{String(about.introduction).split(/\n+/).map((t: string, i: number) => <p key={i}>{t}</p>)}</div>}
+      </div>}
+      <div className="grid gap-4 md:grid-cols-2">
+        {about.learning?.length > 0 && <div className={box}>
+          <h3 className={h}>🌱 What children will learn</h3>
+          <ul className="mt-3 space-y-2">{about.learning.map((t: string) => <li key={t} className="flex gap-2 text-slate-700"><span aria-hidden className="text-emerald-600">✔</span><span>{t}</span></li>)}</ul>
+        </div>}
+        {(about.standards?.length > 0 || about.skills?.length > 0) && <div className={box}>
+          {about.standards?.length > 0 && <><h3 className={h}>🎯 Standards used</h3>
+            <ul className="mt-3 space-y-2">{about.standards.map((x: any) => <li key={x.name} className="text-slate-700"><b className="text-slate-900">{x.name}</b>{x.detail && <span className="text-slate-600"> — {x.detail}</span>}</li>)}</ul></>}
+          {about.skills?.length > 0 && <><h3 className={cn(h, about.standards?.length > 0 && 'mt-5')}>🧩 Skills</h3>
+            <div className="mt-3 flex flex-wrap gap-2">{about.skills.map((x: string) => <span key={x} className="rounded-full bg-brand-50 px-3 py-1 text-sm font-semibold text-brand-800">{x}</span>)}</div></>}
+        </div>}
+      </div>
+      {scope.length > 0 && <div className={box}>
+        <h3 className={h}>🗺️ Scope and sequence</h3>
+        <div className="mt-3 space-y-2">{scope.map((c) => (
+          <details key={c.id} className="rounded-2xl border border-slate-200" open={scope.length === 1}>
+            <summary className="cursor-pointer px-4 py-3 font-bold text-slate-900">{PART_ICON[c.type] ?? '📘'} {c.title} <span className="text-sm font-normal text-slate-500">· {c.units.length} unit{c.units.length === 1 ? '' : 's'}</span></summary>
+            <ol className="divide-y divide-slate-100 border-t border-slate-100">{c.units.map((u: any) => (
+              <li key={u.id} className="px-4 py-2.5 text-sm"><b className="text-slate-900">Unit {u.number}: {u.title}</b>
+                {u.lessons.length > 0 && <span className="text-slate-600"> — {u.lessons.map((l: any) => l.title).join(' · ')}</span>}</li>))}</ol>
+          </details>))}</div>
+      </div>}
+    </section>);
 }
 
 /**

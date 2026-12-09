@@ -20,7 +20,7 @@ export interface Unit { id: string; number: number; title: string; description: 
 export interface Flipbook { id: string; kind: 'HTML' | 'SWF'; entry: string; fileCount: number; totalBytes: number; originalName: string; skippedFiles: number; createdAt: string }
 export interface FlipUnit { id: string; unitTitle: string; groupTitle?: string | null; sort: number; kind: 'HTML' | 'SWF'; fileCount: number; totalBytes: number; originalName: string; createdAt: string }
 export interface Component { id: string; type: string; title: string; visibleTo?: Visible; partNumber: number | null; description: string; pageCount: number | null; units: Unit[]; bookFile: { id: string; name: string; size: number } | null; flipbook: Flipbook | null; flipUnits?: FlipUnit[]; indexStatus: string; indexedPages: number; indexError: string | null; contentsSuggestion?: FoundContents | null; displayMode?: 'PDF' | 'FLIP' | 'CARDS' | 'DANGLER'; dieLine?: DieLine | null; flipLayout?: 'COVER' | 'PAIRS' | 'SINGLE'; readingDirection?: 'AUTO' | 'LTR' | 'RTL' | 'TOP'; firstPage?: number }
-export interface FoundContents { source: 'AI' | 'HEADINGS'; units: { number: number; title: string; page: number; lessons: { number: number; title: string; page: number; pageEnd?: number }[] }[]; foundAt: string; applied?: boolean; result?: string; running?: boolean; error?: string }
+export interface FoundContents { source: 'AI' | 'HEADINGS'; units: { number: number; title: string; page: number; lessons: { number: number; title: string; page: number; pageEnd?: number }[] }[]; foundAt: string; applied?: boolean; result?: string; running?: boolean; error?: string; step?: string; tocPages?: number[] }
 export interface Resource {
   id: string; title: string; resourceType: string; audience: string; componentId: string | null; unitId: string | null; lessonId: string | null;
   createdAt: string; sharedWith: number; asset: { id: string; originalName: string; ext: string; sizeBytes: number; scanStatus: string };
@@ -687,6 +687,9 @@ function ContentsFound({ comp }: { comp: Component }) {
   const toast = useToast(); const toastRef = useRef(toast); toastRef.current = toast;
   const find = useBuilderMutation(() => api.post(`/ai/contents/components/${comp.id}/find`), 'Looking for the units and lessons…');
   const apply = useBuilderMutation(() => api.post<any>(`/ai/contents/components/${comp.id}/apply`), undefined, (r) => toastRef.current?.(`Contents added: ${r.unitsAdded} unit(s), ${r.lessonsAdded} lesson(s), ${r.pagesSet} page number(s) filled in`));
+  const [askReplace, setAskReplace] = useState(false);
+  const replace = useBuilderMutation(() => api.post<any>(`/ai/contents/components/${comp.id}/apply?replace=1`), undefined, (r) => { setAskReplace(false); toastRef.current?.(`Contents replaced${r.kept ? ` (${r.kept} old one(s) kept: teaching files are attached)` : ''}`); });
+  const hasOwn = comp.units.length > 0;
   const dismiss = useBuilderMutation(() => api.del(`/ai/contents/components/${comp.id}`), 'Dismissed');
   useEffect(() => {
     if (!s?.running) return;
@@ -698,14 +701,15 @@ function ContentsFound({ comp }: { comp: Component }) {
     <div className="w-full basis-full rounded-lg border border-violet-200 bg-violet-50/60 p-2">
       <div className="flex flex-wrap items-center gap-2">
         <b className="text-violet-900">📑 Contents from the pages</b>
-        {s?.running ? <span className="text-violet-700">Looking for units and lessons…</span>
+        {s?.running ? <span className="inline-flex items-center gap-2 text-violet-700"><Spinner className="size-3" />{s.step ?? 'Looking for units and lessons…'} <span className="text-slate-500">— careful reading; a long book can take a few minutes</span></span>
           : s?.error ? <span className="text-red-700">{s.error}</span>
             : s?.units.length ? <span className="text-slate-700">{s.units.length} unit(s), {lessons} lesson(s) found {s.source === 'AI' ? 'by the AI' : 'from the headings'}{s.applied ? ` · ✅ ${s.result ?? 'added'}` : ' · not added yet'}</span>
               : s ? <span className="text-slate-600">No units or lessons found in the text.</span> : <span className="text-slate-600">Find where each unit and lesson begins, and build the index automatically.</span>}
         <span className="flex-1" />
         {!!s?.units.length && <Button size="sm" variant="ghost" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</Button>}
-        {!!s?.units.length && !s.applied && <Button size="sm" onClick={() => apply.mutate(undefined)} loading={apply.isPending}>Add to contents</Button>}
-        {!s?.running && <Button size="sm" variant="secondary" onClick={() => find.mutate(undefined)} loading={find.isPending}>{s ? 'Find again' : 'Find units & lessons'}</Button>}
+        {!!s?.units.length && !s.applied && <Button size="sm" variant={hasOwn ? 'secondary' : 'primary'} onClick={() => apply.mutate(undefined)} loading={apply.isPending}>{hasOwn ? 'Add only the missing ones' : 'Add to contents'}</Button>}
+        {!!s?.units.length && !s.running && hasOwn && <Button size="sm" onClick={() => setAskReplace(true)}>Replace contents with these</Button>}
+        {!s?.running && <Button size="sm" variant="secondary" onClick={() => find.mutate(undefined)} loading={find.isPending}>{s ? 'Read again carefully' : 'Find units & lessons'}</Button>}
         {!!s && !s.running && <Button size="sm" variant="ghost" onClick={() => dismiss.mutate(undefined)} loading={dismiss.isPending}>Dismiss</Button>}
       </div>
       {open && !!s?.units.length && (
@@ -713,7 +717,12 @@ function ContentsFound({ comp }: { comp: Component }) {
           <li key={`${u.number}-${u.page}`}><b>Unit {u.number}: {u.title}</b> <span className="text-slate-500">— starts on page {u.page}</span>
             <ul className="ms-4 list-disc">{u.lessons.map((l) => <li key={`${l.number}-${l.page}`}>Lesson {l.number}: {l.title} <span className="text-slate-500">— pages {l.page}{l.pageEnd && l.pageEnd !== l.page ? `–${l.pageEnd}` : ''}</span></li>)}</ul></li>))}</ol>
       )}
-      {!!s?.units.length && !s.applied && <p className="mt-1 text-[11px] text-slate-500">“Add to contents” adds the units and lessons that are missing and fills empty page numbers. It never changes what you already entered, and works on published editions too.</p>}
+      {!!s?.units.length && !s.applied && <p className="mt-1 text-[11px] text-slate-500">“{hasOwn ? 'Add only the missing ones' : 'Add to contents'}” adds the units and lessons that are missing and fills empty page numbers. It never changes what you already entered, and works on published editions too.{hasOwn && ' If the units and lessons already there are wrong, use “Replace contents with these”.'}</p>}
+      {!!s?.tocPages?.length && !s.running && <p className="mt-1 text-[11px] text-slate-500">Read from the book’s contents page (page {s.tocPages.join(', ')}) and from every page.</p>}
+      <Confirm open={askReplace} onOpenChange={setAskReplace} title="Replace the units and lessons?" confirmLabel="Replace" loading={replace.isPending} onConfirm={() => replace.mutate(undefined)}
+        body={<><p>The units and lessons of “{comp.title}” become exactly the {s?.units.length} unit(s) and {lessons} lesson(s) found here, with their titles and page numbers.</p>
+          <p>They are changed in order, so homework, lesson plans and games linked to a lesson stay linked. Left-over old ones are removed, except those with teaching files attached.</p>
+          <p>Check the list (“Show”) first.</p></>} />
     </div>
   );
 }

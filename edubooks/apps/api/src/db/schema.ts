@@ -199,6 +199,7 @@ export const bookPackages = pgTable('book_packages', {
   coverMime: text('cover_mime'),
   coverVersion: text('cover_version'),
   coverColor: text('cover_color').notNull().default('#f97316'),
+  about: jsonb('about'),
   status: contentStatusEnum('status').notNull().default('DRAFT'),
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt: createdAt(),

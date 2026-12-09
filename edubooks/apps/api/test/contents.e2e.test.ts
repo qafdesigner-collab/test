@@ -41,7 +41,7 @@ describe('Contents found from the pages: where each unit and lesson begins', () 
       await owner.query(`INSERT INTO book_lessons (publisher_id, unit_id, number, title) VALUES ($1, $2, 1, 'Hello there')`, [comp.publisherId, unit.id]);
       const r = await admin.post(`/api/ai/contents/components/${comp.id}/apply`);
       expect(r.status).toBe(201);
-      expect(r.body).toEqual({ unitsAdded: 1, lessonsAdded: 3, pagesSet: 1 });
+      expect(r.body).toMatchObject({ unitsAdded: 1, lessonsAdded: 3, pagesSet: 1, replaced: false });
       const after = (await admin.get(`/api/publishing/editions/${ed}`)).body.components.find((c: any) => c.id === comp.id);
       expect(after.units.map((u: any) => u.title)).toEqual(['Family (my own title)', 'Animals']);
       expect(after.units[0].lessons.map((l: any) => [l.title, l.pageStart, l.pageEnd])).toEqual([['Hello there', 3, 4], ['My mum', 5, 6]]);

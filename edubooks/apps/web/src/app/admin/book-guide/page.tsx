@@ -1,11 +1,13 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { Download, MonitorPlay, Search, Send, Sparkles } from 'lucide-react';
 import { api, fmtDate, fmtMoney } from '@/lib/api';
 import { useBranding } from '@/lib/branding';
 import { PART_ICON, presentDeck, printDeck } from '@/lib/book-deck';
 import { PageHeader } from '@/components/common';
+import { hasRole, useMe } from '@/lib/session';
 import { Badge, Button, Card, ErrorBox, Input, PageLoader, Select, Spinner, Textarea, cn } from '@/components/ui';
 import { useToast } from '@/components/ui/toast';
 
@@ -68,7 +70,7 @@ function Guide({ id }: { id: string }) {
   const { facts: f, intro, aiLive } = q.data; const b = f.book;
   const make = async () => {
     setMaking(true);
-    try { const r = await api.post<any>(`/guide/books/${id}/introduction`, {}); qc.setQueryData(['guide', id], { ...r, madeBy: 'you' }); qc.invalidateQueries({ queryKey: ['guide-books'] }); toast('Introduction ready'); }
+    try { const r = await api.post<any>(`/guide/books/${id}/introduction`, {}); qc.setQueryData(['guide', id], { ...q.data, ...r, madeBy: 'you' }); qc.invalidateQueries({ queryKey: ['guide-books'] }); toast('Introduction ready'); }
     catch (e: any) { toast(e.message, 'err'); } finally { setMaking(false); }
   };
   const data = { facts: f, intro };
@@ -95,6 +97,8 @@ function Guide({ id }: { id: string }) {
           <span className="text-xs text-slate-500">{making ? 'The AI is reading the book… this can take a minute.' : intro ? `Introduction made ${q.data.madeAt ? fmtDate(q.data.madeAt) : ''}${q.data.madeBy ? ` by ${q.data.madeBy}` : ''}` : aiLive ? 'Without it, the presentation shows the book facts only.' : 'No AI is connected: the presentation shows the book facts only.'}</span>
         </div>
       </Card>
+
+      <AboutEditor id={id} about={q.data.about} aiLive={aiLive} />
 
       {intro && <Intro intro={intro} />}
 
@@ -127,6 +131,7 @@ function Guide({ id }: { id: string }) {
       {f.scope.length > 0 && (
         <section aria-labelledby="ss-h" className="space-y-3">
           <h3 id="ss-h" className="text-lg font-semibold text-slate-900">Scope and sequence</h3>
+          <p className="text-sm text-slate-500">Units or lessons not right? Super admins and editors: open <Link href={`/admin/books/${id}`} className="font-medium text-brand-700 underline">the book</Link>, and under each part press “Read again carefully”, then “Replace contents with these”.</p>
           {f.scope.map((s: any) => (
             <details key={s.part} className="group rounded-xl border border-slate-200 bg-white" open={f.scope.length === 1}>
               <summary className="cursor-pointer list-none px-4 py-3 font-medium text-slate-900">{PART_ICON[s.type] ?? '📦'} {s.part} <span className="text-sm font-normal text-slate-500">· {s.units.length} units</span></summary>
@@ -189,5 +194,66 @@ function Ask({ id, live }: { id: string; live: boolean }) {
         <Button disabled={!live || !msg.trim()} loading={busy} aria-label="Send"><Send className="size-4" /></Button>
       </form>
     </Card></section>
+  );
+}
+
+type About = { show: boolean; author: string; introduction: string; learning: string[]; skills: string[]; standards: { name: string; detail: string }[]; showScope: boolean; suggested?: string[]; updatedAt?: string };
+const EMPTY: About = { show: true, author: '', introduction: '', learning: [], skills: [], standards: [], showScope: true };
+const lines = (t: string) => t.split('\n').map((x) => x.replace(/^[\s•\-*]+/, '').trim()).filter(Boolean);
+
+/** "About this book": what teachers, parents and children see on the book's start screen. Admins and editors write it (or let the AI draft it). */
+function AboutEditor({ id, about, aiLive }: { id: string; about: About | null; aiLive: boolean }) {
+  const me = useMe(); const can = hasRole(me.data, 'PUBLISHER_ADMIN', 'PUBLISHER_EDITOR');
+  const qc = useQueryClient(); const toast = useToast();
+  const toForm = (a: About | null) => { const x = a ?? EMPTY; return { show: x.show, showScope: x.showScope !== false, author: x.author, introduction: x.introduction, learning: x.learning.join('\n'), skills: x.skills.join(', '), standards: x.standards.map((s) => (s.detail ? `${s.name} — ${s.detail}` : s.name)).join('\n') }; };
+  const [f, setF] = useState(() => toForm(about)); const [suggested, setSuggested] = useState<string[]>([]);
+  const [busy, setBusy] = useState<'ai' | 'save' | null>(null);
+  useEffect(() => { setF(toForm(about)); setSuggested([]); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const draft = async () => {
+    setBusy('ai');
+    try { const r = await api.post<About>(`/guide/books/${id}/about/draft`, {}); setF({ ...toForm(r), show: f.show, showScope: f.showScope }); setSuggested(r.suggested ?? []); toast('The AI has written a draft — check it, then press Save'); }
+    catch (e: any) { toast(e.message, 'err'); } finally { setBusy(null); }
+  };
+  const save = async () => {
+    setBusy('save');
+    try {
+      const body = { show: f.show, showScope: f.showScope, author: f.author.trim(), introduction: f.introduction.trim(), learning: lines(f.learning), skills: f.skills.split(/[,\n]/).map((x) => x.trim()).filter(Boolean),
+        standards: lines(f.standards).map((l) => { const [name, ...rest] = l.split(/\s+[—–-]\s+/); return { name: name.trim(), detail: rest.join(' — ').trim() }; }) };
+      const r = await api.put<About>(`/guide/books/${id}/about`, body);
+      qc.setQueryData(['guide', id], (old: any) => (old ? { ...old, about: r } : old)); setSuggested([]);
+      toast(r.show ? 'Saved — it now shows on the book\'s start screen' : 'Saved (not shown on the start screen)');
+    } catch (e: any) { toast(e.message, 'err'); } finally { setBusy(null); }
+  };
+  if (!can && !about) return null;
+  return (
+    <Card className="space-y-4 p-5">
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-lg font-semibold text-slate-900">📖 About this book <span className="text-sm font-normal text-slate-500">— shown on the book’s start screen</span></h3>
+          <p className="text-sm text-slate-500">Teachers, parents and children see it when they open the book: the author, an introduction, what children will learn, the standards and the scope and sequence.</p>
+        </div>
+        {can && <Button variant="secondary" onClick={draft} loading={busy === 'ai'} disabled={!aiLive} title={aiLive ? undefined : 'No AI service is connected'}><Sparkles className="size-4" />Write it with AI</Button>}
+      </div>
+      {busy === 'ai' && <p className="text-sm text-brand-700">The AI is reading the book… this can take a minute.</p>}
+      <fieldset disabled={!can} className="grid gap-4 lg:grid-cols-2">
+        <label className="block text-sm font-medium text-slate-700">Author(s)
+          <Input className="mt-1" value={f.author} onChange={(e) => setF({ ...f, author: e.target.value })} placeholder="e.g. Ayesha Khan and the Knowledge Gate team" /></label>
+        <label className="block text-sm font-medium text-slate-700">Skills <span className="font-normal text-slate-500">(separated by commas)</span>
+          <Input className="mt-1" value={f.skills} onChange={(e) => setF({ ...f, skills: e.target.value })} placeholder="Listening, Speaking, Phonics" /></label>
+        <label className="block text-sm font-medium text-slate-700 lg:col-span-2">Introduction
+          <Textarea className="mt-1" rows={5} value={f.introduction} onChange={(e) => setF({ ...f, introduction: e.target.value })} /></label>
+        <label className="block text-sm font-medium text-slate-700">What children will learn <span className="font-normal text-slate-500">(one per line)</span>
+          <Textarea className="mt-1" rows={6} value={f.learning} onChange={(e) => setF({ ...f, learning: e.target.value })} /></label>
+        <label className="block text-sm font-medium text-slate-700">Standards used <span className="font-normal text-slate-500">(one per line: name — detail)</span>
+          <Textarea className="mt-1" rows={6} value={f.standards} onChange={(e) => setF({ ...f, standards: e.target.value })} />
+          {suggested.length > 0 && <span className="mt-1 block text-xs font-normal text-amber-700">⚠ Suggested by the AI, not printed in the book — please confirm or remove: {suggested.join(', ')}</span>}</label>
+      </fieldset>
+      {can && <div className="flex flex-wrap items-center gap-4 border-t border-slate-100 pt-4">
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={f.show} onChange={(e) => setF({ ...f, show: e.target.checked })} />Show on the book’s start screen</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={f.showScope} onChange={(e) => setF({ ...f, showScope: e.target.checked })} />Show the scope and sequence (units and lessons)</label>
+        <span className="flex-1" />
+        <Button onClick={save} loading={busy === 'save'}>Save</Button>
+      </div>}
+    </Card>
   );
 }

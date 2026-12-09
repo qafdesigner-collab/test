@@ -12,13 +12,16 @@ const intro = {
   whyChoose: ['Children love it'], unitHighlights: [{ unit: 'Unit 1', summary: 'Letters A–E' }], extra: 'dropped',
 };
 
+const about = { author: 'Ayesha Khan', introduction: 'A joyful English course.\nIt teaches reading step by step.', learning: ['Read short words', 'Speak with confidence'],
+  standards: [{ name: 'Early Years Foundation Stage', detail: 'Communication', fromBook: true }, { name: 'Guessed Standard', detail: '', fromBook: false }], skills: ['Phonics'] };
+
 beforeAll(async () => {
   server = http.createServer((req, res) => {
     let body = ''; req.on('data', (d) => (body += d));
     req.on('end', () => {
       if (req.url?.endsWith('/models')) { res.end(JSON.stringify({ data: [{ id: 'test-model' }] })); return; }
       const j = JSON.parse(body); calls.push(j);
-      const content = j.response_format ? JSON.stringify(intro) : 'The author is Ayesha Khan (title page).';
+      const content = j.response_format && /About this book/.test(j.messages[0].content) ? JSON.stringify(about) : j.response_format ? JSON.stringify(intro) : 'The author is Ayesha Khan (title page).';
       res.end(JSON.stringify({ model: 'test-model', choices: [{ message: { content } }], usage: { prompt_tokens: 100, completion_tokens: 50 } }));
     });
   });
@@ -74,5 +77,26 @@ describe('Sales → Book guide', () => {
     const again = (await admin.get(`/api/guide/books/${book.id}`)).body;
     expect(again.intro.tagline).toBe(intro.tagline); expect(again.madeBy).toBe('Guide Sales');
     expect((await sales.get('/api/guide/books')).body.find((b: any) => b.id === book.id).introAt).toBeTruthy();
+  });
+
+  it('"About this book": the AI drafts it, admins and editors save it, readers see it on the book\'s start screen', async () => {
+    const ed = (await teacher.get('/api/teacher/books')).body.find((b: any) => b.title === 'KG English').editionId;
+    expect((await teacher.get(`/api/reader/editions/${ed}`)).body.about).toBeNull();
+    expect((await sales.post(`/api/guide/books/${book.id}/about/draft`)).status).toBe(403);
+    const d = await admin.post(`/api/guide/books/${book.id}/about/draft`);
+    expect(d.status).toBe(200);
+    expect(d.body).toMatchObject({ author: 'Ayesha Khan', learning: ['Read short words', 'Speak with confidence'], skills: ['Phonics'], suggested: ['Guessed Standard'], show: true });
+    expect(calls[calls.length - 1].messages[0].content).toContain(BANNED_RULE);
+    expect((await sales.put(`/api/guide/books/${book.id}/about`).send(d.body)).status).toBe(403);
+    const { suggested: _s, ...body } = d.body;
+    const saved = await admin.put(`/api/guide/books/${book.id}/about`).send({ ...body, standards: body.standards.filter((x: any) => x.name !== 'Guessed Standard') });
+    expect(saved.status).toBe(200);
+    const r = (await teacher.get(`/api/reader/editions/${ed}`)).body.about;
+    expect(r).toMatchObject({ show: true, author: 'Ayesha Khan', standards: [{ name: 'Early Years Foundation Stage', detail: 'Communication' }], showScope: true });
+    expect((await sales.get(`/api/guide/books/${book.id}`)).body.about.author).toBe('Ayesha Khan');
+    // hidden: readers no longer see it
+    expect((await admin.put(`/api/guide/books/${book.id}/about`).send({ ...body, show: false })).status).toBe(200);
+    expect((await teacher.get(`/api/reader/editions/${ed}`)).body.about).toBeNull();
+    await admin.put(`/api/guide/books/${book.id}/about`).send({ show: false });
   });
 });

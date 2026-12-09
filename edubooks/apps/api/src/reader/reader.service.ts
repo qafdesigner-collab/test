@@ -36,7 +36,7 @@ export class ReaderService {
 
   async edition(editionId: string) {
     await this.access.assertEdition(editionId);
-    const [ed] = await this.q.select({ id: bookEditions.id, label: bookEditions.label, title: bookPackages.title, coverUrl: sql<string | null>`CASE WHEN ${bookPackages.coverVersion} IS NOT NULL THEN '/api/covers/' || ${bookPackages.id} || '?v=' || ${bookPackages.coverVersion} END`, coverColor: bookPackages.coverColor })
+    const [ed] = await this.q.select({ id: bookEditions.id, label: bookEditions.label, title: bookPackages.title, coverUrl: sql<string | null>`CASE WHEN ${bookPackages.coverVersion} IS NOT NULL THEN '/api/covers/' || ${bookPackages.id} || '?v=' || ${bookPackages.coverVersion} END`, coverColor: bookPackages.coverColor, about: bookPackages.about })
       .from(bookEditions).innerJoin(bookPackages, eq(bookPackages.id, bookEditions.packageId)).where(eq(bookEditions.id, editionId));
     if (!ed) throw new NotFoundException('Book not found');
     const vis = visibleFor(this.db.ctx);
@@ -76,7 +76,7 @@ export class ReaderService {
       WHERE edition_id = ${editionId} AND ((school_id IS NULL AND published) OR school_id = ${this.db.ctx.schoolId ?? '00000000-0000-0000-0000-000000000000'}) ORDER BY title`);
     const { rows: [fs] } = await this.q.execute(sql`SELECT flip_sound() AS id`) as any;
     return {
-      ...ed, student, games, flipSound: !!fs?.id,
+      ...ed, about: (ed.about as any)?.show ? ed.about : null, student, games, flipSound: !!fs?.id,
       components: comps.map((c) => ({
         ...c, progress: progress.find((p) => p.componentId === c.id) ?? null, bookmarks: marks.filter((b) => b.componentId === c.id),
         units: units.filter((u) => u.componentId === c.id).map((u) => ({ id: u.id, number: u.number, title: u.title,

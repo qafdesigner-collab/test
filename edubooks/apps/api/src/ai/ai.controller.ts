@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { visibleFor } from '../common/visibility';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -95,13 +95,10 @@ export class AiController {
     const ctx = { ...this.db.ctx };
     await this.contents.save(id, { source: 'HEADINGS', units: [], foundAt: new Date().toISOString(), running: true });
     // in the background: the AI can take a minute, longer than a hosting allows for one request
-    setImmediate(() => { this.db.detached(ctx, async () => {
-      try { await this.contents.save(id, await this.contents.detect(id)); }
-      catch (e: any) { await this.contents.save(id, { source: 'HEADINGS', units: [], foundAt: new Date().toISOString(), error: String(e.message).slice(0, 300) }); }
-    }).catch(() => undefined); });
+    setImmediate(() => { this.contents.find(id, ctx).catch(() => undefined); });
     return { started: true };
   }
-  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Post('contents/components/:id/apply') applyContents(@Param('id', Id()) id: string) { return this.contents.apply(id); }
+  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Post('contents/components/:id/apply') applyContents(@Param('id', Id()) id: string, @Query('replace') replace?: string) { return this.contents.apply(id, undefined, replace === '1' || replace === 'true'); }
   @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Get('contents/components/:id/marks') marks(@Param('id', Id()) id: string) { return this.contents.lessonsOf(id); }
   @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Post('contents/components/:id/marks') mark(@Param('id', Id()) id: string, @Body() d: MarkDto) { return this.contents.mark(id, d); }
   @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Delete('contents/components/:id/marks/:lesson') unmark(@Param('id', Id()) id: string, @Param('lesson', Id()) lesson: string) { return this.contents.unmark(id, lesson); }

@@ -1,6 +1,6 @@
 {
   "name": "@edubooks/web",
-  "version": "1.4.87",
+  "version": "1.4.88",
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",

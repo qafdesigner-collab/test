@@ -1,3 +1,28 @@
+# What's new in Knowledge Gate 1.4.88
+
+## 📖 "About this book" on the book's start screen
+- When teachers, parents or children open a book, the start screen ("What would you like to open?") now shows **About this book** under the book buttons:
+  - ✍️ **Author**
+  - **Introduction**
+  - 🌱 **What children will learn**: how a child improves by using the book
+  - 🎯 **Standards used** and 🧩 **Skills**
+  - 🗺️ **Scope and sequence**: every part's units and lessons (open and close each part)
+- **Where to write it:** Book guide (AI) → choose the book → **About this book**. Super admins and editors can type it, or press **Write it with AI**: the AI reads the book's facts and its own pages (title pages, introduction, contents) and writes a draft. Check it, change anything, then **Save**.
+  - The AI never guesses the author: it fills it in only when the name is printed in the book.
+  - Standards the AI only *suggests* (not printed in the book) are listed in orange so you can confirm or remove them before saving.
+- Two switches: **Show on the book's start screen**, and **Show the scope and sequence**. Nothing is shown until you save with the first switch on.
+- The sales team can read it in the Book guide but cannot change it.
+
+## 📑 Units and lessons read much more carefully by the AI
+- **Before:** the AI looked only at the first line or two of each page, in one quick call, and skipped the book's own contents page. Units and lessons were often missed, mixed up or on the wrong page.
+- **Now it reads step by step** (a long book can take a few minutes, and you can watch the progress: “Reading the contents page”, “Reading pages 26–50 of 180”, “Putting the units and lessons together”):
+  1. **The book's contents page** is found and read whole: every unit and every lesson in order, with their printed titles.
+  2. **Every page is read**, 25 pages at a time, with much more of each page, to see where each unit and lesson really begins. Running headers, exercises and activities are not counted as new lessons.
+  3. **Both are put together.** Printed page numbers (page “1” is often page 3 or 5 of the PDF) are turned into the real pages of the file automatically.
+- **Replace contents with these:** if a part already has wrong units and lessons, one button now makes them exactly the ones found. They are changed in order, so homework, lesson plans and games linked to a lesson stay linked. Left-over old ones are removed, except those with teaching files attached. **Add only the missing ones** still works as before.
+- The AI works without keeping the book part locked, so you can carry on editing while it reads.
+- **Book guide:** the scope and sequence now shows where to fix the units when they are not right.
+
 # What's new in Knowledge Gate 1.4.87
 
 ## 📚 Book guide (AI) for the sales team

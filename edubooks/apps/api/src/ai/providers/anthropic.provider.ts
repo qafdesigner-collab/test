@@ -24,7 +24,7 @@ export class AnthropicProvider implements AiProvider {
         output_config: { effort: 'medium' },
         system: `${req.system}\n${BANNED_RULE}`,
         messages: [{ role: 'user', content: req.user }],
-      });
+      }, req.timeoutMs ? { timeout: req.timeoutMs } : undefined);
       const text = response.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text').map((b) => b.text).join('');
       return { text: cleanBanned(text), model: response.model, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens, refused: response.stop_reason === 'refusal' };
     } catch (error) {

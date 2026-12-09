@@ -708,6 +708,13 @@
       "when": 1799424000000,
       "tag": "0100_book_guides",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1799510400000,
+      "tag": "0101_book_about",
+      "breakpoints": true
     }
   ]
 }

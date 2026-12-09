@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Injectable, Logger, NotFoundException, Param, ParseUUIDPipe, Post, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Injectable, Logger, NotFoundException, Param, ParseUUIDPipe, Post, Put, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsArray, IsIn, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
@@ -42,6 +42,26 @@ export function cleanIntro(j: any) {
     digital: str(j?.digital, 600), whyChoose: list(j?.whyChoose, 6, 240),
     unitHighlights: (Array.isArray(j?.unitHighlights) ? j.unitHighlights : []).slice(0, 16).map((u: any) => ({ unit: str(u?.unit, 160), summary: str(u?.summary, 300) })).filter((u: any) => u.unit),
   };
+}
+
+/** "About this book" as shown on the book's start screen, cleaned. */
+export function cleanAbout(j: any) {
+  return {
+    show: j?.show === true, author: str(j?.author, 300), introduction: str(j?.introduction, 3000),
+    learning: list(j?.learning, 12, 300), skills: list(j?.skills, 12, 120),
+    standards: (Array.isArray(j?.standards) ? j.standards : []).slice(0, 10).map((x: any) => ({ name: str(x?.name, 160), detail: str(x?.detail, 400) })).filter((x: any) => x.name),
+    showScope: j?.showScope !== false,
+  };
+}
+
+export class AboutDto {
+  @IsOptional() show?: boolean;
+  @IsOptional() @IsString() @MaxLength(300) author?: string;
+  @IsOptional() @IsString() @MaxLength(3000) introduction?: string;
+  @IsOptional() @IsArray() learning?: string[];
+  @IsOptional() @IsArray() skills?: string[];
+  @IsOptional() @IsArray() standards?: { name: string; detail: string }[];
+  @IsOptional() showScope?: boolean;
 }
 
 @Injectable()
@@ -171,7 +191,46 @@ export class BookGuideService {
   async get(packageId: string) {
     const facts = await this.facts(packageId);
     const [g] = await this.rows(sql`SELECT intro, made_at AS "madeAt", (SELECT display_name FROM users WHERE id = made_by) AS "madeBy" FROM book_guides WHERE package_id = ${packageId}`);
-    return { facts, intro: g?.intro ?? null, madeAt: g?.madeAt ?? null, madeBy: g?.madeBy ?? null, aiLive: (await this.ai.current()).live };
+    const [p] = await this.rows(sql`SELECT about FROM book_packages WHERE id = ${packageId}`);
+    return { facts, intro: g?.intro ?? null, madeAt: g?.madeAt ?? null, madeBy: g?.madeBy ?? null, about: p?.about ?? null, aiLive: (await this.ai.current()).live };
+  }
+
+  /** Saves "About this book" (shown on the book's start screen when "show" is on). */
+  async saveAbout(packageId: string, d: AboutDto) {
+    const about = { ...cleanAbout(d), updatedAt: new Date().toISOString() };
+    const r = await this.rows(sql`UPDATE book_packages SET about = ${JSON.stringify(about)}::jsonb WHERE id = ${packageId} RETURNING title`);
+    if (!r.length) throw new NotFoundException('Book not found');
+    await this.audit.log('book.about', 'book_package', packageId, `About this book of ${r[0].title} saved${about.show ? ' (shown on the start screen)' : ' (hidden)'}`);
+    return about;
+  }
+
+  /** The AI drafts "About this book" from the book's facts and pages; nothing is saved until the publisher saves it. */
+  async draftAbout(packageId: string) {
+    const f = await this.facts(packageId); const provider = await this.live();
+    const front = f.edition ? await this.frontPages(f.edition.id, 9000) : '';
+    const system = 'You write the "About this book" section that teachers, parents and children see when they open a school book. Reply with JSON only.';
+    const user = `BOOK FACTS:\n${this.factsText(f)}\n\nBOOK PAGES (title pages, credits, introductions, contents):\n${front || '(none read yet)'}\n\n`
+      + 'TASK: Write "About this book" using ONLY the facts and pages above. '
+      + 'author: the author(s) / editors exactly as printed in the pages, else an empty string (never guess a name). '
+      + 'introduction: 2 short, warm paragraphs for teachers and parents: what the book is, how it teaches and what is in the package. '
+      + 'learning: 5–8 short points on what a child will learn and how the child will improve by using this book (skills, knowledge, confidence, habits), based on the units and lessons. '
+      + 'standards: the learning standards, curriculum frameworks or approaches the book follows, with one line each; name only ones printed in the pages or facts, '
+      + 'and add at most 2 likely ones with "fromBook": false. skills: up to 8 one-to-three-word skills.\n'
+      + 'Reply as JSON: {"author": string, "introduction": string, "learning": [string], "standards": [{"name": string, "detail": string, "fromBook": boolean}], "skills": [string]}';
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await provider.generate({ system, user, maxTokens: 3000, json: true });
+        if (res.refused) throw new UnprocessableEntityException('The AI declined this request.');
+        const j = parseJson(res.text);
+        const about = cleanAbout({ ...j, show: true });
+        const suggested = (Array.isArray(j?.standards) ? j.standards : []).filter((x: any) => x?.fromBook === false).map((x: any) => str(x?.name, 160)).filter(Boolean);
+        if (about.introduction || about.learning.length) return { ...about, suggested };
+      } catch (e: any) {
+        if (e instanceof UnprocessableEntityException) throw e;
+        if (e instanceof AiUnavailableError || attempt === 1) { this.log.warn(`About this book failed: ${e.message}`); throw new ServiceUnavailableException(e instanceof AiUnavailableError ? e.message : 'The AI could not write it. Please try again.'); }
+      }
+    }
+    throw new ServiceUnavailableException('The AI could not write it. Please try again.');
   }
 
   /** The AI writes a complete introduction of the book (saved, so it opens at once next time). */
@@ -215,5 +274,7 @@ export class BookGuideController {
   @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'PUBLISHER_SALES') @Get('books') books() { return this.svc.books(); }
   @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'PUBLISHER_SALES') @Get('books/:id') get(@Param('id', ParseUUIDPipe) id: string) { return this.svc.get(id); }
   @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'PUBLISHER_SALES') @Post('books/:id/ask') @HttpCode(200) ask(@Param('id', ParseUUIDPipe) id: string, @Body() d: AskDto) { return this.svc.ask(id, d); }
+  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Put('books/:id/about') saveAbout(@Param('id', ParseUUIDPipe) id: string, @Body() d: AboutDto) { return this.svc.saveAbout(id, d); }
+  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Post('books/:id/about/draft') @HttpCode(200) draftAbout(@Param('id', ParseUUIDPipe) id: string) { return this.svc.draftAbout(id); }
   @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'PUBLISHER_SALES') @Post('books/:id/introduction') @HttpCode(200) introduce(@Param('id', ParseUUIDPipe) id: string) { return this.svc.introduce(id); }
 }

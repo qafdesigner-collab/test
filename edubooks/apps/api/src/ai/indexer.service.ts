@@ -54,7 +54,7 @@ export class IndexerService implements OnModuleInit {
       // one heavy job at a time (reading text, OCR): many uploaded books are read one after another
       heavy(`index ${componentId}`, () => this.db.detached(ctx, () => this.run(componentId)))
         // then find the part's contents (units / lessons and their first pages) from the text just read
-        .then(() => this.db.detached(ctx, () => this.contents.auto(componentId)))
+        .then(() => this.contents.auto(componentId, ctx))
         .catch((e) => this.db.detached(ctx, async () => {
           this.log.warn(`index ${componentId} failed: ${e.message}`);
           await this.db.q.update(bookComponents).set({ indexStatus: 'ERROR', indexError: String(e.message).slice(0, 300) }).where(eq(bookComponents.id, componentId));
