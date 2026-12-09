@@ -52,7 +52,7 @@ function slides(d: GuideData, brand: Branding) {
 
   // 4 — scope and sequence (one slide per 8 units)
   for (const s of f.scope) {
-    const parts = chunk(s.units as any[], 8);
+    const parts = chunk(s.units as any[], 6);
     parts.forEach((us, k) => page(`Scope and sequence${parts.length > 1 ? ` (${k + 1}/${parts.length})` : ''}`,
       `<table><thead><tr><th style="width:24%">Unit</th><th>Lessons</th></tr></thead><tbody>${us.map((u: any) => `<tr><td><b>Unit ${esc(u.number)}</b><br>${esc(u.title)}</td>
         <td>${u.lessons.length ? u.lessons.slice(0, 10).map((l: any) => esc(l.title)).join(' · ') + (u.lessons.length > 10 ? ` · +${u.lessons.length - 10} more` : '') : `<span class="mut">${esc(u.description || '—')}</span>`}</td></tr>`).join('')}</tbody></table>`, s.part));
@@ -84,9 +84,9 @@ function slides(d: GuideData, brand: Branding) {
     :root{--b:${p[600]};--b7:${p[700]};--b5:${p[500]};--b1:${p[100]};--b05:${p[50]}}
     .sheet{width:297mm;height:210mm;background:#fff;position:relative;overflow:hidden;color:#0f172a}
     .in{position:absolute;inset:16mm 18mm 20mm}
-    .kick{font:700 12px system-ui;letter-spacing:.14em;text-transform:uppercase;color:var(--b)}
-    h2{font:800 30px/1.15 system-ui;margin:4px 0 14px;color:#0f172a} h3{font:700 16px system-ui;margin:14px 0 6px;color:var(--b7)}
-    p{margin:0 0 8px;font:15px/1.55 system-ui;color:#334155} .mut{color:#94a3b8}
+    .kick{font:700 15px system-ui;letter-spacing:.14em;text-transform:uppercase;color:var(--b)}
+    h2{font:800 40px/1.15 system-ui;margin:6px 0 22px;color:#0f172a} h3{font:700 21px system-ui;margin:18px 0 8px;color:var(--b7)}
+    p{margin:0 0 10px;font:19px/1.55 system-ui;color:#334155} .mut{color:#94a3b8}
     .foot{position:absolute;left:18mm;right:18mm;bottom:7mm;display:flex;justify-content:space-between;align-items:center;font:12px system-ui;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:6px}
     .logo{height:22px;max-width:140px;object-fit:contain;vertical-align:middle}
     .cover{display:flex;background:linear-gradient(135deg,var(--b7),var(--b) 55%,var(--b5))}
@@ -100,27 +100,27 @@ function slides(d: GuideData, brand: Branding) {
     .cv-r{flex:1;display:flex;align-items:center;justify-content:center;padding:14mm}
     .cv-r img{max-width:100%;max-height:100%;border-radius:10px;box-shadow:0 20px 50px rgba(0,0,0,.35);transform:rotate(2deg);background:#fff}
     .cv-ph{font-size:120px}
-    .two{display:grid;grid-template-columns:1.5fr 1fr;gap:18px}.lead{font:16px/1.6 system-ui;color:#334155}
-    .card{background:var(--b05);border:1px solid var(--b1);border-radius:14px;padding:12px 14px}
-    .facts div{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--b1);font:14px system-ui}.facts div:last-child{border:0}
+    .two{display:grid;grid-template-columns:1.5fr 1fr;gap:26px}.lead{font:21px/1.6 system-ui;color:#334155}
+    .card{background:var(--b05);border:1px solid var(--b1);border-radius:16px;padding:16px 18px}
+    .facts div{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px dashed var(--b1);font:17px system-ui}.facts div:last-child{border:0}
     .facts span{color:#64748b}.facts b{text-align:right}
-    .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.tiles.many{grid-template-columns:repeat(4,1fr)}
-    .tile{display:flex;gap:10px;background:var(--b05);border:1px solid var(--b1);border-radius:14px;padding:10px}
-    .tile .ic{font-size:28px;line-height:1}.tl{font:700 11px system-ui;letter-spacing:.08em;text-transform:uppercase;color:var(--b)}
-    .tt{font:700 14px/1.25 system-ui;margin:2px 0}.ts{font:12px system-ui;color:#475569}
-    .badge{display:inline-block;margin-top:4px;font:700 10px system-ui;padding:2px 7px;border-radius:99px;background:#fef3c7;color:#92400e}
+    .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.tiles.many{grid-template-columns:repeat(4,1fr)}
+    .tile{display:flex;gap:12px;background:var(--b05);border:1px solid var(--b1);border-radius:16px;padding:14px}
+    .tile .ic{font-size:36px;line-height:1}.tl{font:700 13px system-ui;letter-spacing:.08em;text-transform:uppercase;color:var(--b)}
+    .tt{font:700 18px/1.25 system-ui;margin:3px 0}.ts{font:14px system-ui;color:#475569}
+    .badge{display:inline-block;margin-top:4px;font:700 12px system-ui;padding:2px 7px;border-radius:99px;background:#fef3c7;color:#92400e}
     .badge.ok{background:#dcfce7;color:#166534}.badge.sug{background:#fef3c7;color:#92400e}
-    .strip{margin-top:12px;background:#0f172a;color:#fff;border-radius:12px;padding:10px 14px;font:14px system-ui}
-    table{width:100%;border-collapse:collapse;font:13px/1.4 system-ui}th{background:var(--b);color:#fff;text-align:left;padding:7px 10px;font-weight:700}
-    td{padding:7px 10px;border-bottom:1px solid #e2e8f0;vertical-align:top}tr:nth-child(even) td{background:var(--b05)}
-    .hl{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.hl p{font-size:14px;margin:4px 0 0}
-    .std{margin-bottom:10px}.std p{font-size:14px;margin:3px 0 0}
-    .chips{display:flex;flex-wrap:wrap;gap:8px}.chips span{background:var(--b1);color:var(--b7);border-radius:99px;padding:6px 12px;font:600 14px system-ui}
-    .ticks{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,1fr);gap:10px 22px}
-    .ticks li{position:relative;padding-left:30px;font:15px/1.45 system-ui;color:#1e293b}
-    .ticks li:before{content:'✓';position:absolute;left:0;top:0;width:21px;height:21px;border-radius:50%;background:var(--b);color:#fff;font:700 13px/21px system-ui;text-align:center}
-    .ticks.big{grid-template-columns:1fr;gap:12px}.ticks.big li{font-size:19px}
-    .three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.three .ic{font-size:30px}.three p{font-size:14px}
+    .strip{margin-top:16px;background:#0f172a;color:#fff;border-radius:14px;padding:14px 18px;font:17px system-ui}
+    table{width:100%;border-collapse:collapse;font:16px/1.45 system-ui}th{background:var(--b);color:#fff;text-align:left;padding:10px 14px;font-weight:700}
+    td{padding:10px 14px;border-bottom:1px solid #e2e8f0;vertical-align:top}tr:nth-child(even) td{background:var(--b05)}
+    .hl{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}.hl b{font-size:19px}.hl p{font-size:17px;margin:6px 0 0}
+    .std{margin-bottom:16px;font-size:19px}.std p{font-size:17px;margin:4px 0 0}
+    .chips{display:flex;flex-wrap:wrap;gap:8px}.chips{gap:10px}.chips span{background:var(--b1);color:var(--b7);border-radius:99px;padding:9px 16px;font:600 18px system-ui}
+    .ticks{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,1fr);gap:18px 30px}
+    .ticks li{position:relative;padding-left:38px;font:20px/1.45 system-ui;color:#1e293b}
+    .ticks li:before{content:'✓';position:absolute;left:0;top:0;width:27px;height:27px;border-radius:50%;background:var(--b);color:#fff;font:700 16px/27px system-ui;text-align:center}
+    .ticks.big{grid-template-columns:1fr;gap:18px}.ticks.big li{font-size:25px}
+    .three{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.three .ic{font-size:40px}.three p{font-size:17px}
     .end{background:linear-gradient(135deg,var(--b05),#fff)}.end-brand{position:absolute;bottom:0;left:0;display:flex;gap:12px;align-items:center;font:14px system-ui;color:#64748b}`;
   return { html: S.join('\n'), css, count: S.length };
 }
@@ -144,21 +144,26 @@ export function presentDeck(d: GuideData, brand: Branding) {
   const frame = document.createElement('iframe');
   frame.title = `${d.facts.book.title} — presentation`; frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0';
   frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#0f172a;font-family:system-ui,sans-serif}
-    .sheet{position:absolute;left:50%;top:50%;display:none;box-shadow:0 30px 80px rgba(0,0,0,.5);border-radius:6px}.sheet.on{display:block}
+    .sheet{position:absolute;left:50%;top:50%;box-shadow:0 30px 80px rgba(0,0,0,.5);border-radius:6px}
     .nav{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;background:rgba(15,23,42,.75);color:#fff;border-radius:99px;padding:6px 8px;font:600 14px system-ui;z-index:9}
     .nav button{all:unset;cursor:pointer;width:38px;height:38px;border-radius:50%;text-align:center;line-height:38px;font-size:18px;background:rgba(255,255,255,.12)}.nav button:hover{background:rgba(255,255,255,.25)}
-    ${css}</style></head><body>${html}<div class="nav"><button id="p" aria-label="Previous slide">‹</button><span id="n"></span><button id="x" aria-label="Next slide">›</button><button id="c" aria-label="Close presentation">✕</button></div>
+    ${css} .sheet:not(.on){display:none!important}</style></head><body>${html}<div class="nav"><button id="p" aria-label="Previous slide">‹</button><span id="n"></span><button id="x" aria-label="Next slide">›</button><button id="c" aria-label="Close presentation">✕</button></div>
     <script>(function(){var s=[].slice.call(document.querySelectorAll('.sheet')),i=0,N=${count};
     function fit(){var k=Math.min(innerWidth/1123,(innerHeight-70)/794)*0.96;s.forEach(function(e){e.style.transform='translate(-50%,calc(-50% - 22px)) scale('+k+')'})}
     function go(j){i=Math.max(0,Math.min(N-1,j));s.forEach(function(e,k){e.classList.toggle('on',k===i)});document.getElementById('n').textContent=(i+1)+' / '+N}
     document.getElementById('p').onclick=function(){go(i-1)};document.getElementById('x').onclick=function(){go(i+1)};document.getElementById('c').onclick=function(){parent.postMessage('kg-deck-close','*')};
     addEventListener('keydown',function(e){if(e.key==='ArrowRight'||e.key===' '||e.key==='PageDown')go(i+1);else if(e.key==='ArrowLeft'||e.key==='PageUp')go(i-1);else if(e.key==='Escape')parent.postMessage('kg-deck-close','*');else if(e.key==='Home')go(0);else if(e.key==='End')go(N-1)});
     var x0=null;addEventListener('touchstart',function(e){x0=e.touches[0].clientX});addEventListener('touchend',function(e){if(x0===null)return;var dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>40)go(i+(dx<0?1:-1));x0=null});
-    addEventListener('resize',fit);fit();go(0);})();</script></body></html>`;
+    addEventListener('message',function(e){if(e.data&&e.data.kgGo)go(i+e.data.kgGo)});addEventListener('resize',fit);fit();go(0);})();</script></body></html>`;
   wrap.append(frame); document.body.appendChild(wrap);
   const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
   const onMsg = (e: MessageEvent) => { if (e.source === frame.contentWindow && e.data === 'kg-deck-close') close(); };
-  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+  // keys pressed before the slides have focus still move them
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') close();
+    const step = ['ArrowRight', ' ', 'PageDown'].includes(e.key) ? 1 : ['ArrowLeft', 'PageUp'].includes(e.key) ? -1 : 0;
+    if (step) { e.preventDefault(); frame.contentWindow?.postMessage({ kgGo: step }, '*'); }
+  };
   function close() { if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined); window.removeEventListener('message', onMsg); window.removeEventListener('keydown', onKey); wrap.remove(); document.body.style.overflow = prev; }
   window.addEventListener('message', onMsg); window.addEventListener('keydown', onKey);
   frame.addEventListener('load', () => frame.contentWindow?.focus());
