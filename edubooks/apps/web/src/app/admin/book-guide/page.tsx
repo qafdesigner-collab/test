@@ -1,0 +1,188 @@
+'use client';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Download, MonitorPlay, Search, Send, Sparkles } from 'lucide-react';
+import { api, fmtDate, fmtMoney } from '@/lib/api';
+import { useBranding } from '@/lib/branding';
+import { PART_ICON, presentDeck, printDeck } from '@/lib/book-deck';
+import { PageHeader } from '@/components/common';
+import { Badge, Button, Card, ErrorBox, Input, PageLoader, Spinner, Textarea, cn } from '@/components/ui';
+import { useToast } from '@/components/ui/toast';
+
+type Turn = { role: 'user' | 'assistant'; text: string };
+const QUESTIONS = ['Who is the author and what is the series?', 'Give me the scope and sequence', 'Which standards and curriculum does it follow?', 'What is in the complete package?',
+  'Explain the homework book, danglers, posters and CD', 'Why should a school choose this book?', 'Write a short message to a principal about this book'];
+const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
+const toHtml = (t: string) => esc(t).split('\n').map((l) => {
+  const h = /^#{1,4}\s+(.*)/.exec(l); if (h) return `<h3 class="mt-2 font-semibold">${h[1]}</h3>`;
+  const b = l.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  if (/^\s*[-*•]\s+/.test(l)) return `<li class="ml-5 list-disc">${b.replace(/^\s*[-*•]\s+/, '')}</li>`;
+  return b.trim() ? `<p class="mb-1.5">${b}</p>` : '';
+}).join('');
+
+/** Sales → Book guide: everything about a book, questions answered by the AI, and a complete introduction to present or download. */
+export default function BookGuidePage() {
+  const books = useQuery({ queryKey: ['guide-books'], queryFn: () => api.get<any[]>('/guide/books') });
+  const [id, setId] = useState(''); const [find, setFind] = useState('');
+  useEffect(() => { const q = new URLSearchParams(location.search).get('book'); if (q) setId(q); }, []);
+  const shown = useMemo(() => (books.data ?? []).filter((b) => `${b.title} ${b.grade} ${b.subject} ${b.curriculum ?? ''}`.toLowerCase().includes(find.toLowerCase())), [books.data, find]);
+  if (books.error) return <ErrorBox error={books.error} />;
+  if (!books.data) return <PageLoader />;
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Book guide" sub="Choose a book: see everything in it, ask the AI any question about it, and make a complete introduction to present or send as a PDF." />
+      <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
+        <Card className="h-fit p-3 lg:sticky lg:top-20">
+          <div className="relative"><Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-slate-400" /><Input aria-label="Find a book" placeholder="Find a book…" className="pl-9" value={find} onChange={(e) => setFind(e.target.value)} /></div>
+          <ul className="mt-2 max-h-[22rem] space-y-1 overflow-y-auto lg:max-h-[calc(100vh-12rem)]">
+            {shown.map((b) => (
+              <li key={b.id}><button type="button" onClick={() => { setId(b.id); history.replaceState(null, '', `?book=${b.id}`); }}
+                className={cn('w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-50', id === b.id && 'bg-brand-50 ring-1 ring-brand-200')}>
+                <div className="font-medium text-slate-900">{b.title}</div>
+                <div className="text-xs text-slate-500">{[b.grade, b.subject, b.curriculum].filter(Boolean).join(' · ')}{b.introAt && ' · ✨'}</div>
+              </button></li>))}
+            {!shown.length && <li className="px-3 py-4 text-sm text-slate-500">No book found.</li>}
+          </ul>
+        </Card>
+        {id ? <Guide key={id} id={id} /> : (
+          <Card className="flex min-h-64 flex-col items-center justify-center gap-2 p-8 text-center">
+            <div className="text-5xl">📚</div><div className="text-lg font-semibold text-slate-900">Choose a book</div>
+            <p className="max-w-md text-sm text-slate-500">You will see its parts, units and lessons, and you can ask the AI about the author, scope and sequence, standards or anything else.</p>
+          </Card>)}
+      </div>
+    </div>
+  );
+}
+
+function Guide({ id }: { id: string }) {
+  const q = useQuery({ queryKey: ['guide', id], queryFn: () => api.get<any>(`/guide/books/${id}`) });
+  const qc = useQueryClient(); const toast = useToast(); const brand = useBranding();
+  const [making, setMaking] = useState(false);
+  if (q.error) return <ErrorBox error={q.error} />;
+  if (!q.data) return <PageLoader />;
+  const { facts: f, intro, aiLive } = q.data; const b = f.book;
+  const make = async () => {
+    setMaking(true);
+    try { const r = await api.post<any>(`/guide/books/${id}/introduction`, {}); qc.setQueryData(['guide', id], { ...r, madeBy: 'you' }); qc.invalidateQueries({ queryKey: ['guide-books'] }); toast('Introduction ready'); }
+    catch (e: any) { toast(e.message, 'err'); } finally { setMaking(false); }
+  };
+  const data = { facts: f, intro };
+  return (
+    <div className="min-w-0 space-y-6">
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-5 bg-gradient-to-br from-brand-700 via-brand-600 to-brand-500 p-5 text-white sm:flex-row sm:items-center">
+          {b.coverUrl ? <img src={`${b.coverUrl}${b.coverUrl.includes('?') ? '&' : '?'}w=320`} alt="" className="h-40 w-auto self-start rounded-lg bg-white shadow-xl sm:self-center" /> : <div className="text-6xl">📚</div>}
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-medium text-white/80">{[b.grade, b.subject, b.curriculum].filter(Boolean).join(' · ')}</div>
+            <h2 className="text-2xl font-bold sm:text-3xl">{b.title}</h2>
+            {intro?.tagline ? <p className="mt-1 text-white/90">{intro.tagline}</p> : b.description ? <p className="mt-1 line-clamp-2 text-white/90">{b.description}</p> : null}
+            {f.edition && <div className="mt-1 text-xs text-white/75">{f.edition.label} · {f.edition.year}{f.edition.status !== 'PUBLISHED' && ' · not published yet'}</div>}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {[[f.totals.parts, 'parts'], [f.totals.units, 'units'], [f.totals.lessons, 'lessons'], [f.totals.pages, 'pages'], [f.totals.resources, 'resources'], [f.totals.games, 'games']].filter(([n]) => n > 0).map(([n, w]) => (
+                <span key={w} className="rounded-full bg-white/15 px-3 py-1 text-sm"><b>{n}</b> {w}</span>))}
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 p-4">
+          <Button onClick={make} loading={making} disabled={!aiLive} title={aiLive ? undefined : 'No AI service is connected'}><Sparkles className="size-4" />{intro ? 'Make the introduction again' : 'Make a complete introduction (AI)'}</Button>
+          <Button variant="secondary" onClick={() => presentDeck(data, brand)}><MonitorPlay className="size-4" />Present</Button>
+          <Button variant="secondary" onClick={() => printDeck(data, brand)}><Download className="size-4" />PDF / Print</Button>
+          <span className="text-xs text-slate-500">{making ? 'The AI is reading the book… this can take a minute.' : intro ? `Introduction made ${q.data.madeAt ? fmtDate(q.data.madeAt) : ''}${q.data.madeBy ? ` by ${q.data.madeBy}` : ''}` : aiLive ? 'Without it, the presentation shows the book facts only.' : 'No AI is connected: the presentation shows the book facts only.'}</span>
+        </div>
+      </Card>
+
+      {intro && <Intro intro={intro} />}
+
+      <section aria-labelledby="pkg-h" className="space-y-3">
+        <h3 id="pkg-h" className="text-lg font-semibold text-slate-900">What is in the package</h3>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {f.parts.map((p: any) => (
+            <Card key={p.id} className="flex gap-3 p-4">
+              <div className="text-3xl leading-none" aria-hidden>{PART_ICON[p.type] ?? '📦'}</div>
+              <div className="min-w-0">
+                <div className="text-xs font-semibold uppercase tracking-wide text-brand-700">{p.label}</div>
+                <div className="font-medium text-slate-900">{p.title}</div>
+                <div className="text-xs text-slate-500">{[p.pages && `${p.pages} pages`, p.units && `${p.units} units`, p.lessons && `${p.lessons} lessons`, p.cdUnits && `${p.cdUnits} interactive units`].filter(Boolean).join(' · ') || (p.uploaded ? 'Uploaded' : 'Nothing uploaded yet')}</div>
+                {p.visibleTo === 'TEACHER' && <Badge tone="info" className="mt-1">For teachers</Badge>}
+              </div>
+            </Card>))}
+          {!f.parts.length && <p className="text-sm text-slate-500">No parts added yet.</p>}
+        </div>
+        {(f.resources.length > 0 || f.products.length > 0) && (
+          <div className="grid gap-3 md:grid-cols-2">
+            {f.resources.length > 0 && <Card className="p-4"><div className="mb-2 text-sm font-semibold text-slate-900">Teaching resources</div>
+              <ul className="space-y-1 text-sm text-slate-700">{f.resources.map((r: any) => <li key={r.type}><b>{r.n}</b> {String(r.type).toLowerCase().replace(/_/g, ' ')}{r.n > 1 ? 's' : ''} <span className="text-xs text-slate-500">— {r.examples.filter(Boolean).slice(0, 3).join(', ')}</span></li>)}</ul></Card>}
+            {f.products.length > 0 && <Card className="p-4"><div className="mb-2 text-sm font-semibold text-slate-900">Sold as</div>
+              <ul className="space-y-1 text-sm text-slate-700">{f.products.map((p: any) => <li key={p.sku} className="flex justify-between gap-3"><span>{p.name} {p.kind === 'BUNDLE' && <Badge tone="info">Bundle</Badge>}</span><b className="whitespace-nowrap">{fmtMoney(p.priceMinor, p.currency ?? undefined)}</b></li>)}</ul></Card>}
+          </div>)}
+      </section>
+
+      <Ask id={id} live={aiLive} />
+
+      {f.scope.length > 0 && (
+        <section aria-labelledby="ss-h" className="space-y-3">
+          <h3 id="ss-h" className="text-lg font-semibold text-slate-900">Scope and sequence</h3>
+          {f.scope.map((s: any) => (
+            <details key={s.part} className="group rounded-xl border border-slate-200 bg-white" open={f.scope.length === 1}>
+              <summary className="cursor-pointer list-none px-4 py-3 font-medium text-slate-900">{PART_ICON[s.type] ?? '📦'} {s.part} <span className="text-sm font-normal text-slate-500">· {s.units.length} units</span></summary>
+              <ol className="divide-y divide-slate-100 border-t border-slate-100">
+                {s.units.map((u: any) => (
+                  <li key={u.number} className="px-4 py-2.5 text-sm">
+                    <div className="font-medium text-slate-900">Unit {u.number}: {u.title}</div>
+                    {u.lessons.length > 0 && <div className="mt-0.5 text-slate-600">{u.lessons.map((l: any) => l.title).join(' · ')}</div>}
+                  </li>))}
+              </ol>
+            </details>))}
+        </section>)}
+    </div>
+  );
+}
+
+function Intro({ intro: i }: { intro: any }) {
+  return (
+    <Card className="space-y-4 p-5">
+      <div className="flex items-center gap-2 text-sm font-semibold text-brand-700"><Sparkles className="size-4" />Introduction by the AI</div>
+      <p className="text-slate-700">{i.overview}</p>
+      <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+        <span><span className="text-slate-500">Author:</span> <b>{i.author ?? 'Not printed in the book'}</b></span>
+        {i.series && <span><span className="text-slate-500">Series:</span> <b>{i.series}</b></span>}
+        {i.audience && <span><span className="text-slate-500">For:</span> <b>{i.audience}</b></span>}
+      </div>
+      {i.standards.length > 0 && <div><div className="mb-1 text-sm font-semibold text-slate-900">Standards</div>
+        <ul className="space-y-1.5">{i.standards.map((s: any) => <li key={s.name} className="text-sm"><b>{s.name}</b> <Badge tone={s.fromBook ? 'PUBLISHED' : 'DRAFT'}>{s.fromBook ? 'From the book' : 'Suggested — please confirm'}</Badge>{s.detail && <span className="text-slate-600"> — {s.detail}</span>}</li>)}</ul></div>}
+      {i.features.length > 0 && <div><div className="mb-1 text-sm font-semibold text-slate-900">Key features</div><ul className="grid gap-1 text-sm text-slate-700 sm:grid-cols-2">{i.features.map((x: string) => <li key={x}>✓ {x}</li>)}</ul></div>}
+    </Card>
+  );
+}
+
+function Ask({ id, live }: { id: string; live: boolean }) {
+  const toast = useToast(); const [turns, setTurns] = useState<Turn[]>([]); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (turns.length) end.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [turns]);
+  const send = async (text = msg) => {
+    if (!text.trim() || busy) return;
+    const next: Turn[] = [...turns, { role: 'user', text: text.trim() }]; setTurns(next); setMsg(''); setBusy(true);
+    try { const r = await api.post<any>(`/guide/books/${id}/ask`, { question: text.trim(), history: turns.slice(-8) }); setTurns([...next, { role: 'assistant', text: r.text }]); }
+    catch (e: any) { toast(e.message, 'err'); setTurns(turns); setMsg(text); } finally { setBusy(false); }
+  };
+  return (
+    <section aria-labelledby="ask-h"><Card className="p-5">
+      <h3 id="ask-h" className="flex items-center gap-2 text-lg font-semibold text-slate-900"><Sparkles className="size-5 text-brand-600" />Ask anything about this book</h3>
+      <p className="text-sm text-slate-500">The AI answers from the book itself and its package. If something is not in the book, it says so.</p>
+      {!live && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">No AI service is connected yet. The super admin can connect one in AI Assistant.</p>}
+      {turns.length > 0 && <div className="mt-4 space-y-3">{turns.map((t, k) => (
+        <div key={k} className={cn('rounded-xl px-4 py-3 text-sm', t.role === 'user' ? 'ml-auto max-w-[85%] bg-brand-600 text-white' : 'bg-slate-50 text-slate-800')}>
+          {t.role === 'user' ? t.text : <div dangerouslySetInnerHTML={{ __html: toHtml(t.text) }} />}
+          {t.role === 'assistant' && <button type="button" className="mt-2 text-xs font-medium text-brand-700 hover:underline" onClick={() => { navigator.clipboard?.writeText(t.text).catch(() => undefined); toast('Copied'); }}>Copy</button>}
+        </div>))}
+        {busy && <div className="flex items-center gap-2 text-sm text-slate-500"><Spinner className="size-4" />Reading the book…</div>}
+        <div ref={end} /></div>}
+      {!turns.length && live && <div className="mt-4 flex flex-wrap gap-2">{QUESTIONS.map((x) => <button key={x} type="button" onClick={() => send(x)} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 hover:border-brand-300 hover:bg-brand-50">{x}</button>)}</div>}
+      <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
+        <Textarea aria-label="Your question" rows={2} className="flex-1" placeholder="e.g. How many homework pages are there? Which skills does unit 3 teach?" value={msg} disabled={!live}
+          onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
+        <Button disabled={!live || !msg.trim()} loading={busy} aria-label="Send"><Send className="size-4" /></Button>
+      </form>
+    </Card></section>
+  );
+}

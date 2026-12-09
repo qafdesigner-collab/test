@@ -213,6 +213,18 @@ export class PeopleService {
     await this.audit.log('team.edit', 'user', id, `Edited ${d.displayName.trim()}${what ? `: ${what}` : ''}`);
     return { id, username: d.username };
   }
+  /** Deletes a team member (see kg_delete_team_member: their schools and orders stay, their demo school is suspended). */
+  async deleteStaff(id: string) {
+    let name: string;
+    try { [{ name }] = await this.rows(sql`SELECT kg_delete_team_member(${id}) AS name`); } catch (e: any) {
+      const msg = String(e.cause?.message ?? e.message);
+      if (/not found/i.test(msg)) throw new NotFoundException('Team member not found');
+      if (/your own account|at least one super admin/.test(msg)) throw new BadRequestException(msg.replace(/^.*?(You cannot|There must)/, '$1'));
+      throw e;
+    }
+    await this.audit.log('team.delete', 'user', id, `Deleted the team member ${name}`);
+    return { ok: true };
+  }
   async staffStatus(id: string, status: string) {
     if (id === this.ctx.userId) throw new BadRequestException('You cannot suspend your own account.');
     const u = await this.staff(id);
@@ -309,6 +321,7 @@ export class PeopleController {
   @Roles('PUBLISHER_ADMIN') @Get('admin/team') team() { return this.svc.team(); }
   @Roles('PUBLISHER_ADMIN') @Post('admin/team') add(@Body() d: StaffDto) { return this.svc.addStaff(d); }
   @Roles('PUBLISHER_ADMIN') @Patch('admin/team/:id') edit(@Param('id', ParseUUIDPipe) id: string, @Body() d: EditStaffDto) { return this.svc.editStaff(id, d); }
+  @Roles('PUBLISHER_ADMIN') @Delete('admin/team/:id') remove(@Param('id', ParseUUIDPipe) id: string) { return this.svc.deleteStaff(id); }
   @Roles('PUBLISHER_ADMIN') @Post('admin/team/:id/reset-password') @HttpCode(200) reset(@Param('id', ParseUUIDPipe) id: string) { return this.svc.resetStaff(id); }
   @Roles('PUBLISHER_ADMIN') @Post('admin/team/:id/status') @HttpCode(200) status(@Param('id', ParseUUIDPipe) id: string, @Body() d: StatusDto) { return this.svc.staffStatus(id, d.status); }
 

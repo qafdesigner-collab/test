@@ -22,7 +22,7 @@ class UsersQuery extends PageQuery {
   @IsOptional() @IsString() @MaxLength(100) search?: string;
 }
 
-const HOME: Record<string, string> = { SCHOOL_ADMIN: '/school', TEACHER: '/teacher', STUDENT: '/learn', PARENT: '/parent' };
+const HOME: Record<string, string> = { PUBLISHER_EDITOR: '/admin', PUBLISHER_SALES: '/admin/my-demo', SCHOOL_ADMIN: '/school', TEACHER: '/teacher', STUDENT: '/learn', PARENT: '/parent' };
 
 /** Super admin → Users: browse every school's accounts by folder and sign in as any of them. */
 @ApiTags('users')
@@ -64,12 +64,12 @@ export class LoginAsController {
     if (ctx.impersonatorId) throw new BadRequestException('Go back to your own account first.');
     const own = req.cookies?.[SESSION_COOKIE];
     if (!own) throw new ForbiddenException('Sign in again first.');
-    const [u] = await this.rows(sql`SELECT u.id, u.display_name AS name, u.status, s.name AS school, s.status AS "schoolStatus",
+    const [u] = await this.rows(sql`SELECT u.id, u.display_name AS name, u.status, u.school_id AS "schoolId", s.name AS school, s.status AS "schoolStatus",
         (SELECT array_agg(role::text) FROM user_roles r WHERE r.user_id = u.id) AS roles
-      FROM users u JOIN schools s ON s.id = u.school_id WHERE u.id = ${id}`);
+      FROM users u LEFT JOIN schools s ON s.id = u.school_id WHERE u.id = ${id}`);
     if (!u) throw new NotFoundException('Account not found');
     if (u.status !== 'ACTIVE') throw new BadRequestException(`${u.name}'s account is suspended. Reactivate it first.`);
-    if (u.schoolStatus !== 'ACTIVE') throw new BadRequestException(`${u.school} is suspended, so nobody there can sign in.`);
+    if (u.schoolId && u.schoolStatus !== 'ACTIVE') throw new BadRequestException(`${u.school} is suspended, so nobody there can sign in.`);
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + LOGIN_AS_HOURS * 3600_000);
     try {
@@ -79,8 +79,8 @@ export class LoginAsController {
       if (/own demo schools|super admin|Account not found/.test(msg)) throw new ForbiddenException(msg.replace(/^.*?(You can|Only|Account)/, '$1'));
       throw e;
     }
-    const role = ['SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'PARENT'].find((r) => u.roles?.includes(r)) ?? 'STUDENT';
-    await this.audit.log('auth.login_as', 'user', id, `Signed in as ${u.name} (${role.toLowerCase().replace('_', ' ')}, ${u.school})`, undefined, undefined, null);
+    const role = ['PUBLISHER_EDITOR', 'PUBLISHER_SALES', 'SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'PARENT'].find((r) => u.roles?.includes(r)) ?? 'STUDENT';
+    await this.audit.log('auth.login_as', 'user', id, `Signed in as ${u.name} (${role.toLowerCase().replace('publisher_', '').replace('_', ' ')}, ${u.school ?? 'team'})`, undefined, undefined, null);
     const opts = { httpOnly: true, sameSite: 'lax' as const, secure: config.cookieSecure, path: '/' };
     res.cookie(RETURN_COOKIE, own, { ...opts, expires: new Date(Date.now() + 12 * 3600_000) });
     res.cookie(SESSION_COOKIE, token, { ...opts, expires: expiresAt });

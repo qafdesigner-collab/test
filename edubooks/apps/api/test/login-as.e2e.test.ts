@@ -55,10 +55,18 @@ describe('Super admin → Users: school folders and "Log in as"', () => {
     expect(open[0].n).toBe(0);
   });
 
-  it('refuses suspended accounts and publisher staff accounts', async () => {
+  it('opens editor and sales accounts, never another super admin; refuses suspended accounts', async () => {
     const a = await login(app, 'admin', 'Admin@12345');
     const { rows: [ed] } = await owner.query(`SELECT id FROM users WHERE username = 'editor' AND school_id IS NULL`);
-    expect((await a.post(`/api/admin/users/${ed.id}/login-as`)).status).toBe(404);
+    const b = await login(app, 'admin', 'Admin@12345');
+    const r = await b.post(`/api/admin/users/${ed.id}/login-as`);
+    expect(r.status).toBe(200); expect(r.body.home).toBe('/admin');
+    expect((await b.get('/api/auth/me')).body.id).toBe(ed.id);
+    const { rows: [other] } = await owner.query(`INSERT INTO users (publisher_id, username, display_name, password_hash)
+      SELECT publisher_id, 'second.admin', 'Second Admin', password_hash FROM users WHERE id = $1 RETURNING id, publisher_id`, [ed.id]);
+    await owner.query(`INSERT INTO user_roles (user_id, role, publisher_id) VALUES ($1, 'PUBLISHER_ADMIN', $2)`, [other.id, other.publisher_id]);
+    try { expect((await a.post(`/api/admin/users/${other.id}/login-as`)).status).toBe(403); }
+    finally { await owner.query(`DELETE FROM users WHERE id = $1`, [other.id]); }
     const principal = await login(app, 'principal', 'School@12345', 'SUN01');
     const [o] = (await principal.post('/api/school/users').send({ role: 'TEACHER', users: [{ displayName: 'Suspended Loginas' }] })).body;
     await owner.query(`UPDATE users SET status = 'SUSPENDED' WHERE id = $1`, [o.id]);

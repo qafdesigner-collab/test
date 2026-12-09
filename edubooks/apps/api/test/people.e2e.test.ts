@@ -62,6 +62,36 @@ describe('Profile photos, the sales team with their own demo accounts, and the w
     expect((await admin.patch(`/api/admin/team/${me.id}`).send({ displayName: me.displayName, username: me.username, role: 'PUBLISHER_ADMIN' })).status).toBe(200);
   });
 
+  it('the super admin opens a sales person\'s account (Log in as) and deletes a team member', async () => {
+    const un = `del${Date.now() % 1e6}`;
+    const add = (await admin.post('/api/admin/team').send({ displayName: 'Dee Sales', username: un, role: 'PUBLISHER_SALES' })).body;
+    const sales = await login(app, un, add.password);
+    const demo = (await sales.post('/api/sales/my-demo')).body.school;
+    // log in as the sales person and come back
+    const as = await login(app, 'admin', 'Admin@12345');
+    const open = await as.post(`/api/admin/users/${add.id}/login-as`);
+    expect(open.status).toBe(200); expect(open.body.home).toBe('/admin/my-demo');
+    const me = (await as.get('/api/auth/me')).body;
+    expect(me).toMatchObject({ id: add.id, roles: ['PUBLISHER_SALES'] }); expect(me.impersonatedBy).toBeTruthy();
+    expect((await as.get('/api/sales/my-demo')).body.school.id).toBe(demo.id);
+    expect((await as.post('/api/auth/return')).body.home).toBe('/admin/users');
+    // never another super admin, never yourself; a sales person cannot open team accounts
+    const self = (await admin.get('/api/auth/me')).body;
+    expect((await admin.post(`/api/admin/users/${self.id}/login-as`)).status).toBe(403);
+    expect((await sales.post(`/api/admin/users/${self.id}/login-as`)).status).toBe(403);
+    // delete: only the super admin, never themselves
+    expect((await sales.delete(`/api/admin/team/${add.id}`)).status).toBe(403);
+    expect((await admin.delete(`/api/admin/team/${self.id}`)).status).toBe(400);
+    expect((await admin.delete(`/api/admin/team/${add.id}`)).status).toBe(200);
+    expect((await admin.get('/api/admin/team')).body.find((u: any) => u.id === add.id)).toBeUndefined();
+    expect((await sales.get('/api/auth/me')).status).toBe(401);
+    await expect(login(app, un, add.password)).rejects.toThrow();
+    // their demo school stays, suspended
+    const sch = (await admin.get('/api/admin/users/schools')).body.find((x: any) => x.id === demo.id);
+    expect(sch).toMatchObject({ status: 'SUSPENDED' });
+    expect((await admin.delete(`/api/admin/team/${add.id}`)).status).toBe(404);
+  });
+
   it('the super admin adds a sales person; the sales person gets their own demo school and opens the demo accounts', async () => {
     expect((await teacher.post('/api/admin/team').send({ displayName: 'X', username: 'xyz', role: 'PUBLISHER_SALES' })).status).toBe(403);
     const add = await admin.post('/api/admin/team').send({ displayName: 'Sara Sales', username: uname, role: 'PUBLISHER_SALES' });

@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Pencil, UserPlus } from 'lucide-react';
+import { KeyRound, LogIn, Pencil, Trash2, UserPlus } from 'lucide-react';
 import { api, fmtDate } from '@/lib/api';
 import { PageHeader } from '@/components/common';
 import { Badge, Button, Card, Dialog, ErrorBox, Field, Input, PageLoader, Select } from '@/components/ui';
@@ -14,10 +14,15 @@ const ROLE: Record<string, string> = { PUBLISHER_ADMIN: 'Super admin', PUBLISHER
 export default function TeamPage() {
   const q = useQuery({ queryKey: ['team'], queryFn: () => api.get<any[]>('/admin/team') });
   const qc = useQueryClient(); const toast = useToast(); const { data: me } = useMe();
-  const [adding, setAdding] = useState(false); const [editing, setEditing] = useState<any>(null); const [shown, setShown] = useState<{ username: string; password: string } | null>(null);
+  const [adding, setAdding] = useState(false); const [editing, setEditing] = useState<any>(null); const [deleting, setDeleting] = useState<any>(null); const [opening, setOpening] = useState(''); const [shown, setShown] = useState<{ username: string; password: string } | null>(null);
   if (q.error) return <ErrorBox error={q.error} />;
   if (!q.data) return <PageLoader />;
   const reset = async (u: any) => { const r = await api.post<any>(`/admin/team/${u.id}/reset-password`); setShown(r); qc.invalidateQueries({ queryKey: ['team'] }); };
+  const loginAs = async (u: any) => {
+    setOpening(u.id);
+    try { const r = await api.post<{ home: string }>(`/admin/users/${u.id}/login-as`); qc.clear(); window.location.assign(r.home); }
+    catch (e: any) { setOpening(''); toast(e?.message ?? 'Could not open this account'); }
+  };
   const status = async (u: any, s: string) => { await api.post(`/admin/team/${u.id}/status`, { status: s }); qc.invalidateQueries({ queryKey: ['team'] }); toast(s === 'ACTIVE' ? 'Reactivated' : 'Suspended'); };
   return (
     <div className="space-y-6">
@@ -37,12 +42,15 @@ export default function TeamPage() {
               <td className="px-4 py-2 text-right whitespace-nowrap">
                 <Button size="sm" variant="secondary" onClick={() => setEditing(u)}><Pencil className="size-3.5" />Edit</Button>{' '}
                 <Button size="sm" variant="secondary" onClick={() => reset(u)}><KeyRound className="size-3.5" />New password</Button>{' '}
+                {u.id !== me?.id && u.status === 'ACTIVE' && !(u.roles ?? []).includes('PUBLISHER_ADMIN') && <><Button size="sm" variant="secondary" loading={opening === u.id} onClick={() => loginAs(u)}><LogIn className="size-3.5" />Log in as</Button>{' '}</>}
                 {u.id !== me?.id && (u.status === 'ACTIVE' ? <Button size="sm" variant="secondary" className="text-red-700" onClick={() => status(u, 'SUSPENDED')}>Suspend</Button>
                   : <Button size="sm" variant="secondary" onClick={() => status(u, 'ACTIVE')}>Reactivate</Button>)}
+                {u.id !== me?.id && <>{' '}<Button size="sm" variant="secondary" className="text-red-700" aria-label={`Delete ${u.displayName}`} onClick={() => setDeleting(u)}><Trash2 className="size-3.5" />Delete</Button></>}
               </td>
             </tr>))}</tbody>
         </table>
       </Card>
+      {deleting && <DeleteDialog user={deleting} onClose={() => setDeleting(null)} onDone={() => { setDeleting(null); qc.invalidateQueries({ queryKey: ['team'] }); toast('Deleted'); }} />}
       {editing && <EditDialog user={editing} self={editing.id === me?.id} onClose={() => setEditing(null)} onDone={() => { setEditing(null); qc.invalidateQueries({ queryKey: ['team'] }); toast('Saved'); }} />}
       {adding && <AddDialog onClose={() => setAdding(false)} onDone={(r) => { setAdding(false); setShown(r); qc.invalidateQueries({ queryKey: ['team'] }); }} />}
       {shown && <Dialog open onOpenChange={() => setShown(null)} title="Sign-in details" description="Give these to the team member. They sign in with the small “Staff” button at the bottom of the sign-in page (or at /login?staff=1) and choose their own password the first time.">
@@ -101,6 +109,25 @@ function EditDialog({ user, self, onClose, onDone }: { user: any; self: boolean;
         {err ? <ErrorBox error={err} /> : null}
         <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy}>Save</Button></div>
       </form>
+    </Dialog>
+  );
+}
+
+function DeleteDialog({ user, onClose, onDone }: { user: any; onClose: () => void; onDone: () => void }) {
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState<unknown>(null);
+  const go = async () => { setBusy(true); setErr(null); try { await api.del(`/admin/team/${user.id}`); onDone(); } catch (e) { setErr(e); setBusy(false); } };
+  return (
+    <Dialog open onOpenChange={onClose} title={`Delete ${user.displayName}?`}>
+      <div className="space-y-3 text-sm text-slate-700">
+        <p>Their account <b className="font-mono">{user.username}</b> is removed and they can no longer sign in. This cannot be undone.</p>
+        <ul className="list-disc space-y-1 pl-5 text-slate-600">
+          <li>Schools, orders and books they added stay.</li>
+          {user.demo && <li>Their demo school <b>{user.demo.name}</b> is suspended (kept, but nobody can sign in).</li>}
+          <li>To only stop them signing in for now, use <b>Suspend</b> instead.</li>
+        </ul>
+        {err ? <ErrorBox error={err} /> : null}
+        <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button className="bg-red-600 hover:bg-red-700" loading={busy} onClick={go}><Trash2 className="size-4" />Delete</Button></div>
+      </div>
     </Dialog>
   );
 }

@@ -1,3 +1,18 @@
+# What's new in Knowledge Gate 1.4.87
+
+## 📚 Book guide (AI) for the sales team
+- A new **Book guide (AI)** page for sales people, editors and the super admin. Choose any book and see everything in it at once:
+  - **What is in the package:** student book, homework book, workbook, teacher guide, flashcards, danglers, posters, CD units, mobile app — with pages, units and lessons for each.
+  - Teaching resources, learning games and the products / bundles it is sold in (with prices).
+  - The full **scope and sequence**: every unit and its lessons.
+- **Ask anything about this book:** "Who is the author?", "Which standards does it follow?", "Explain the danglers and the CD", "Write a message to a principal"… The AI answers only from the book and its package — if something (like the author) is not printed in the book, it says so instead of making it up.
+- **Make a complete introduction:** one click and the AI reads the book's title pages, introductions and contents and writes a full introduction: overview, author and series, who it is for, teaching approach, standards (marked **From the book** or **Suggested — please confirm**), skills, key features, unit highlights, teacher support, assessment, digital learning and why schools choose it. It is saved, so it opens at once next time.
+- **Present** it full screen as slides (arrow keys or swipe), or **PDF / Print** it as landscape slides to send to schools. Without AI, the slides are made from the book facts alone.
+
+## 👥 Team: Delete and Log in as
+- **Delete** a team member (Super admin → Team). Schools, orders and books they added stay; their own demo school is suspended, not erased. You cannot delete yourself or the last super admin.
+- **Log in as** a sales person or editor, to see exactly what they see. A bar at the top takes you back to your own account. Other super admins' accounts cannot be opened.
+
 # What's new in Knowledge Gate 1.4.86
 
 ## ✏️ Edit team members (Super admin → Team)

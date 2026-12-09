@@ -1,5 +1,5 @@
 'use client';
-import { BookOpen, Trophy, LayoutDashboard, Library, Tags, ScrollText, Package, Building2, KeyRound, Sparkles, Receipt, Gamepad2, RefreshCw, DatabaseBackup, CalendarDays, MessageCircle, Palette, TrendingUp, GraduationCap, LineChart, FlaskConical, Building, Users, Mail, AtSign, UserCog, Presentation } from 'lucide-react';
+import { BookMarked, BookOpen, Trophy, LayoutDashboard, Library, Tags, ScrollText, Package, Building2, KeyRound, Sparkles, Receipt, Gamepad2, RefreshCw, DatabaseBackup, CalendarDays, MessageCircle, Palette, TrendingUp, GraduationCap, LineChart, FlaskConical, Building, Users, Mail, AtSign, UserCog, Presentation } from 'lucide-react';
 import { Shell } from '@/components/shell';
 
 const A = 'PUBLISHER_ADMIN', E = 'PUBLISHER_EDITOR', S = 'PUBLISHER_SALES';
@@ -19,6 +19,7 @@ const NAV = [
   { href: '/admin/games', label: 'Game Library', icon: Gamepad2, roles: [A, E] },
   { href: '/admin/competitions', label: 'Competitions', icon: Trophy, roles: [A] },
   { href: '/admin/training', label: 'Teacher Training', icon: GraduationCap, roles: [A, E, S] },
+  { href: '/admin/book-guide', label: 'Book guide (AI)', icon: BookMarked, roles: [A, E, S] },
   { href: '/admin/ai', label: 'AI Assistant', icon: Sparkles, roles: [A, E, S] },
   { href: '/admin/catalog', label: 'Curricula & Grades', icon: Tags, roles: [A, E] },
   { href: '/admin/calendar', label: 'Academic Calendar', icon: CalendarDays, roles: [A, E, S] },
