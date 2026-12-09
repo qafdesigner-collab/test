@@ -6,7 +6,7 @@ import { api, fmtDate, fmtMoney } from '@/lib/api';
 import { useBranding } from '@/lib/branding';
 import { PART_ICON, presentDeck, printDeck } from '@/lib/book-deck';
 import { PageHeader } from '@/components/common';
-import { Badge, Button, Card, ErrorBox, Input, PageLoader, Spinner, Textarea, cn } from '@/components/ui';
+import { Badge, Button, Card, ErrorBox, Input, PageLoader, Select, Spinner, Textarea, cn } from '@/components/ui';
 import { useToast } from '@/components/ui/toast';
 
 type Turn = { role: 'user' | 'assistant'; text: string };
@@ -32,7 +32,12 @@ export default function BookGuidePage() {
     <div className="space-y-6">
       <PageHeader title="Book guide" sub="Choose a book: see everything in it, ask the AI any question about it, and make a complete introduction to present or send as a PDF." />
       <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
-        <Card className="h-fit p-3 lg:sticky lg:top-20">
+        {id && (
+          <label className="flex items-center gap-2 text-sm lg:hidden"><span className="font-medium text-slate-700">Book</span>
+            <Select className="flex-1" value={id} onChange={(e) => { setId(e.target.value); history.replaceState(null, '', `?book=${e.target.value}`); }}>
+              {books.data.map((b) => <option key={b.id} value={b.id}>{b.title} — {b.grade}</option>)}
+            </Select></label>)}
+        <Card className={cn('h-fit p-3 lg:sticky lg:top-20', id && 'hidden lg:block')}>
           <div className="relative"><Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-slate-400" /><Input aria-label="Find a book" placeholder="Find a book…" className="pl-9" value={find} onChange={(e) => setFind(e.target.value)} /></div>
           <ul className="mt-2 max-h-[22rem] space-y-1 overflow-y-auto lg:max-h-[calc(100vh-12rem)]">
             {shown.map((b) => (
