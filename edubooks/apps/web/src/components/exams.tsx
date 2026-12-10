@@ -290,11 +290,13 @@ function ExamResults({ examId }: { examId: string }) {
   const q = useQuery({ queryKey: ['examMarks', examId], queryFn: () => api.get<any>(`/exams/${examId}/marks`) });
   const qc = useQueryClient(); const toast = useToast(); const brand = usePrintBrand();
   const [pass, setPass] = useState<string>(''); const [filter, setFilter] = useState<'ALL' | 'PASS' | 'FAIL' | 'ABSENT'>('ALL');
+  const scales = useQuery({ queryKey: ['gradeScales'], queryFn: () => api.get<any>('/grading/scales') });
   useEffect(() => { if (q.data) setPass(String(q.data.passPercent)); }, [q.data?.passPercent]); // eslint-disable-line
   if (q.error) return <ErrorBox error={q.error} />;
   if (!q.data) return <PageLoader />;
   const d = q.data; const st = d.stats;
   const savePass = async () => { const n = Math.min(100, Math.max(0, Number(pass) || 0)); try { await api.patch(`/exams/${examId}`, { passPercent: n }); qc.invalidateQueries({ queryKey: ['examMarks', examId] }); toast(`Pass mark set to ${n}%`); } catch (e: any) { toast(e.message, 'err'); } };
+  const setScale = async (id: string) => { try { await api.patch(`/exams/${examId}`, { scaleId: id || null }); qc.invalidateQueries({ queryKey: ['examMarks', examId] }); qc.invalidateQueries({ queryKey: ['exam', examId] }); toast('Grades updated'); } catch (e: any) { toast(e.message, 'err'); } };
   const cls = [d.className, d.classSection].filter(Boolean).join(' ');
   const rows = d.roster.filter((r: any) => filter === 'ALL' || r.result === filter);
   const print = () => printResultSheet({ title: d.title, kind: 'Exam', school: d.school, className: cls, subject: d.subject, term: d.term, date: d.examDate, total: d.total, passPercent: d.passPercent,
@@ -308,6 +310,8 @@ function ExamResults({ examId }: { examId: string }) {
       </div>
       <Card className="flex flex-wrap items-end gap-3 p-4">
         <label className="text-sm text-slate-700">Pass mark (%)<div className="mt-1 flex gap-2"><Input type="number" min={0} max={100} className="h-9 w-24" value={pass} onChange={(e) => setPass(e.target.value)} /><Button size="sm" variant="secondary" onClick={savePass}>Apply</Button></div></label>
+        <label className="text-sm text-slate-700">Grading system<Select className="mt-1 h-9" value={d.scaleId ?? ''} disabled={d.status === 'PUBLISHED'} onChange={(e) => setScale(e.target.value)}>
+          <option value="">School default</option>{scales.data?.scales.map((s: any) => <option key={s.id} value={s.id}>{s.name}{s.schoolWide ? '' : ' (mine)'}</option>)}</Select></label>
         <div className="flex gap-1 rounded-lg bg-slate-100 p-1 text-sm" role="tablist">{(['ALL', 'PASS', 'FAIL', 'ABSENT'] as const).map((k) => (
           <button key={k} role="tab" aria-selected={filter === k} onClick={() => setFilter(k)} className={cn('rounded-md px-3 py-1 font-medium', filter === k ? 'bg-white shadow-sm' : 'text-slate-600')}>{k === 'ALL' ? 'Everyone' : RES_LABEL[k]}</button>))}</div>
         <span className="flex-1" />
@@ -319,7 +323,7 @@ function ExamResults({ examId }: { examId: string }) {
           <tbody className="divide-y divide-slate-100">{rows.map((r: any, i: number) => (
             <tr key={r.id}><td className="px-4 py-2 text-slate-500">{i + 1}</td><td className="px-4 py-2 font-medium">{r.displayName}</td>
               <td className="px-4 py-2 tabular-nums">{r.absent ? '—' : r.marks ?? '—'}<span className="text-slate-400"> / {d.total}</span></td>
-              <td className="px-4 py-2 tabular-nums">{r.percent === null ? '—' : `${r.percent}%`}</td><td className="px-4 py-2 font-semibold">{r.grade ?? '—'}</td>
+              <td className="px-4 py-2 tabular-nums">{r.percent === null ? '—' : `${r.percent}%`}</td><td className="px-4 py-2 font-semibold" title={r.gradeLabel ?? ''}>{r.grade ?? '—'}{r.gradeLabel ? <span className="block text-xs font-normal text-slate-500">{r.gradeLabel}</span> : null}</td>
               <td className="px-4 py-2"><span className={cn('rounded-full px-2.5 py-0.5 text-xs font-bold', RES_CLS[r.result])}>{RES_LABEL[r.result]}</span></td>
               <td className="px-4 py-2 tabular-nums">{r.rank ?? '—'}</td><td className="px-4 py-2 text-slate-600">{r.remarks}</td></tr>))}
             {!rows.length && <tr><td colSpan={8} className="px-4 py-8 text-center text-slate-500">Nobody here.</td></tr>}</tbody></table>

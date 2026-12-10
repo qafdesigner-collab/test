@@ -1,3 +1,23 @@
+# What's new in Knowledge Gate 1.4.92
+
+## 🧮 Your own grading system and result formulas
+New page **Grading** (in the menu under Exams) for school admins and teachers.
+
+**Grading systems**
+- Make the school's own grading: each grade starts at a % (for example **A+ from 90%**, **A from 80%** … **F from 0%**), with a description (Excellent, Very good …), optional **points** (for example GPA 4.0) and a **pass mark**.
+- Start from a ready-made one and change it: *A\* to E*, *A+ to F with GPA (4.0)*, *Distinction / Merit / Pass*, *9 to 1*, or *Stars* for the early years. "Try a score" shows which grade a % gets.
+- The **school admin** makes grading systems for the whole school and chooses the **school default**. Exams, result sheets, assessment results and report cards then use it (until now they always used A\* – E).
+- **Teachers** can make their own grading system and use it for their own exams and results.
+- On an exam's **Results** tab you can choose another grading system for that exam. Grades now also show their description (for example **A · Very good**), on screen and to students and parents.
+
+**Result formulas** — work out a term or final result from several parts
+- Add parts: **exams** (one or several together), **homework, quizzes and tests** (marked work of the class) and **attendance**.
+- Either give each part a **weight** (for example *mid-term 30%, final 70%*), or write **your own formula** with the parts' names, + − × ÷ and brackets, and **min, max, avg, sum, best, round, cap**. Examples: `max(mid1, mid2)*0.4 + final*0.6` · `best(2, t1, t2, t3)*0.5 + final*0.5` · `cap(exam + hw*0.1, 100)`.
+- The results of the whole class update on screen as you type. A mistake is explained in plain words (for example *Unknown name "fnal"*).
+- Choose whether an absent student gets 0, and whether a part with no marks counts as 0 or leaves the result "Incomplete".
+- Each student gets a %, a grade (and points), pass or not, and a position. Print the result sheet or save it for Excel.
+- **Publish** the results: students see them under **My results**, parents in the parent portal (they are told), and they appear on report cards.
+
 # What's new in Knowledge Gate 1.4.91
 
 ## 📝 School exams: online, on paper, or both — with a marks sheet for the whole class

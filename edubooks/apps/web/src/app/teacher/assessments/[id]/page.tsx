@@ -9,6 +9,7 @@ import { ArrowLeft, BookMarked, CheckCircle2, Download, KeyRound, PenLine, Plus,
 import { usePrintBrand } from '@/lib/branding';
 import { useMe } from '@/lib/session';
 import { gradeFor, printExamPaper, printResultSheet } from '@/lib/print-docs';
+import { useGradeBands } from '@/lib/grading';
 import { useToast } from '@/components/ui/toast';
 import { VoicePlayer } from '@/components/voice';
 import { api, downloadCsv, fmtDate, fmtDay } from '@/lib/api';
@@ -210,14 +211,14 @@ function MarkDialog({ a, student, onClose, onNext, left }: { a: any; student: an
 function Results({ a }: { a: any }) {
   const [tab, setTab] = useState<'students' | 'questions'>('students'); const [mark, setMark] = useState<any>(null); const [closeAsk, setCloseAsk] = useState(false);
   const close = useAction(() => api.post(`/teacher/assessments/${a.id}/close`), { ok: 'Closed', keys: ['assessment', 'assessments'], after: () => setCloseAsk(false) });
-  const brand = usePrintBrand(); const me = useMe().data; const classes = useMyClasses();
+  const brand = usePrintBrand(); const me = useMe().data; const classes = useMyClasses(); const bands = useGradeBands();
   const [pass, setPass] = useState(40);
   const watchedOn = !!(a.proctor?.camera || a.proctor?.screen || a.proctor?.roomScan) || a.students.some((s: any) => s.watch);
   const [watchOf, setWatchOf] = useState<any>(null); const [live, setLive] = useState(false);
   const checkOn = a.students.some((s: any) => Object.keys(s.submission?.integrity?.items ?? {}).length);
   const res = (s: any) => {
     const sc = s.submission?.score; const pct = sc === null || sc === undefined || !a.maxScore ? null : Math.round((sc / a.maxScore) * 1000) / 10;
-    const g = pct === null ? null : gradeFor(pct)?.[1] ?? null;
+    const g = pct === null ? null : gradeFor(pct, bands)?.[1] ?? null;
     return { pct, grade: g, result: !s.submission ? 'ABSENT' : pct === null ? 'PENDING' : pct >= pass ? 'PASS' : 'FAIL' };
   };
   const scored = a.students.filter((s: any) => res(s).pct !== null).sort((x: any, y: any) => (y.submission.score ?? 0) - (x.submission.score ?? 0));

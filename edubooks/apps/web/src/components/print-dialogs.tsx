@@ -8,18 +8,19 @@ import { CERTIFICATE_TEMPLATES, gradeFor, printCertificates, printReportCards } 
 import { Button, Dialog, Field, Input, PageLoader, Select, Textarea } from '@/components/ui';
 import { useToast } from '@/components/ui/toast';
 import { useMe } from '@/lib/session';
+import { useGradeBands } from '@/lib/grading';
 
 const TERMS = ['Term 1', 'Term 2', 'Term 3', 'Mid-year', 'Final'];
 
 /** Choose a term, write comments and print branded report cards for one or more students. */
 export function ReportCardsDialog({ studentIds, onClose }: { studentIds: string[]; onClose: () => void }) {
-  const brand = usePrintBrand(); const toast = useToast();
+  const brand = usePrintBrand(); const toast = useToast(); const bands = useGradeBands();
   const qs = useQueries({ queries: studentIds.map((id) => ({ queryKey: ['report', id], queryFn: () => api.get<any>(`/teacher/students/${id}/report`) })) });
   const ready = qs.every((q) => q.data); const reports = qs.map((q) => q.data).filter(Boolean) as any[];
   const terms = useMemo(() => [...new Set([...reports.flatMap((r) => r.evaluations.map((e: any) => e.term).filter(Boolean)), ...TERMS])], [ready]); // eslint-disable-line react-hooks/exhaustive-deps
   const [term, setTerm] = useState('Term 1'); const [nextTerm, setNextTerm] = useState('');
   const [comments, setComments] = useState<Record<string, string>>({});
-  const print = () => { if (!printReportCards(reports, brand, { term, nextTerm, comments })) toast('Allow pop-ups for this site to print', 'err'); };
+  const print = () => { if (!printReportCards(reports, brand, { term, nextTerm, comments, bands })) toast('Allow pop-ups for this site to print', 'err'); };
   const failed = qs.find((q) => q.error);
   return (
     <Dialog open onOpenChange={onClose} wide title={studentIds.length === 1 ? 'Print report card' : `Print ${studentIds.length} report cards`}
@@ -37,7 +38,7 @@ export function ReportCardsDialog({ studentIds, onClose }: { studentIds: string[
               return (
                 <div key={r.student.id} className="rounded-lg border border-slate-200 p-3">
                   <div className="mb-1.5 flex items-center justify-between text-sm"><b>{r.student.displayName}</b>
-                    <span className="text-slate-600">{overall === null ? 'No marked work' : `Overall ${overall}% · grade ${gradeFor(overall)![1]}`}</span></div>
+                    <span className="text-slate-600">{overall === null ? 'No marked work' : `Overall ${overall}% · grade ${gradeFor(overall, bands)![1]}`}</span></div>
                   <Textarea aria-label={`Comment for ${r.student.displayName}`} rows={2} maxLength={600} placeholder="Teacher's comment (optional)"
                     value={comments[r.student.id] ?? ''} onChange={(e) => setComments({ ...comments, [r.student.id]: e.target.value })} />
                 </div>);

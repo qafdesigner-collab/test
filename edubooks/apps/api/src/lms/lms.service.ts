@@ -8,6 +8,7 @@ import {
 } from '../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { examResultsFor } from '../exams/results';
+import { formulaResultsFor } from '../grading/results';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AccessService } from './access.service';
 import { promises as fsp } from 'node:fs';
@@ -729,7 +730,8 @@ export class LmsService {
     const hasAtt = (await one(sql`SELECT to_regclass('attendance') IS NOT NULL AS ok`)).ok;
     const attendance = hasAtt ? (await this.q.execute(sql`SELECT status, count(*)::int AS n FROM attendance WHERE student_id = ${studentId} AND day > current_date - 365 GROUP BY status`)).rows : null;
     const exams = await examResultsFor(this.db, studentId);
-    return { school: school.name ? { name: school.name, code: school.code } : null, class: cls.name ? cls : null, exams,
+    const results = await formulaResultsFor(this.db, studentId);
+    return { school: school.name ? { name: school.name, code: school.code } : null, class: cls.name ? cls : null, exams, results,
       summary: { stars: games.stars ?? 0, badges: badges.n ?? 0, pagesRead: pages.n ?? 0, attendance } };
   }
 

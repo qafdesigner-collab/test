@@ -7,7 +7,10 @@ const today = () => new Date().toLocaleDateString(undefined, { day: 'numeric', m
 
 /** Letter grade bands used on report cards. */
 export const GRADE_BANDS: [number, string, string][] = [[90, 'A*', 'Outstanding'], [80, 'A', 'Excellent'], [70, 'B', 'Very good'], [60, 'C', 'Good'], [50, 'D', 'Satisfactory'], [0, 'E', 'Needs support']];
-export const gradeFor = (p: number | null | undefined) => (p === null || p === undefined ? null : GRADE_BANDS.find(([min]) => p >= min)!);
+export type Bands = [number, string, string][];
+export const gradeFor = (p: number | null | undefined, bands: Bands = GRADE_BANDS) => (p === null || p === undefined ? null : bands.find(([min]) => p >= min) ?? bands[bands.length - 1]);
+/** "A* 90%+ · A 80%+ … · E below 50%" */
+export const bandsLegend = (bands: Bands) => bands.map(([m, g], i) => (i === bands.length - 1 ? `${g} below ${bands[i - 1]?.[0] ?? 0}%` : `${g} ${m}%+`)).join(' · ');
 
 function openDoc(title: string, css: string, body: string, landscape = false) {
   showPrintPreview(title, `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
@@ -23,11 +26,11 @@ function openDoc(title: string, css: string, body: string, landscape = false) {
 
 const brandHead = (b: Branding) => b.logoUrl ? `<img class="logo" src="${esc(location.origin + b.logoUrl)}" alt="">` : `<span class="logo-txt">📚</span>`;
 
-export interface ReportOptions { term: string; comment?: string; comments?: Record<string, string>; nextTerm?: string }
+export interface ReportOptions { term: string; comment?: string; comments?: Record<string, string>; nextTerm?: string; /** the school's grading system (highest first) */ bands?: Bands }
 
 /** One A4 page per student: subjects with grades, skills, activity summary, comment and signatures. */
 export function printReportCards(reports: any[], brand: Branding, o: ReportOptions & { company?: CompanyInfo }) {
-  const p = palette(brand.primaryColor);
+  const p = palette(brand.primaryColor); const B = o.bands?.length ? o.bands : GRADE_BANDS;
   const css = `
     .sheet{padding:14mm 15mm;display:flex;flex-direction:column;gap:5mm;font-size:12.5px}
     .top{display:flex;align-items:center;gap:4mm;border-bottom:3px solid ${p[600]};padding-bottom:4mm}
@@ -62,12 +65,14 @@ export function printReportCards(reports: any[], brand: Branding, o: ReportOptio
       <div class="who"><div><span>Student</span><b>${esc(r.student.displayName)}</b></div><div><span>Class</span><b>${esc(cls)}</b></div>
         <div><span>Class teacher</span><b>${esc(r.class?.teachers ?? '—')}</b></div><div><span>Date</span><b>${today()}</b></div></div>
       <div><h2>Subjects</h2><table><tr><th>Subject</th><th>Score</th><th></th><th>Grade</th><th>Remark</th></tr>
-        ${subjects.map((b: any) => { const g = gradeFor(b.percent)!; return `<tr><td><b>${esc(b.subject)}</b></td><td>${b.percent}%</td><td><div class="meter"><i style="width:${Math.min(100, b.percent)}%"></i></div></td><td><span class="grade">${g[1]}</span></td><td>${g[2]}</td></tr>`; }).join('')}
-        ${subjects.length ? `<tr><td><b>Overall</b></td><td><b>${overall}%</b></td><td></td><td><span class="grade">${gradeFor(overall)![1]}</span></td><td>${gradeFor(overall)![2]}</td></tr>` : '<tr><td colspan="5" class="muted">No marked work yet.</td></tr>'}</table>
-        <p class="legend">Grades: ${GRADE_BANDS.map(([m, g]) => (m ? `${g} ${m}%+` : `${g} below 50%`)).join(' · ')}. Scores come from marked homework and tests.</p></div>
+        ${subjects.map((b: any) => { const g = gradeFor(b.percent, B)!; return `<tr><td><b>${esc(b.subject)}</b></td><td>${b.percent}%</td><td><div class="meter"><i style="width:${Math.min(100, b.percent)}%"></i></div></td><td><span class="grade">${g[1]}</span></td><td>${g[2]}</td></tr>`; }).join('')}
+        ${subjects.length ? `<tr><td><b>Overall</b></td><td><b>${overall}%</b></td><td></td><td><span class="grade">${gradeFor(overall, B)![1]}</span></td><td>${gradeFor(overall, B)![2]}</td></tr>` : '<tr><td colspan="5" class="muted">No marked work yet.</td></tr>'}</table>
+        <p class="legend">Grades: ${esc(bandsLegend(B))}. Scores come from marked homework and tests.</p></div>
       ${(() => { const ex = (r.exams ?? []).filter((x: any) => !o.term || !x.term || x.term === o.term); return ex.length ? `<div><h2>Exam results</h2><table><tr><th>Exam</th><th>Subject</th><th>Marks</th><th>%</th><th>Grade</th></tr>
-        ${ex.map((x: any) => { const pc = x.absent || x.marks === null || !x.total ? null : Math.round((x.marks / x.total) * 100); const g = gradeFor(pc);
-          return `<tr><td><b>${esc(x.title)}</b>${x.remarks ? `<br><span class="muted">${esc(x.remarks)}</span>` : ''}</td><td>${esc(x.subject ?? '')}</td><td>${x.absent ? 'Absent' : `${x.marks} / ${x.total}`}</td><td>${pc === null ? '—' : pc + '%'}</td><td>${g ? `<span class="grade">${g[1]}</span>` : '—'}</td></tr>`; }).join('')}</table></div>` : ''; })()}
+        ${ex.map((x: any) => { const pc = x.absent || x.marks === null || !x.total ? null : Math.round((x.marks / x.total) * 100); const g = x.grade ? [0, x.grade, ''] : gradeFor(pc, B);
+          return `<tr><td><b>${esc(x.title)}</b>${x.remarks ? `<br><span class="muted">${esc(x.remarks)}</span>` : ''}</td><td>${esc(x.subject ?? '')}</td><td>${x.absent ? 'Absent' : `${x.marks} / ${x.total}`}</td><td>${pc === null ? '—' : pc + '%'}</td><td>${g ? `<span class="grade">${esc(g[1])}</span>` : '—'}</td></tr>`; }).join('')}</table></div>` : ''; })()}
+      ${(() => { const rs = (r.results ?? []).filter((x: any) => !o.term || !x.term || x.term === o.term); return rs.length ? `<div><h2>Results</h2><table><tr><th>Result</th><th>Made of</th><th>%</th><th>Grade</th></tr>
+        ${rs.map((x: any) => `<tr><td><b>${esc(x.name)}</b></td><td class="muted">${(x.parts ?? []).map((q: any) => `${esc(q.label)} ${q.percent === null ? '—' : q.percent + '%'}`).join(' · ')}</td><td><b>${x.percent === null ? '—' : x.percent + '%'}</b></td><td>${x.grade ? `<span class="grade">${esc(x.grade)}</span> ${esc(x.label ?? '')}` : '—'}</td></tr>`).join('')}</table></div>` : ''; })()}
       <div class="cols">
         <div><h2>Skills</h2><table><tr><th>Skill</th><th>Rating</th><th>Teacher's note</th></tr>
           ${[...latest.values()].map((e) => `<tr><td><b>${esc(e.skill)}</b>${e.subject ? `<br><span class="muted">${esc(e.subject)}</span>` : ''}</td><td class="stars">${'★'.repeat(e.rating)}${'☆'.repeat(5 - e.rating)}</td><td>${esc(e.remarks)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No skill ratings for this term.</td></tr>'}</table></div>

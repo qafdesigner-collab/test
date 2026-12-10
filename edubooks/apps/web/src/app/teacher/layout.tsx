@@ -1,5 +1,5 @@
 'use client';
-import { Compass, BookMarked, ClipboardList, Gamepad2, Library, LayoutDashboard, NotebookPen, Sparkles, Users, CalendarDays, UserCheck, Clock, GraduationCap, LineChart, FileText, MessagesSquare, Bird, Building, Presentation, Mail, ListChecks, BarChart3, Palette, Newspaper, Trophy, Landmark, Medal } from 'lucide-react';
+import { Compass, BookMarked, ClipboardList, Gamepad2, Library, LayoutDashboard, NotebookPen, Sparkles, Users, CalendarDays, UserCheck, Clock, GraduationCap, LineChart, FileText, MessagesSquare, Bird, Building, Presentation, Mail, ListChecks, BarChart3, Palette, Newspaper, Trophy, Landmark, Medal, Calculator } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { Shell } from '@/components/shell';
@@ -17,6 +17,7 @@ const NAV = [
   { href: '/teacher/assessments', label: 'Assessments', icon: ClipboardList },
   { href: '/teacher/questions', label: 'Question bank', icon: BookMarked },
   { href: '/teacher/exams', label: 'Exams', icon: FileText },
+  { href: '/teacher/grading', label: 'Grading', icon: Calculator },
   { href: '/teacher/checklists', label: 'Checklists', icon: ListChecks },
   { href: '/teacher/games', label: 'Games', icon: Gamepad2 },
   { href: '/teacher/book-work', label: 'Book work', icon: Palette },

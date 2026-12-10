@@ -11,12 +11,11 @@ import { AccessService } from '../lms/access.service';
 import { LmsModule } from '../lms/lms.module';
 import { LmsService } from '../lms/lms.service';
 import { examTotal } from './results';
+import { bandOf, scalesById } from '../grading/scales';
 
 const Id = () => new ParseUUIDPipe();
 const TYPES = ['MCQ', 'TRUE_FALSE', 'FILL_BLANK', 'SHORT', 'LONG'] as const;
 const arr = (ids: string[]) => `{${ids.join(',')}}`;
-/** Same grade bands as the printed report cards. */
-const gradeOf = (p: number) => (p >= 90 ? 'A*' : p >= 80 ? 'A' : p >= 70 ? 'B' : p >= 60 ? 'C' : p >= 50 ? 'D' : 'E');
 
 class ExamDto {
   @IsUUID() classId!: string;
@@ -31,6 +30,8 @@ class ExamDto {
   /** PAPER: questions are made in the app · MARKS: a school exam held on paper; only its total is known */
   @IsOptional() @IsIn(['PAPER', 'MARKS']) mode?: 'PAPER' | 'MARKS';
   @IsOptional() @Type(() => Number) @IsNumber() @Min(1) @Max(1000) totalMarks?: number | null;
+  /** the grading system for this exam's grades (empty: the school's default) */
+  @IsOptional() @IsUUID() scaleId?: string | null;
 }
 class UpdateExamDto extends PartialType(ExamDto) { @IsOptional() @IsIn(['DRAFT', 'READY']) status?: 'DRAFT' | 'READY'; }
 class ItemDto {
@@ -81,6 +82,12 @@ export class ExamsService {
     await this.access.assertTeaches(e.class_id);
     return e;
   }
+  /** A grading system the user can see (school-wide or their own). */
+  private async scaleId(id?: string | null) {
+    if (!id) return null;
+    if (!(await this.one(sql`SELECT 1 FROM grading_scales WHERE id = ${id} AND (owner_id IS NULL OR owner_id = ${this.ctx.userId})`))) throw new BadRequestException('Grading system not found');
+    return id;
+  }
   private paperOnly(e: any) { if (e.mode === 'MARKS') throw new BadRequestException('This exam is “marks only”: it has no question paper in the app'); }
   private editable(e: any) { if (e.status === 'PUBLISHED') throw new BadRequestException('Results are published. Unpublish them before changing the paper.'); }
 
@@ -101,9 +108,9 @@ export class ExamsService {
     await this.access.assertTeaches(d.classId);
     const mode = d.mode ?? 'PAPER';
     if (mode === 'MARKS' && !d.totalMarks) throw new BadRequestException('Give the total marks of the exam');
-    const e = await this.one(sql`INSERT INTO exams (publisher_id, school_id, class_id, subject_id, edition_id, created_by, title, term, exam_date, duration_min, instructions, pass_percent, mode, total_marks)
+    const e = await this.one(sql`INSERT INTO exams (publisher_id, school_id, class_id, subject_id, edition_id, created_by, title, term, exam_date, duration_min, instructions, pass_percent, mode, total_marks, scale_id)
       VALUES (${this.ctx.publisherId}, ${this.ctx.schoolId}, ${d.classId}, ${d.subjectId ?? null}, ${d.editionId ?? null}, ${this.ctx.userId}, ${d.title.trim()}, ${d.term ?? ''},
-        ${d.examDate ?? null}, ${d.durationMin ?? 60}, ${d.instructions ?? 'Answer all questions. Write neatly.'}, ${d.passPercent ?? 40}, ${mode}, ${mode === 'MARKS' ? d.totalMarks : null}) RETURNING id`);
+        ${d.examDate ?? null}, ${d.durationMin ?? 60}, ${d.instructions ?? 'Answer all questions. Write neatly.'}, ${d.passPercent ?? 40}, ${mode}, ${mode === 'MARKS' ? d.totalMarks : null}, ${await this.scaleId(d.scaleId)}) RETURNING id`);
     await this.audit.log('school.exam.create', 'exam', e.id, `Created exam ${d.title.trim()}`);
     return e;
   }
@@ -118,7 +125,7 @@ export class ExamsService {
         (SELECT count(*) FROM submissions s WHERE s.assessment_id = a.id AND s.score IS NULL)::int AS "toMark"
       FROM assessments a WHERE a.id = ${e.assessment_id}`) : null;
     return { id: e.id, classId: e.class_id, subjectId: e.subject_id, editionId: e.edition_id, title: e.title, term: e.term, examDate: e.exam_date, durationMin: e.duration_min,
-      instructions: e.instructions, status: e.status, total: e.total, passPercent: e.pass_percent, mode: e.mode, totalMarks: e.total_marks === null ? null : Number(e.total_marks), online: online ?? null, ...meta, items };
+      instructions: e.instructions, status: e.status, total: e.total, passPercent: e.pass_percent, mode: e.mode, totalMarks: e.total_marks === null ? null : Number(e.total_marks), scaleId: e.scale_id, online: online ?? null, ...meta, items };
   }
 
   async update(id: string, d: UpdateExamDto) {
@@ -138,7 +145,7 @@ export class ExamsService {
       subject_id = ${d.subjectId !== undefined ? d.subjectId : e.subject_id}, edition_id = ${d.editionId !== undefined ? d.editionId : e.edition_id},
       term = coalesce(${d.term ?? null}, term), exam_date = ${d.examDate !== undefined ? d.examDate : e.exam_date}, duration_min = coalesce(${d.durationMin ?? null}::int, duration_min),
       instructions = coalesce(${d.instructions ?? null}, instructions), status = coalesce(${d.status ?? null}, status),
-      pass_percent = coalesce(${d.passPercent ?? null}::int, pass_percent), mode = ${mode}, total_marks = ${totalMarks}, updated_at = now() WHERE id = ${id}`);
+      pass_percent = coalesce(${d.passPercent ?? null}::int, pass_percent), mode = ${mode}, total_marks = ${totalMarks}, scale_id = ${d.scaleId !== undefined ? await this.scaleId(d.scaleId) : e.scale_id}, updated_at = now() WHERE id = ${id}`);
     return this.get(id);
   }
 
@@ -217,16 +224,17 @@ export class ExamsService {
       WHERE en.class_id = ${e.class_id} AND u.status = 'ACTIVE' ORDER BY u.display_name`);
     const got = roster.filter((r) => r.marks !== null && !r.absent).map((r) => r.marks);
     // Result sheet: percentage, grade, pass/fail against the exam's pass mark, and position in class.
-    const pass = e.pass_percent ?? 40;
+    const pass = e.pass_percent ?? 40; const scale = (await scalesById(this.db, [e.scale_id]))(e.scale_id);
     const scored = roster.filter((r) => r.marks !== null && !r.absent).sort((a, b) => b.marks - a.marks);
     const results = roster.map((r) => {
       const pct = r.marks !== null && !r.absent && e.total ? Math.round((r.marks / e.total) * 1000) / 10 : null;
       const rank = pct === null ? null : scored.findIndex((x) => x.marks === r.marks) + 1;
-      return { ...r, percent: pct, grade: pct === null ? null : gradeOf(pct), result: r.absent ? 'ABSENT' : pct === null ? 'PENDING' : pct >= pass ? 'PASS' : 'FAIL', rank };
+      const band = bandOf(scale.bands, pct);
+      return { ...r, percent: pct, grade: band?.grade ?? null, gradeLabel: band?.label ?? null, points: band?.points ?? null, result: r.absent ? 'ABSENT' : pct === null ? 'PENDING' : pct >= pass ? 'PASS' : 'FAIL', rank };
     });
     const meta = await this.one(sql`SELECT c.name AS "className", c.section AS "classSection", s.name AS subject, sc.name AS school, sc.code::text AS "schoolCode"
       FROM classes c JOIN schools sc ON sc.id = c.school_id LEFT JOIN subjects s ON s.id = ${e.subject_id} WHERE c.id = ${e.class_id}`);
-    return { id: e.id, title: e.title, term: e.term, examDate: e.exam_date, total: e.total, status: e.status, passPercent: pass, ...meta, roster: results,
+    return { id: e.id, title: e.title, term: e.term, examDate: e.exam_date, total: e.total, status: e.status, passPercent: pass, scaleId: e.scale_id, scale: { name: scale.name, bands: scale.bands }, ...meta, roster: results,
       stats: got.length ? { count: got.length, average: Math.round((got.reduce((a, b) => a + b, 0) / got.length) * 10) / 10, highest: Math.max(...got), lowest: Math.min(...got),
         passed: results.filter((r) => r.result === 'PASS').length, failed: results.filter((r) => r.result === 'FAIL').length, absent: results.filter((r) => r.result === 'ABSENT').length } : null };
   }

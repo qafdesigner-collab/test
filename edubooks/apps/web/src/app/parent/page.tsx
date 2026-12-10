@@ -114,7 +114,12 @@ function Child({ id }: { id: string }) {
         <ul className="divide-y divide-slate-100">{d.exams.map((x: any) => { const p = x.absent || x.marks === null || !x.total ? null : Math.round((x.marks / x.total) * 100); return (
           <li key={x.id} className="flex items-center gap-3 px-5 py-3 text-sm"><span className="min-w-0 flex-1"><span className="block font-medium text-slate-900">{x.title}</span>
             <span className="block text-xs text-slate-600">{[x.subject, x.term, x.remarks].filter(Boolean).join(' · ')}</span></span>
-            {x.absent ? <Badge tone="DRAFT">{t('Absent')}</Badge> : <Badge tone={p !== null && p >= 50 ? 'PUBLISHED' : 'danger'}>{x.marks} / {x.total}{p !== null ? ` · ${p}%` : ''}</Badge>}</li>); })}</ul></Card>}
+            {x.absent ? <Badge tone="DRAFT">{t('Absent')}</Badge> : <Badge tone={p !== null && p >= 50 ? 'PUBLISHED' : 'danger'}>{x.marks} / {x.total}{p !== null ? ` · ${p}%` : ''}{x.grade ? ` · ${x.grade}` : ''}</Badge>}</li>); })}</ul></Card>}
+      {d.results?.length > 0 && <Card className="overflow-hidden"><div className="border-b border-slate-100 px-5 py-3 font-semibold">{t('🏆 Results')}</div>
+        <ul className="divide-y divide-slate-100">{d.results.map((x: any) => (
+          <li key={x.id} className="flex items-center gap-3 px-5 py-3 text-sm"><span className="min-w-0 flex-1"><span className="block font-medium text-slate-900">{x.name}</span>
+            <span className="block text-xs text-slate-600">{[x.term, ...x.parts.map((q: any) => `${q.label} ${q.percent === null ? '—' : q.percent + '%'}`)].filter(Boolean).join(' · ')}</span></span>
+            <Badge tone={x.result === 'PASS' ? 'PUBLISHED' : x.result === 'FAIL' ? 'danger' : 'DRAFT'}>{x.percent === null ? t('Not ready') : `${x.percent}%`}{x.grade ? ` · ${x.grade}` : ''}{x.label ? ` · ${x.label}` : ''}</Badge></li>))}</ul></Card>}
       <ChildChecklists id={id} />
       <MyTimetable path={`/parent/children/${id}/timetable`} title={t('🗓️ Timetable')} />
     </div>
