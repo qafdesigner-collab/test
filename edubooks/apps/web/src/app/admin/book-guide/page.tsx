@@ -2,10 +2,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { Download, MonitorPlay, Search, Send, Sparkles } from 'lucide-react';
+import { Download, FileImage, MonitorPlay, Presentation, Search, Send, Sparkles, X } from 'lucide-react';
 import { api, fmtDate, fmtMoney } from '@/lib/api';
 import { useBranding } from '@/lib/branding';
 import { PART_ICON, presentDeck, printDeck } from '@/lib/book-deck';
+import { renderPages, suggestPages, type PageShot } from '@/lib/book-pages';
+import { downloadDeckPptx } from '@/lib/pptx-write';
 import { PageHeader } from '@/components/common';
 import { hasRole, useMe } from '@/lib/session';
 import { Badge, Button, Card, ErrorBox, Input, PageLoader, Select, Spinner, Textarea, cn } from '@/components/ui';
@@ -65,6 +67,9 @@ function Guide({ id }: { id: string }) {
   const q = useQuery({ queryKey: ['guide', id], queryFn: () => api.get<any>(`/guide/books/${id}`) });
   const qc = useQueryClient(); const toast = useToast(); const brand = useBranding();
   const [making, setMaking] = useState(false);
+  // pictures of the book's pages for the presentation: made the first time they are needed, then kept
+  const [shots, setShots] = useState<PageShot[] | null>(null); const [off, setOff] = useState<Set<string>>(new Set());
+  const [shooting, setShooting] = useState(''); const [busy, setBusy] = useState<'' | 'present' | 'pdf' | 'pptx'>('');
   if (q.error) return <ErrorBox error={q.error} />;
   if (!q.data) return <PageLoader />;
   const { facts: f, intro, aiLive } = q.data; const b = f.book;
@@ -73,7 +78,23 @@ function Guide({ id }: { id: string }) {
     try { const r = await api.post<any>(`/guide/books/${id}/introduction`, {}); qc.setQueryData(['guide', id], { ...q.data, ...r, madeBy: 'you' }); qc.invalidateQueries({ queryKey: ['guide-books'] }); toast('Introduction ready'); }
     catch (e: any) { toast(e.message, 'err'); } finally { setMaking(false); }
   };
-  const data = { facts: f, intro };
+  const key = (s: PageShot) => `${s.componentId}:${s.page}`;
+  const takeShots = async (): Promise<PageShot[]> => {
+    if (shots) return shots;
+    const picks = suggestPages(f); if (!picks.length) { setShots([]); return []; }
+    setShooting(`Taking pictures of the pages… 0 / ${picks.length}`);
+    try { const r = await renderPages(picks, (n, all) => setShooting(`Taking pictures of the pages… ${n} / ${all}`)); setShots(r); return r; }
+    finally { setShooting(''); }
+  };
+  const deckData = async () => ({ facts: f, intro, pages: (await takeShots()).filter((s) => !off.has(key(s))) });
+  const run = async (what: 'present' | 'pdf' | 'pptx') => {
+    setBusy(what);
+    try {
+      const d = await deckData();
+      if (what === 'present') presentDeck(d, brand); else if (what === 'pdf') printDeck(d, brand);
+      else { await downloadDeckPptx(d, brand); toast('PowerPoint saved — open it in PowerPoint, Keynote or Google Slides and change anything you like'); }
+    } catch (e: any) { toast(e.message || 'Could not make the presentation', 'err'); } finally { setBusy(''); }
+  };
   return (
     <div className="min-w-0 space-y-6">
       <Card className="overflow-hidden">
@@ -93,11 +114,14 @@ function Guide({ id }: { id: string }) {
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 p-4">
           <Button onClick={make} loading={making} disabled={!aiLive} title={aiLive ? undefined : 'No AI service is connected'}><Sparkles className="size-4" />{intro ? 'Make the introduction again' : 'Make a complete introduction (AI)'}</Button>
-          <Button variant="secondary" onClick={() => presentDeck(data, brand)}><MonitorPlay className="size-4" />Present</Button>
-          <Button variant="secondary" onClick={() => printDeck(data, brand)}><Download className="size-4" />PDF / Print</Button>
-          <span className="text-xs text-slate-500">{making ? 'The AI is reading the book… this can take a minute.' : intro ? `Introduction made ${q.data.madeAt ? fmtDate(q.data.madeAt) : ''}${q.data.madeBy ? ` by ${q.data.madeBy}` : ''}` : aiLive ? 'Without it, the presentation shows the book facts only.' : 'No AI is connected: the presentation shows the book facts only.'}</span>
+          <Button variant="secondary" onClick={() => run('present')} loading={busy === 'present'} disabled={!!busy}><MonitorPlay className="size-4" />Present</Button>
+          <Button variant="secondary" onClick={() => run('pdf')} loading={busy === 'pdf'} disabled={!!busy}><Download className="size-4" />PDF / Print</Button>
+          <Button variant="secondary" onClick={() => run('pptx')} loading={busy === 'pptx'} disabled={!!busy}><Presentation className="size-4" />PowerPoint (.pptx)</Button>
+          <span className="text-xs text-slate-500" role="status">{shooting ? shooting : making ? 'The AI is reading the book… this can take a minute.' : intro ? `Introduction made ${q.data.madeAt ? fmtDate(q.data.madeAt) : ''}${q.data.madeBy ? ` by ${q.data.madeBy}` : ''}` : aiLive ? 'Without it, the presentation shows the book facts only.' : 'No AI is connected: the presentation shows the book facts only.'}</span>
         </div>
       </Card>
+
+      <PagesCard facts={f} shots={shots} off={off} setOff={setOff} take={takeShots} busy={!!shooting} setShots={setShots} pageKey={key} />
 
       <AboutEditor id={id} about={q.data.about} aiLive={aiLive} lang={f.language} />
 
@@ -146,6 +170,58 @@ function Guide({ id }: { id: string }) {
             </details>))}
         </section>)}
     </div>
+  );
+}
+
+/** The book's pages shown in the presentation (PDF and PowerPoint too): suggested ones, which can be removed, and any page added. */
+function PagesCard({ facts, shots, off, setOff, take, busy, setShots, pageKey }: { facts: any; shots: PageShot[] | null; off: Set<string>; setOff: (s: Set<string>) => void;
+  take: () => Promise<PageShot[]>; busy: boolean; setShots: (s: PageShot[]) => void; pageKey: (s: PageShot) => string }) {
+  const toast = useToast();
+  const parts = (facts.parts as any[]).filter((p) => p.hasPdf && p.pages > 0);
+  const [part, setPart] = useState(parts[0]?.id ?? ''); const [num, setNum] = useState(''); const [adding, setAdding] = useState(false);
+  if (!parts.length) return null;
+  const add = async () => {
+    const p = parts.find((x) => x.id === part); const n = Number(num);
+    if (!p || !(n >= 1 && n <= p.pages)) { toast(`Type a page number from 1 to ${p?.pages ?? 1}`, 'err'); return; }
+    setAdding(true);
+    try {
+      const cur = await take();
+      if (cur.some((s) => s.componentId === p.id && s.page === n)) { toast('That page is already in'); return; }
+      const [s] = await renderPages([{ componentId: p.id, part: p.title, type: p.type, page: n, label: `${p.title}` }]);
+      if (!s) { toast('That page could not be drawn', 'err'); return; }
+      setShots([...cur, s]); setNum('');
+    } finally { setAdding(false); }
+  };
+  const on = shots?.filter((s) => !off.has(pageKey(s))).length ?? 0;
+  return (
+    <Card className="space-y-3 p-5">
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="flex items-center gap-2 text-lg font-semibold text-slate-900"><FileImage className="size-5 text-brand-600" />Pages of the book in the presentation</h3>
+          <p className="text-sm text-slate-500">Pictures of the inside pages go on “Inside the book” slides — in Present, the PDF and the PowerPoint. The start of the units is chosen for you; remove any or add a page.</p>
+        </div>
+        {!shots && <Button variant="secondary" onClick={() => take().catch((e) => toast(e.message, 'err'))} loading={busy}>Show the pages</Button>}
+      </div>
+      {shots && <>
+        {shots.length ? <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">{shots.map((s) => { const k = pageKey(s); const out = off.has(k); return (
+          <li key={k} className={cn('relative rounded-lg border p-1.5 text-center', out ? 'border-dashed border-slate-300 opacity-45' : 'border-brand-200 bg-brand-50/40')}>
+            <img src={s.img} alt={`${s.part}, page ${s.page}`} className="mx-auto h-32 w-auto rounded bg-white object-contain shadow-sm" />
+            <div className="mt-1 truncate text-xs font-medium text-slate-800" title={s.label}>{s.label}</div>
+            <div className="text-[11px] text-slate-500">page {s.page}</div>
+            <button type="button" onClick={() => { const n = new Set(off); if (out) n.delete(k); else n.add(k); setOff(n); }}
+              aria-label={out ? `Put back page ${s.page}` : `Remove page ${s.page}`} className={cn('absolute right-1 top-1 grid size-6 place-items-center rounded-full text-xs font-bold shadow', out ? 'bg-emerald-600 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-red-50 hover:text-red-700')}>
+              {out ? '+' : <X className="size-3.5" />}</button>
+          </li>); })}</ul> : <p className="text-sm text-slate-500">No page could be drawn yet.</p>}
+        <div className="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3 text-sm">
+          <label className="block font-medium text-slate-700">Add a page from
+            <Select className="mt-1 w-56" value={part} onChange={(e) => setPart(e.target.value)}>{parts.map((p) => <option key={p.id} value={p.id}>{p.title} ({p.pages} pages)</option>)}</Select></label>
+          <label className="block font-medium text-slate-700">Page
+            <Input className="mt-1 w-24" type="number" min={1} value={num} onChange={(e) => setNum(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(); }} /></label>
+          <Button variant="secondary" onClick={add} loading={adding}>Add</Button>
+          <span className="ml-auto text-slate-500">{on} page{on === 1 ? '' : 's'} in the presentation</span>
+        </div>
+      </>}
+    </Card>
   );
 }
 

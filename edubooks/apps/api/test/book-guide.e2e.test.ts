@@ -59,6 +59,12 @@ describe('Sales → Book guide', () => {
     expect(f.scope[0].units[0]).toMatchObject({ number: expect.any(Number), title: expect.any(String) });
     expect(f.totals.units).toBeGreaterThan(0);
     expect(r.body).toMatchObject({ intro: null, aiLive: true });
+    // for the pictures of the pages in the presentation: which parts have a PDF, and the scope knows its part
+    expect(f.scope[0].partId).toBe(f.parts.find((p: any) => p.title === f.scope[0].part).id);
+    const withPdf = f.parts.find((p: any) => p.hasPdf === true);
+    expect(withPdf).toBeTruthy();
+    const link = await sales.get(`/api/reader/components/${withPdf.id}/pdf`);
+    expect(link.status).toBe(200); expect(link.body.url).toBeTruthy();
   });
 
   it('answers a question from the book facts and pages, never inventing', async () => {

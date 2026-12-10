@@ -1,3 +1,14 @@
+# What's new in Knowledge Gate 1.4.90
+
+## 🎞️ Book guide presentations: real pages of the book, and PowerPoint download
+- **Pictures of the inside pages.** The presentation now has **Inside the book** slides with pictures of the book's real pages, three to a slide, each with its unit and page number.
+  - The pages are chosen for you: the start of the units spread through the student book (from the scope and sequence), plus a page from the workbook or homework book.
+  - New box **Pages of the book in the presentation** in the Book guide: press **Show the pages** to see them, remove any page with ✕ (press + to put it back), or **add any page** by choosing the part and typing the page number.
+  - The pictures are made in your browser from the book itself; nothing new is stored.
+- **Download as PowerPoint (.pptx)** — new button next to Present and PDF / Print. It is a real PowerPoint file: every title, text and list is an **editable text box**, with the book cover, your logo and the page pictures. Open it in PowerPoint, Keynote or Google Slides, change anything and present it.
+- **PDF / Print** and **Present** include the same page pictures.
+- What the presentation contains: cover, about the book (author, grade, language, level), what is in the package, inside the book (page pictures), scope and sequence, unit highlights, standards and skills (from the book or suggested), key features, support for schools, an overview in the book's own language (for books not in English) and why schools choose it.
+
 # What's new in Knowledge Gate 1.4.89
 
 ## 🌐 The book AI understands books in every language and subject

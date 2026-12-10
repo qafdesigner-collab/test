@@ -17,7 +17,7 @@ const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '
 const chunk = <T,>(a: T[], n: number) => { const out: T[][] = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-export interface GuideData { facts: any; intro: any | null }
+export interface GuideData { facts: any; intro: any | null; pages?: { img: string; w: number; h: number; part: string; page: number; label: string }[] }
 
 function slides(d: GuideData, brand: Branding) {
   const f = d.facts; const b = f.book; const i = d.intro; const p = palette(brand.primaryColor);
@@ -50,6 +50,14 @@ function slides(d: GuideData, brand: Branding) {
   const extra = [...f.resources.map((r: any) => plural(r.n, String(r.type).toLowerCase().replace(/_/g, ' '))), f.games ? plural(f.games, 'learning game') : ''].filter(Boolean);
   page('What is in the package', `<div class="tiles${f.parts.length > 6 ? ' many' : ''}">${tiles || '<p>No parts added yet.</p>'}</div>
     ${extra.length ? `<div class="strip"><b>Also included:</b> ${extra.map(esc).join(' · ')} · everything on the ${esc(brand.name)} platform</div>` : `<div class="strip">Everything is also on the ${esc(brand.name)} platform: digital books, homework, assessments and reports.</div>`}`, 'Package');
+
+  // 3b — inside the book: real pages, three to a slide (two when they are wide)
+  if (d.pages?.length) {
+    const wide = d.pages.filter((x) => x.w > x.h * 1.1).length > d.pages.length / 2;
+    const groups = chunk(d.pages, wide ? 2 : 3);
+    groups.forEach((g, k) => page(k ? 'Inside the book (continued)' : 'Inside the book',
+      `<div class="pgs${wide ? ' wide' : ''}">${g.map((x) => `<figure><img src="${x.img}" alt="${esc(`${x.part}, page ${x.page}`)}"><figcaption><b>${esc(x.label)}</b><span>${esc(x.part)} · page ${x.page}</span></figcaption></figure>`).join('')}</div>`, 'A look at the pages'));
+  }
 
   // 4 — scope and sequence (one slide per 8 units)
   for (const s of f.scope) {
@@ -122,6 +130,10 @@ function slides(d: GuideData, brand: Branding) {
     .ticks li:before{content:'✓';position:absolute;left:0;top:0;width:27px;height:27px;border-radius:50%;background:var(--b);color:#fff;font:700 16px/27px system-ui;text-align:center}
     .ticks.big{grid-template-columns:1fr;gap:18px}.ticks.big li{font-size:25px}
     .three{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.three .ic{font-size:40px}.three p{font-size:17px}
+    .pgs{display:flex;gap:22px;justify-content:center;align-items:flex-start;height:128mm}
+    .pgs figure{margin:0;flex:1;max-width:31%;display:flex;flex-direction:column;align-items:center;height:100%}.pgs.wide figure{max-width:48%}
+    .pgs img{max-width:100%;max-height:112mm;object-fit:contain;border-radius:6px;box-shadow:0 10px 28px rgba(15,23,42,.22),0 0 0 1px #e2e8f0;background:#fff}
+    .pgs figcaption{margin-top:9px;text-align:center;font:14px/1.35 system-ui;color:#475569}.pgs figcaption b{display:block;color:#0f172a;font-size:15px}
     .end{background:linear-gradient(135deg,var(--b05),#fff)}.end-brand{position:absolute;bottom:0;left:0;display:flex;gap:12px;align-items:center;font:14px system-ui;color:#64748b}`;
   return { html: S.join('\n'), css, count: S.length };
 }

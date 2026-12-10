@@ -109,7 +109,7 @@ export class BookGuideService {
     const [ed] = await this.rows(sql`SELECT id, label, edition_year AS year, status, notes FROM book_editions WHERE package_id = ${packageId} AND status <> 'ARCHIVED'
       ORDER BY (status = 'PUBLISHED') DESC, edition_year DESC, published_at DESC NULLS LAST, created_at DESC LIMIT 1`);
     const parts = ed ? await this.rows(sql`SELECT c.id, c.type, c.title, c.part_number AS "partNumber", c.description, c.page_count AS pages, c.visible_to AS "visibleTo",
-        (c.book_asset_id IS NOT NULL OR EXISTS (SELECT 1 FROM flipbooks f WHERE f.component_id = c.id)) AS uploaded,
+        (c.book_asset_id IS NOT NULL OR EXISTS (SELECT 1 FROM flipbooks f WHERE f.component_id = c.id)) AS uploaded, (c.book_asset_id IS NOT NULL) AS "hasPdf",
         (SELECT count(*)::int FROM book_units u WHERE u.component_id = c.id) AS units,
         (SELECT count(*)::int FROM book_lessons l JOIN book_units u ON u.id = l.unit_id WHERE u.component_id = c.id) AS lessons,
         (SELECT count(*)::int FROM flipbooks f WHERE f.component_id = c.id AND f.unit_title IS NOT NULL) AS "cdUnits",
@@ -134,7 +134,7 @@ export class BookGuideService {
         ORDER BY (c.type = 'STUDENT_BOOK') DESC, c.sort, p.page_number LIMIT 40) s`) : [{ text: '' }];
     const language = detectLanguage(b.subject, b.title, sample?.text ?? '');
     const kind = subjectKind(b.subject);
-    const scope = parts.filter((p) => p.units > 0).map((p) => ({ part: p.title, type: p.type, units: units.filter((u) => u.componentId === p.id).map(({ componentId, ...u }) => u) }));
+    const scope = parts.filter((p) => p.units > 0).map((p) => ({ part: p.title, partId: p.id, type: p.type, units: units.filter((u) => u.componentId === p.id).map(({ componentId, ...u }) => u) }));
     return {
       book: { ...b, coverUrl: b.hasCover ? `/api/covers/${b.id}${b.coverVersion ? `?v=${b.coverVersion}` : ''}` : null },
       edition: ed ?? null,

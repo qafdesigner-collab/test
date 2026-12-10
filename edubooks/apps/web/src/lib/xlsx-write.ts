@@ -14,10 +14,11 @@ function crc32(b: Uint8Array) {
   let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0;
 }
 
-function zip(files: { name: string; data: string }[]): Blob {
+/** A stored (not compressed) zip: the container of .xlsx and .pptx files. Text or bytes. */
+export function zipFiles(files: { name: string; data: string | Uint8Array }[], type: string): Blob {
   const parts: Uint8Array[] = []; const central: Uint8Array[] = []; let offset = 0;
   for (const f of files) {
-    const name = enc.encode(f.name); const data = enc.encode(f.data); const crc = crc32(data);
+    const name = enc.encode(f.name); const data = typeof f.data === 'string' ? enc.encode(f.data) : f.data; const crc = crc32(data);
     const h = new DataView(new ArrayBuffer(30));
     h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
     h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
@@ -31,8 +32,9 @@ function zip(files: { name: string; data: string }[]): Blob {
   const size = central.reduce((n, p) => n + p.length, 0);
   const e = new DataView(new ArrayBuffer(22));
   e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, offset, true);
-  return new Blob([...parts, ...central, new Uint8Array(e.buffer)] as BlobPart[], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  return new Blob([...parts, ...central, new Uint8Array(e.buffer)] as BlobPart[], { type });
 }
+const zip = (files: { name: string; data: string }[]) => zipFiles(files, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 
 function sheetXml(s: XlsxSheet) {
   const rows = s.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => {
