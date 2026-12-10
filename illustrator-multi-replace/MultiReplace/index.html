@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Multi Replace</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app">
+
+    <div class="section presets">
+      <select id="presetSelect" title="Saved word lists">
+        <option value="">— Saved lists —</option>
+      </select>
+      <button id="presetSave" title="Save current list with a name">Save</button>
+      <button id="presetDelete" title="Delete selected saved list">Del</button>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-view="rows">Rows</button>
+      <button class="tab" data-view="bulk">Bulk paste</button>
+      <span class="spacer"></span>
+      <button id="importBtn" class="link" title="Load list from .txt / .csv">Import</button>
+      <button id="exportBtn" class="link" title="Save list to .txt">Export</button>
+    </div>
+
+    <div id="rowsView" class="view">
+      <div class="head-row">
+        <span>Find</span><span class="sm"></span><span>Replace with</span><span class="xs"></span>
+      </div>
+      <div id="rows" class="rows"></div>
+      <div class="row-actions">
+        <button id="addRow">+ Add row</button>
+        <button id="clearRows" class="link">Clear all</button>
+      </div>
+    </div>
+
+    <div id="bulkView" class="view hidden">
+      <p class="hint">One pair per line:<br>
+        <code>Unit 1 =&gt; Unit 5</code> &nbsp;or&nbsp; <code>Unit 1[TAB]Unit 5</code><br>
+        (two columns copied from Excel work too)</p>
+      <textarea id="bulkText" spellcheck="false" placeholder="Unit 1 => Unit 5&#10;Unit 2 => Unit 8"></textarea>
+      <div class="row-actions">
+        <button id="bulkApply">Use this list</button>
+      </div>
+    </div>
+
+    <div class="section options">
+      <label><input type="checkbox" id="matchCase"> Match case</label>
+      <label title="'Unit 1' will NOT change 'Unit 10'"><input type="checkbox" id="wholeWord" checked> Whole word only</label>
+      <label class="scope">Apply to
+        <select id="scope">
+          <option value="document">Active document</option>
+          <option value="selection">Selected objects</option>
+          <option value="all">All open documents</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="section actions">
+      <button id="countBtn">Count</button>
+      <button id="replaceBtn" class="primary">Replace All</button>
+    </div>
+
+    <div id="status" class="status"></div>
+  </div>
+
+  <script src="js/main.js"></script>
+</body>
+</html>
