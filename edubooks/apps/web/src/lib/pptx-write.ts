@@ -11,9 +11,11 @@ import type { GuideData } from '@/lib/book-deck';
 
 const W = 12192000; const H = 6858000; // 16:9, in EMU (914400 per inch)
 const IN = 914400; const in_ = (x: number) => Math.round(x * IN);
-const x = (s: unknown) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const x = (s: unknown) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\uFFFE\uFFFF]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const hex = (c: string) => c.replace('#', '').toUpperCase().padEnd(6, '0').slice(0, 6);
-const rtlText = (s: string) => /[֐-ࣿיִ-﻿]/.test(s);
+/** Right-to-left when the first letter is Arabic, Urdu or Hebrew ("Language: Arabic (Arabic text)" stays left to right). */
+const rtlText = (s: string) => /[\u0590-\u08FF\uFB1D-\uFEFF]/.test((s.match(/\p{L}/u) ?? [''])[0]);
+const hasRtl = (s: string) => /[\u0590-\u08FF\uFB1D-\uFEFF]/.test(s);
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const chunk = <T,>(a: T[], n: number) => { const out: T[][] = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
 
@@ -35,7 +37,7 @@ class Slide {
       const algn = p.align ?? (rtl ? 'r' : 'l');
       const bu = p.bullet ? `<a:buClr><a:srgbClr val="${hex(p.runs[0]?.c ?? '4F46E5')}"/></a:buClr><a:buFont typeface="Arial"/><a:buChar char="•"/>` : '<a:buNone/>';
       const ppr = `<a:pPr algn="${algn}"${rtl ? ' rtl="1"' : ''}${p.bullet ? ' marL="285750" indent="-285750"' : ''}>${p.space ? `<a:spcBef><a:spcPts val="${p.space * 100}"/></a:spcBef>` : ''}${bu}</a:pPr>`;
-      const runs = p.runs.filter((r) => r.t !== '').map((r) => `<a:r><a:rPr lang="${rtlText(r.t) ? 'ar-SA' : 'en-US'}" sz="${Math.round((r.sz ?? 16) * 100)}"${r.b ? ' b="1"' : ''}${r.i ? ' i="1"' : ''} dirty="0"><a:solidFill><a:srgbClr val="${hex(r.c ?? '0F172A')}"/></a:solidFill><a:latin typeface="Calibri"/><a:cs typeface="Arial"/></a:rPr><a:t>${x(r.t)}</a:t></a:r>`).join('');
+      const runs = p.runs.filter((r) => r.t !== '').map((r) => `<a:r><a:rPr lang="${hasRtl(r.t) ? 'ar-SA' : 'en-US'}" sz="${Math.round((r.sz ?? 16) * 100)}"${r.b ? ' b="1"' : ''}${r.i ? ' i="1"' : ''} dirty="0"><a:solidFill><a:srgbClr val="${hex(r.c ?? '0F172A')}"/></a:solidFill><a:latin typeface="Calibri"/><a:cs typeface="Arial"/></a:rPr><a:t>${x(r.t)}</a:t></a:r>`).join('');
       return `<a:p>${ppr}${runs}<a:endParaRPr lang="en-US" sz="${Math.round((p.runs[0]?.sz ?? 16) * 100)}" dirty="0"/></a:p>`;
     }).join('');
     this.shapes.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Text ${id}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${this.xfrm(l, t, w, h)}${geom}${fill}${line}</p:spPr>`

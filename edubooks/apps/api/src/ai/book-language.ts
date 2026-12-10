@@ -37,13 +37,13 @@ export function detectLanguage(subject: string | null | undefined, title: string
   const t = (text ?? '').slice(0, 20000);
   const letters = (t.match(/\p{L}/gu) ?? []).length;
   if (letters >= 40) {
-    const arabicScript = (t.match(/[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/g) ?? []).length;
+    const arabicScript = (t.match(/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/g) ?? []).length;
     if (arabicScript / letters > 0.3) {
       // letters used in Urdu but not in Arabic
       const urdu = (t.match(/[ٹڈڑںےۓہھ]/g) ?? []).length;
       return pick(urdu / arabicScript > 0.02 ? 'ur' : 'ar', 'pages');
     }
-    const deva = (t.match(/[ऀ-ॿ]/g) ?? []).length;
+    const deva = (t.match(/[\u0900-\u097F]/g) ?? []).length;
     if (deva / letters > 0.3) return pick('hi', 'pages');
     const words = (t.toLowerCase().match(/\p{L}+/gu) ?? []);
     if (words.length >= 20) {
