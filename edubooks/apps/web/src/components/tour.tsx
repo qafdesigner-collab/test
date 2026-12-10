@@ -43,8 +43,9 @@ export function TourHost() {
       if (stop) return;
       const sel = step.sel ?? (step.href ? `a[href="${step.href}"]` : '');
       const els = sel ? Array.from(document.querySelectorAll(sel)) : [];
-      const el = els.find((e) => visible(e)) ?? null;
-      if (el) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); setTimeout(() => !stop && setRect(visible(el)), 250); return; }
+      // On screen first; otherwise one further down the page, scrolled into view.
+      const el = els.find((e) => visible(e)) ?? els.find((e) => { const b = e.getBoundingClientRect(); return b.width >= 2 && b.height >= 2; }) ?? null;
+      if (el) { const away = !visible(el); el.scrollIntoView({ block: away ? 'center' : 'nearest', behavior: 'smooth' }); setTimeout(() => !stop && setRect(visible(el)), away ? 600 : 250); return; }
       setRect(null);
       if (sel && tries++ < 12) setTimeout(find, 250); // the page may still be loading
     };

@@ -1,3 +1,17 @@
+# What's new in Knowledge Gate 1.4.93
+
+## 📘 A guide for grading
+The **Grading** page has a new first tab, **How it works**. It opens by itself the first time.
+- **From marks to a grade:** a short picture of how marks become parts in %, a result and a grade.
+- **Try a score:** move a slider and see which grade it gets in your school's grading system, and whether it passes.
+- **Step by step:** how to make a grading system, and how to make, check and publish a result formula.
+- **A worked example:** mid-term 36/50 and final 68/80 with 30% and 70%, worked out line by line.
+- **Writing your own formula:** every sign and function (max, min, avg, best, cap, round …) with examples, and a box to try any formula with your own numbers. Nothing is saved there.
+- **Ready-made formulas:** the better of two mid-terms, drop the lowest test, exams + homework + attendance, homework as a bonus and more. **Use it** opens a new result formula with the parts filled in.
+- **Questions teachers ask:** absent students, missing marks, weights that do not add up to 100, who sees the results.
+- **Take the tour** shows the page part by part.
+- In the formula editor, **Formula help** opens the same help and practice box.
+
 # What's new in Knowledge Gate 1.4.92
 
 ## 🧮 Your own grading system and result formulas

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Calculator, Check, Download, Pencil, Plus, Printer, Star, Trash2, X } from 'lucide-react';
+import { Calculator, Check, CircleHelp, Download, Pencil, Plus, Printer, Star, Trash2, X } from 'lucide-react';
 import { api, downloadCsv } from '@/lib/api';
 import { className as clsName } from '@/lib/lms';
 import { usePrintBrand } from '@/lib/branding';
@@ -10,6 +10,7 @@ import type { Band } from '@/lib/grading';
 import { Badge, Button, Card, Dialog, ErrorBox, Field, Input, PageLoader, Select, Textarea, cn } from '@/components/ui';
 import { PageHeader } from '@/components/common';
 import { useToast } from '@/components/ui/toast';
+import { FormulaHelp, GradingGuide, type Recipe } from '@/components/grading-guide';
 
 type ScaleRow = { id: string; name: string; bands: Band[]; passPercent: number; isDefault: boolean; schoolWide: boolean; mine: boolean; canEdit: boolean };
 type ScalesData = { scales: ScaleRow[]; builtin: { name: string; bands: Band[]; passPercent: number }; defaultId: string | null; canSetDefault: boolean; functions: Record<string, string> };
@@ -27,13 +28,17 @@ const PRESETS: { name: string; pass: number; bands: Band[] }[] = [
 
 /** Grading systems and result formulas for a teacher's classes (or the whole school). */
 export function GradingPage({ classes, admin }: { classes: { id: string; label: string }[]; admin: boolean }) {
-  const [tab, setTab] = useState<'formulas' | 'scales'>('formulas');
+  const [tab, setTab] = useState<'guide' | 'formulas' | 'scales'>('formulas');
+  const [draft, setDraft] = useState<Recipe | null>(null);
+  // The first time someone opens Grading, start with the guide.
+  useEffect(() => { try { if (!localStorage.getItem('kg-grading-guide-seen')) { setTab('guide'); localStorage.setItem('kg-grading-guide-seen', '1'); } } catch { /* no storage */ } }, []);
   return (
     <div className="space-y-6">
       <PageHeader title="Grading" sub={admin ? 'Choose how the school gives grades, and build result formulas that combine exams, homework and attendance.' : 'Make your own grading system, and build result formulas that combine your exams, homework and attendance.'} />
-      <div role="tablist" className="flex w-fit rounded-lg bg-slate-100 p-1 text-sm">{([['formulas', 'Result formulas'], ['scales', 'Grading systems']] as const).map(([k, l]) => (
-        <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('rounded-md px-3 py-1.5 font-medium', tab === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600')}>{l}</button>))}</div>
-      {tab === 'scales' ? <Scales /> : <Formulas classes={classes} />}
+      <div role="tablist" data-tour="grading-tabs" className="flex w-fit flex-wrap rounded-lg bg-slate-100 p-1 text-sm">{([['guide', 'How it works'], ['formulas', 'Result formulas'], ['scales', 'Grading systems']] as const).map(([k, l]) => (
+        <button key={k} role="tab" data-tour={`tab-${k}`} aria-selected={tab === k} onClick={() => setTab(k)} className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium', tab === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600')}>{k === 'guide' && <CircleHelp className="size-4" />}{l}</button>))}</div>
+      {tab === 'guide' ? <GradingGuide onOpen={setTab} onUse={(r) => { setDraft(r); setTab('formulas'); }} />
+        : tab === 'scales' ? <Scales /> : <Formulas classes={classes} draft={draft} onDraftUsed={() => setDraft(null)} />}
     </div>
   );
 }
@@ -134,7 +139,7 @@ const KIND: Record<Part['kind'], string> = { EXAMS: 'Exams', WORK: 'Homework, qu
 const RES_LABEL: Record<string, string> = { PASS: 'Pass', FAIL: 'Fail', INCOMPLETE: 'Incomplete' };
 const RES_CLS: Record<string, string> = { PASS: 'bg-emerald-100 text-emerald-800', FAIL: 'bg-red-100 text-red-700', INCOMPLETE: 'bg-amber-50 text-amber-700' };
 
-function Formulas({ classes }: { classes: { id: string; label: string }[] }) {
+function Formulas({ classes, draft, onDraftUsed }: { classes: { id: string; label: string }[]; draft?: Recipe | null; onDraftUsed?: () => void }) {
   const [classId, setClassId] = useState(classes[0]?.id ?? '');
   const q = useQuery({ queryKey: ['formulas', classId], enabled: !!classId, queryFn: () => api.get<any[]>(`/grading/formulas?classId=${classId}`) });
   const [open, setOpen] = useState<FormulaForm | null>(null); const [loading, setLoading] = useState(false); const toast = useToast();
@@ -143,6 +148,13 @@ function Formulas({ classes }: { classes: { id: string; label: string }[] }) {
     try { const f = await api.get<any>(`/grading/formulas/${id}`); setOpen({ id: f.id, classId: f.classId, name: f.name, term: f.term, scaleId: f.scaleId ?? '', parts: f.parts, expression: f.expression, own: !!f.expression, options: f.options ?? {}, status: f.status }); }
     catch (x: any) { toast(x.message, 'err'); } finally { setLoading(false); }
   };
+  // A ready-made formula from the guide opens straight in the editor.
+  useEffect(() => {
+    if (!draft || !classId) return;
+    setOpen({ classId, name: draft.title, term: '', scaleId: '', own: !!draft.expression, expression: draft.expression, options: {},
+      parts: draft.parts.map((p) => ({ key: p.key, label: p.label, kind: p.kind, examIds: [], weight: p.weight ?? 0, ...(p.kind === 'WORK' ? { kinds: ['HOMEWORK', 'QUIZ', 'TEST'] } : {}) })) });
+    onDraftUsed?.();
+  }, [draft, classId]); // eslint-disable-line react-hooks/exhaustive-deps
   if (open) return <FormulaEditor initial={open} className={classes.find((c) => c.id === open.classId)?.label ?? ''} onClose={() => setOpen(null)} />;
   return (
     <div className="space-y-4">
@@ -167,6 +179,7 @@ function FormulaEditor({ initial, className, onClose }: { initial: FormulaForm; 
   const [f, setF] = useState<FormulaForm>(initial);
   const exams = useQuery({ queryKey: ['exams', 'class', f.classId], queryFn: () => api.get<any[]>(`/exams?classId=${f.classId}`) });
   const scales = useQuery({ queryKey: ['gradeScales'], queryFn: () => api.get<ScalesData>('/grading/scales') });
+  const [help, setHelp] = useState(false);
   const [preview, setPreview] = useState<any>(null); const [pErr, setPErr] = useState<string>(''); const [busy, setBusy] = useState('');
   const qc = useQueryClient(); const toast = useToast(); const brand = usePrintBrand();
   const body = useMemo(() => ({ classId: f.classId, name: f.name.trim() || 'Result', term: f.term, scaleId: f.scaleId || null, parts: f.parts.map((p) => ({ ...p, weight: Number(p.weight) || 0 })),
@@ -235,6 +248,7 @@ function FormulaEditor({ initial, className, onClose }: { initial: FormulaForm; 
             <div className="flex flex-wrap gap-4 text-sm">
               <label className="flex items-center gap-1.5"><input type="radio" checked={!f.own} onChange={() => setF({ ...f, own: false })} />By the weights{!f.own && <span className={cn('text-xs', weights === 100 ? 'text-emerald-700' : 'text-slate-500')}>(together {weights}{weights !== 100 ? ' — they are scaled to 100' : ''})</span>}</label>
               <label className="flex items-center gap-1.5"><input type="radio" checked={f.own} onChange={() => setF({ ...f, own: true, expression: f.expression || preview?.used || '' })} />My own formula</label>
+              <button type="button" onClick={() => setHelp(true)} className="ms-auto flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline"><CircleHelp className="size-4" />Formula help</button>
             </div>
             {f.own ? (
               <>
@@ -277,6 +291,7 @@ function FormulaEditor({ initial, className, onClose }: { initial: FormulaForm; 
             </div>)}
         </Card>
       </div>
+      {help && <Dialog open onOpenChange={() => setHelp(false)} wide title="Formula help" description="How to write your own formula, with a place to try it."><FormulaHelp names={f.parts.map((p) => p.key)} initialExpr={f.own ? f.expression : ''} /></Dialog>}
     </div>
   );
 }
