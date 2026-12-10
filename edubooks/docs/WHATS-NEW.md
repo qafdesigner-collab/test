@@ -1,3 +1,17 @@
+# What's new in Knowledge Gate 1.4.91
+
+## 📝 School exams: online, on paper, or both — with a marks sheet for the whole class
+- **Two kinds of exam.** When you make a new exam, choose:
+  - **Question paper in the app** — make the paper here, print it (with Version B and the answer key), and now also **give it online**.
+  - **Marks only** — a school exam held on paper. Just give its total marks (for example 50 or 100) and enter the marks. The **Details** tab changes the title, term, date or total.
+- **Marks sheet for the whole class** — new **Marks sheet** button on the Exams page. Choose the class and the term to see every student and every exam of that term on one sheet:
+  - **Type the marks online** right there. Type **A** for absent; Enter goes to the next student. Changed boxes turn yellow, wrong ones red (for example more than the total), and **Save marks** saves them all at once.
+  - **Marks sheet (PDF)** — a printable sheet with every student's name and a box for each exam, to write the marks by hand.
+  - **Excel sheet** — the same sheet for Excel, with the names, logins and marks already entered. Fill it in and press **Upload Excel**: the marks appear on screen (yellow) to check before you save. Anything that cannot be used (a word instead of a number, a student not in the class) is listed with its row.
+  - The same three buttons are on each exam's **Enter marks** tab, for one exam.
+- **Give an exam online.** On an exam with a question paper, press **Give online**: the students of the class answer it in the app (with a time limit, a closing time and camera photos if you want). Choice, true/false and fill-the-gap answers are marked by the app; you mark written answers in the online test. Then press **Bring scores into marks**: each score becomes the exam's marks, scaled to the paper's total.
+- **Students and parents see their results** as before: once you press **Publish results**, the marks show in the student's account (My progress → Exam results), in the parent portal and on report cards.
+
 # What's new in Knowledge Gate 1.4.90
 
 ## 🎞️ Book guide presentations: real pages of the book, and PowerPoint download

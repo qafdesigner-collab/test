@@ -34,7 +34,7 @@ export const GUIDES: Record<GuideRole, { home: string; start: string; intro: str
       { id: 'homework', emoji: '📝', title: 'Homework, tests and exams', go: `${T}/assessments`, text: 'Give homework, build tests, mark and print results.', steps: [
         { href: `${T}/assessments`, title: 'Assessments', text: 'Make homework and tests for a class, with a timer if you like. Marking is quick, with stickers and voice feedback.' },
         { href: `${T}/questions`, title: 'Question bank', text: 'Keep your questions to use again in tests and exams.' },
-        { href: `${T}/exams`, title: 'Exams', text: 'Question papers and exam results: pass marks, grades, ranks and printing.' },
+        { href: `${T}/exams`, title: 'Exams', text: 'Question papers (print or online) and marks-only school exams. Marks sheet for the whole class: type the marks, print it, or fill it in Excel and upload it.' },
         { href: `${T}/checklists`, title: 'Checklists', text: 'Quick skill checklists for your class.' },
       ] },
       { id: 'ai', emoji: '✨', title: 'AI helpers', go: `${T}/ai`, text: 'Let the AI draft plans, questions and worksheets from your books.', steps: [
@@ -83,7 +83,7 @@ export const GUIDES: Record<GuideRole, { home: string; start: string; intro: str
         { href: `${S}/transfers`, title: 'Transfer requests', text: 'Move a seat from one student to another (needs publisher approval).' },
       ] },
       { id: 'learning', emoji: '📝', title: 'Exams, checklists and AI', go: `${S}/exams`, text: 'Learning across the school.', steps: [
-        { href: `${S}/exams`, title: 'Exams', text: 'Exam results of all classes.' },
+        { href: `${S}/exams`, title: 'Exams', text: 'Exams and results of all classes, with a marks sheet to print, fill in Excel and upload.' },
         { href: `${S}/checklists`, title: 'Checklists', text: 'Skill checklists across classes.' },
         { href: `${S}/ai`, title: 'AI', text: 'Choose how teachers use the AI assistant.' },
         { href: `${S}/tutor`, title: 'Ask Owl', text: 'Switch on Owl, the AI tutor for students, and set a daily limit.' },

@@ -294,3 +294,28 @@ export function printChecklists(c: ChecklistPrint, brand: Branding, mode: 'stude
     <div class="sign"><div>Class teacher</div><div>Principal</div><div>Date</div></div></section>`;
   return openDoc(`${c.title} — class sheet`, css, body, true);
 }
+
+/** Blank marks sheet with every student's name: one column per exam, written in by hand (marks already entered can be shown). */
+export function printMarksSheet(d: { school?: string; className?: string; classSection?: string; academicYear?: string; term?: string | null;
+  students: { id: string; displayName: string; username: string }[]; exams: { id: string; title: string; subject?: string | null; examDate?: string | null; total: number }[] },
+  brand: Branding, filled?: Record<string, string>) {
+  const p = palette(brand.primaryColor);
+  const wide = d.exams.length > 4;
+  const cls = [d.className, d.classSection].filter(Boolean).join(' ');
+  const head = d.exams.map((e) => `<th class="x">${esc(e.title)}${e.subject && !e.title.toLowerCase().includes(e.subject.toLowerCase()) ? `<div class="u">${esc(e.subject)}</div>` : ''}<div class="o">out of ${e.total}</div></th>`).join('');
+  const rows = d.students.map((s, i) => `<tr><td class="n">${i + 1}</td><td>${esc(s.displayName)}<div class="u">${esc(s.username)}</div></td>${d.exams.map((e) => `<td class="m">${esc(filled?.[`${e.id}|${s.id}`] ?? '')}</td>`).join('')}</tr>`).join('');
+  const css = `.sheet{height:auto;min-height:${wide ? '210mm' : '297mm'};padding:12mm 12mm;font-size:12px}
+    .top{display:flex;align-items:center;gap:4mm;border-bottom:2.5px solid ${p[600]};padding-bottom:3mm} .logo{height:14mm;max-width:40mm;object-fit:contain} .logo-txt{font-size:30px}
+    .top h1{margin:0;font-size:18px;color:${p[800]}} .top .sub{color:#475569} .kind{margin-left:auto;font-weight:800;color:${p[700]};text-align:right}
+    .meta{display:flex;gap:8mm;margin:3mm 0 4mm} .meta b{display:block;font-size:13px}
+    table{width:100%;border-collapse:collapse} thead{display:table-header-group} th{background:${p[50]};text-align:left;font-size:11px;color:#334155;padding:1.6mm 2mm;border:1px solid #cbd5e1;vertical-align:bottom}
+    th.x{text-align:center;min-width:22mm} .o{font-weight:400;color:#64748b;font-size:10px} td{padding:0 2mm;height:9mm;border:1px solid #cbd5e1;vertical-align:middle}
+    td.n{text-align:center;color:#64748b;width:9mm} td.m{text-align:center;font-size:14px;font-weight:600} .u{color:#64748b;font-size:9.5px;font-weight:400}
+    tr{break-inside:avoid} .note{margin-top:3mm;color:#475569;font-size:11px} .sign{display:flex;justify-content:space-between;margin-top:14mm} .sign div{width:55mm;border-top:1px solid #334155;padding-top:1mm;text-align:center;color:#475569}`;
+  const body = `<section class="sheet"><div class="top">${brandHead(brand)}<div><h1>${esc(d.school ?? brand.name)}</h1><div class="sub">${esc([d.academicYear, d.term].filter(Boolean).join(' · '))}</div></div><div class="kind">MARKS SHEET</div></div>
+    <div class="meta"><div>Class<b>${esc(cls)}</b></div>${d.term ? `<div>Term<b>${esc(d.term)}</b></div>` : ''}<div>Students<b>${d.students.length}</b></div><div>Exams<b>${d.exams.length}</b></div></div>
+    <table><thead><tr><th>#</th><th>Student</th>${head}</tr></thead><tbody>${rows}</tbody></table>
+    <p class="note">Write the marks in each box. Write <b>A</b> if the student was absent. Then type them in the app, or fill the Excel sheet and upload it.</p>
+    <div class="sign"><div>Class teacher</div><div>Principal</div><div>Date</div></div></section>`;
+  return openDoc(`${cls}${d.term ? ` ${d.term}` : ''} — marks sheet`, css, body, wide);
+}

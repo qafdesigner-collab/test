@@ -3,6 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { sql } from 'drizzle-orm';
+import { examTotal } from '../exams/results';
 import { DbService } from '../db/db.service';
 import { Roles } from '../common/decorators';
 import { AccessService } from '../lms/access.service';
@@ -48,7 +49,7 @@ export class ProgressService {
     const ids = `{${pupils.map((p) => p.id).join(',') || '00000000-0000-0000-0000-000000000000'}}`;
     // Exams (not absent), as % of the paper's total
     const exams = await this.rows(sql`SELECT m.student_id, coalesce(e.exam_date, e.created_at::date)::text AS day, e.term, e.title,
-        m.marks::float / nullif((SELECT sum(marks) FROM exam_items i WHERE i.exam_id = e.id), 0) * 100 AS pct
+        m.marks::float / nullif(${examTotal('e')}, 0) * 100 AS pct
       FROM exam_marks m JOIN exams e ON e.id = m.exam_id WHERE e.class_id = ${classId} AND m.marks IS NOT NULL AND NOT m.absent`);
     // Marked homework / quizzes / tests
     const work = await this.rows(sql`SELECT s.student_id, s.created_at::date::text AS day, s.score::float / nullif(s.max_score, 0) * 100 AS pct

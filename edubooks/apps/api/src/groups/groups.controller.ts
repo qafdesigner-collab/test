@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get,
 import { ApiTags } from '@nestjs/swagger';
 import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, IsUUID, Length, MaxLength } from 'class-validator';
 import { sql } from 'drizzle-orm';
+import { examTotal } from '../exams/results';
 import { Roles } from '../common/decorators';
 import { DbService } from '../db/db.service';
 import { AuditService } from '../audit/audit.service';
@@ -130,9 +131,8 @@ export class GroupsController {
       JOIN assessments a ON a.class_id = e.class_id AND a.status <> 'DRAFT' AND (a.due_at IS NULL OR a.due_at < now())
         AND (NOT EXISTS (SELECT 1 FROM assessment_students t WHERE t.assessment_id = a.id) OR EXISTS (SELECT 1 FROM assessment_students t WHERE t.assessment_id = a.id AND t.student_id = x.id))
       LEFT JOIN submissions s ON s.assessment_id = a.id AND s.student_id = x.id`);
-    const [ex] = await this.rows(sql`SELECT round(100 * avg(m.marks / nullif(t.total, 0)))::int AS avg
+    const [ex] = await this.rows(sql`SELECT round(100 * avg(m.marks / nullif(${examTotal('x')}, 0)))::int AS avg
       FROM exam_marks m JOIN exams x ON x.id = m.exam_id AND x.class_id = ANY(${ca}::uuid[])
-      JOIN (SELECT exam_id, sum(marks) AS total FROM exam_items GROUP BY exam_id) t ON t.exam_id = m.exam_id
       WHERE m.student_id = ANY(${ua}::uuid[]) AND NOT m.absent AND m.marks IS NOT NULL`);
     const [at] = await this.rows(sql`SELECT round(100.0 * count(*) FILTER (WHERE status IN ('PRESENT','LATE')) / nullif(count(*), 0))::int AS rate
       FROM attendance WHERE class_id = ANY(${ca}::uuid[]) AND student_id = ANY(${ua}::uuid[]) AND day > current_date - 30`);
