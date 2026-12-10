@@ -36,9 +36,10 @@ function slides(d: GuideData, brand: Branding) {
     <div class="cv-r">${b.coverUrl ? `<img src="${esc(origin + b.coverUrl)}" alt="">` : `<div class="cv-ph">📚</div>`}</div></section>`);
 
   // 2 — about the book
-  const facts: [string, string | null][] = [['Author', i?.author ?? null], ['Series', i?.series ?? null], ['Grade', b.grade], ['Subject', b.subject], ['Curriculum', b.curriculum], ['Edition', f.edition ? `${f.edition.label} (${f.edition.year})` : null], ['For', i?.audience || null]];
+  const facts: [string, string | null][] = [['Author', i?.author ?? null], ['Series', i?.series ?? null], ['Grade', b.grade], ['Subject', b.subject], ['Curriculum', b.curriculum], ['Edition', f.edition ? `${f.edition.label} (${f.edition.year})` : null], ['For', i?.audience || null], ['Language', f.language && f.language.code !== 'en' ? `${f.language.name} (${f.language.native})` : null], ['Level', i?.level || null]];
   page('About the book', `<div class="two"><div class="lead">${esc(i?.overview || b.description || `${b.title} is a complete ${b.subject} course for ${b.grade}, with print books and the full package on the ${brand.name} platform.`)}
-    ${i?.approach ? `<h3>Teaching approach</h3><p>${esc(i.approach)}</p>` : ''}</div>
+    ${i?.approach ? `<h3>Teaching approach</h3><p>${esc(i.approach)}</p>` : ''}
+    ${i?.native?.overview && f.language ? `<h3>In ${esc(f.language.name)}</h3><p dir="${f.language.rtl ? 'rtl' : 'ltr'}" lang="${esc(f.language.code)}">${esc(i.native.overview)}</p>` : ''}</div>
     <div class="card facts">${facts.filter(([, v]) => v).map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div></div>`, 'Introduction');
 
   // 3 — what is in the package

@@ -1,3 +1,26 @@
+# What's new in Knowledge Gate 1.4.89
+
+## 🌐 The book AI understands books in every language and subject
+- **The book's language is found automatically**: from the subject or title (for example "Arabic", "French", "German"), otherwise from the book's own pages (Arabic and Urdu script, Hindi, and the common words of French, German, Spanish and English). The Book guide shows it next to the grade and subject, e.g. **🌐 French · Français**.
+- **The AI reads the book in its own language** and, when it quotes the book, gives the English meaning too.
+- **Standards that fit the subject and the language.** The AI compares the units and lessons with the right frameworks and says which units show it:
+  - **English:** CEFR level, Cambridge English (Pre A1 Starters, Movers, Flyers), Common Core ELA, UK National Curriculum
+  - **Arabic:** UAE Ministry of Education Arabic standards (Arabic A), ACTFL / CEFR-style levels for non-native speakers (Arabic B)
+  - **French:** CECRL / CEFR level, DELF Prim / DELF Junior · **German:** GER / CEFR level, Fit in Deutsch, Goethe-Zertifikat
+  - **Maths:** Common Core, Cambridge Primary Mathematics, UK National Curriculum, UAE MoE · **Science:** NGSS, Cambridge Primary Science, UK National Curriculum, UAE MoE
+  - Social studies, Islamic education, computing and arts have their own frameworks too; IB PYP/MYP and 21st-century skills for any subject.
+  - Standards printed in the book are marked **From the book**; the rest are the AI's analysis, marked **Suggested — please confirm**.
+- **Level:** the AI also gives the level the book matches, e.g. *CEFR A1 · DELF Prim A1* or *Grade 3 · Common Core*. It shows in the introduction, the presentation/PDF and "About this book".
+
+## 🇬🇧 + the book's language: English and its own language together
+- For a book that is not in English (Arabic, French, German, Urdu…), **Write it with AI** in "About this book" writes it **in English and in the book's language**. Both can be edited before saving (Arabic and Urdu are written right-to-left).
+- On the book's start screen, teachers, parents and children can **switch between English and the book's language** (e.g. 🌐 English | 🌐 العربية).
+- You can change the book's language yourself in "About this book" if the AI picked the wrong one.
+- **Make a complete introduction (AI)** for such a book also gives the tagline, overview and "why choose it" in the book's language, shown under the introduction and in the presentation.
+
+## 📑 Contents pages in more languages
+- When the AI finds units and lessons, it now also recognises French, German and Spanish contents pages and headings (Sommaire, Table des matières, Inhalt, Inhaltsverzeichnis, Índice; Chapitre, Kapitel, Unidad, Lección), as well as Arabic, Urdu and Hindi as before.
+
 # What's new in Knowledge Gate 1.4.88
 
 ## 📖 "About this book" on the book's start screen

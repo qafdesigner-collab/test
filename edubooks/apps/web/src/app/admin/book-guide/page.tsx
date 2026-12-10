@@ -80,7 +80,8 @@ function Guide({ id }: { id: string }) {
         <div className="flex flex-col gap-5 bg-gradient-to-br from-brand-700 via-brand-600 to-brand-500 p-5 text-white sm:flex-row sm:items-center">
           {b.coverUrl ? <img src={`${b.coverUrl}${b.coverUrl.includes('?') ? '&' : '?'}w=320`} alt="" className="h-40 w-auto self-start rounded-lg bg-white shadow-xl sm:self-center" /> : <div className="text-6xl">📚</div>}
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-medium text-white/80">{[b.grade, b.subject, b.curriculum].filter(Boolean).join(' · ')}</div>
+            <div className="text-sm font-medium text-white/80">{[b.grade, b.subject, b.curriculum].filter(Boolean).join(' · ')}
+              {f.language && <span className="ml-2 rounded-full bg-white/15 px-2 py-0.5 text-xs" title={f.language.from === 'pages' ? 'Found from the book’s pages' : f.language.from === 'subject' ? 'From the subject or title' : 'No other language found'}>🌐 {f.language.name}{f.language.code !== 'en' ? ` · ${f.language.native}` : ''}</span>}</div>
             <h2 className="text-2xl font-bold sm:text-3xl">{b.title}</h2>
             {intro?.tagline ? <p className="mt-1 text-white/90">{intro.tagline}</p> : b.description ? <p className="mt-1 line-clamp-2 text-white/90">{b.description}</p> : null}
             {f.edition && <div className="mt-1 text-xs text-white/75">{f.edition.label} · {f.edition.year}{f.edition.status !== 'PUBLISHED' && ' · not published yet'}</div>}
@@ -98,9 +99,9 @@ function Guide({ id }: { id: string }) {
         </div>
       </Card>
 
-      <AboutEditor id={id} about={q.data.about} aiLive={aiLive} />
+      <AboutEditor id={id} about={q.data.about} aiLive={aiLive} lang={f.language} />
 
-      {intro && <Intro intro={intro} />}
+      {intro && <Intro intro={intro} lang={f.language} />}
 
       <section aria-labelledby="pkg-h" className="space-y-3">
         <h3 id="pkg-h" className="text-lg font-semibold text-slate-900">What is in the package</h3>
@@ -148,7 +149,7 @@ function Guide({ id }: { id: string }) {
   );
 }
 
-function Intro({ intro: i }: { intro: any }) {
+function Intro({ intro: i, lang }: { intro: any; lang?: Lang }) {
   return (
     <Card className="space-y-4 p-5">
       <div className="flex items-center gap-2 text-sm font-semibold text-brand-700"><Sparkles className="size-4" />Introduction by the AI</div>
@@ -157,10 +158,17 @@ function Intro({ intro: i }: { intro: any }) {
         <span><span className="text-slate-500">Author:</span> <b>{i.author ?? 'Not printed in the book'}</b></span>
         {i.series && <span><span className="text-slate-500">Series:</span> <b>{i.series}</b></span>}
         {i.audience && <span><span className="text-slate-500">For:</span> <b>{i.audience}</b></span>}
+        {i.level && <span><span className="text-slate-500">Level:</span> <b>{i.level}</b></span>}
       </div>
       {i.standards.length > 0 && <div><div className="mb-1 text-sm font-semibold text-slate-900">Standards</div>
         <ul className="space-y-1.5">{i.standards.map((s: any) => <li key={s.name} className="text-sm"><b>{s.name}</b> <Badge tone={s.fromBook ? 'PUBLISHED' : 'DRAFT'}>{s.fromBook ? 'From the book' : 'Suggested — please confirm'}</Badge>{s.detail && <span className="text-slate-600"> — {s.detail}</span>}</li>)}</ul></div>}
       {i.features.length > 0 && <div><div className="mb-1 text-sm font-semibold text-slate-900">Key features</div><ul className="grid gap-1 text-sm text-slate-700 sm:grid-cols-2">{i.features.map((x: string) => <li key={x}>✓ {x}</li>)}</ul></div>}
+      {i.native && lang && <div dir={lang.rtl ? 'rtl' : 'ltr'} lang={lang.code} className="rounded-xl border border-brand-100 bg-brand-50/50 p-4">
+        <div className="mb-1 text-sm font-semibold text-brand-800" dir="ltr">🌐 In {lang.name} ({lang.native})</div>
+        {i.native.tagline && <p className="font-semibold text-slate-900">{i.native.tagline}</p>}
+        {i.native.overview && <p className="mt-1 text-slate-700">{i.native.overview}</p>}
+        {i.native.whyChoose?.length > 0 && <ul className="mt-2 space-y-1 text-sm text-slate-700">{i.native.whyChoose.map((x: string) => <li key={x}>✓ {x}</li>)}</ul>}
+      </div>}
     </Card>
   );
 }
@@ -197,34 +205,50 @@ function Ask({ id, live }: { id: string; live: boolean }) {
   );
 }
 
-type About = { show: boolean; author: string; introduction: string; learning: string[]; skills: string[]; standards: { name: string; detail: string }[]; showScope: boolean; suggested?: string[]; updatedAt?: string };
+type Std = { name: string; detail: string };
+type Lang = { code: string; name: string; native: string; rtl: boolean; from?: string };
+type Native = { lang: string; name: string; native: string; rtl: boolean; author: string; introduction: string; learning: string[]; skills: string[]; standards: Std[]; level: string };
+type About = { show: boolean; author: string; introduction: string; learning: string[]; skills: string[]; standards: Std[]; showScope: boolean; level?: string; language?: string | null; native?: Native | null; suggested?: string[]; updatedAt?: string };
 const EMPTY: About = { show: true, author: '', introduction: '', learning: [], skills: [], standards: [], showScope: true };
+const LANGS: Lang[] = [
+  { code: 'en', name: 'English', native: 'English', rtl: false }, { code: 'ar', name: 'Arabic', native: 'العربية', rtl: true },
+  { code: 'fr', name: 'French', native: 'Français', rtl: false }, { code: 'de', name: 'German', native: 'Deutsch', rtl: false },
+  { code: 'es', name: 'Spanish', native: 'Español', rtl: false }, { code: 'ur', name: 'Urdu', native: 'اردو', rtl: true }, { code: 'hi', name: 'Hindi', native: 'हिन्दी', rtl: false },
+];
+const stdText = (s: Std[]) => s.map((x) => (x.detail ? `${x.name} — ${x.detail}` : x.name)).join('\n');
+const stdParse = (t: string) => lines(t).map((l) => { const [name, ...rest] = l.split(/\s+[—–-]\s+/); return { name: name.trim(), detail: rest.join(' — ').trim() }; });
+const csv = (t: string) => t.split(/[,،\n]/).map((x) => x.trim()).filter(Boolean);
 const lines = (t: string) => t.split('\n').map((x) => x.replace(/^[\s•\-*]+/, '').trim()).filter(Boolean);
 
 /** "About this book": what teachers, parents and children see on the book's start screen. Admins and editors write it (or let the AI draft it). */
-function AboutEditor({ id, about, aiLive }: { id: string; about: About | null; aiLive: boolean }) {
+function AboutEditor({ id, about, aiLive, lang: found }: { id: string; about: About | null; aiLive: boolean; lang?: Lang }) {
   const me = useMe(); const can = hasRole(me.data, 'PUBLISHER_ADMIN', 'PUBLISHER_EDITOR');
   const qc = useQueryClient(); const toast = useToast();
-  const toForm = (a: About | null) => { const x = a ?? EMPTY; return { show: x.show, showScope: x.showScope !== false, author: x.author, introduction: x.introduction, learning: x.learning.join('\n'), skills: x.skills.join(', '), standards: x.standards.map((s) => (s.detail ? `${s.name} — ${s.detail}` : s.name)).join('\n') }; };
+  const toForm = (a: About | null) => { const x = a ?? EMPTY; const n = x.native;
+    return { show: x.show, showScope: x.showScope !== false, author: x.author, introduction: x.introduction, learning: x.learning.join('\n'), skills: x.skills.join(', '), standards: stdText(x.standards),
+      level: x.level ?? '', language: x.language ?? n?.lang ?? found?.code ?? 'en',
+      nIntro: n?.introduction ?? '', nLearning: n?.learning.join('\n') ?? '', nSkills: n ? n.skills.join(n.rtl ? '، ' : ', ') : '', nStandards: n ? stdText(n.standards) : '', nLevel: n?.level ?? '' }; };
   const [f, setF] = useState(() => toForm(about)); const [suggested, setSuggested] = useState<string[]>([]);
   const [busy, setBusy] = useState<'ai' | 'save' | null>(null);
   useEffect(() => { setF(toForm(about)); setSuggested([]); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const draft = async () => {
     setBusy('ai');
-    try { const r = await api.post<About>(`/guide/books/${id}/about/draft`, {}); setF({ ...toForm(r), show: f.show, showScope: f.showScope }); setSuggested(r.suggested ?? []); toast('The AI has written a draft — check it, then press Save'); }
+    try { const r = await api.post<About>(`/guide/books/${id}/about/draft`, { language: f.language }); setF({ ...toForm(r), show: f.show, showScope: f.showScope, language: f.language }); setSuggested(r.suggested ?? []); toast('The AI has written a draft — check it, then press Save'); }
     catch (e: any) { toast(e.message, 'err'); } finally { setBusy(null); }
   };
   const save = async () => {
     setBusy('save');
     try {
-      const body = { show: f.show, showScope: f.showScope, author: f.author.trim(), introduction: f.introduction.trim(), learning: lines(f.learning), skills: f.skills.split(/[,\n]/).map((x) => x.trim()).filter(Boolean),
-        standards: lines(f.standards).map((l) => { const [name, ...rest] = l.split(/\s+[—–-]\s+/); return { name: name.trim(), detail: rest.join(' — ').trim() }; }) };
+      const body = { show: f.show, showScope: f.showScope, author: f.author.trim(), introduction: f.introduction.trim(), learning: lines(f.learning), skills: csv(f.skills),
+        standards: stdParse(f.standards), level: f.level.trim(), language: f.language,
+        native: f.language !== 'en' ? { lang: f.language, author: f.author.trim(), introduction: f.nIntro.trim(), learning: lines(f.nLearning), skills: csv(f.nSkills), standards: stdParse(f.nStandards), level: f.nLevel.trim() } : null };
       const r = await api.put<About>(`/guide/books/${id}/about`, body);
       qc.setQueryData(['guide', id], (old: any) => (old ? { ...old, about: r } : old)); setSuggested([]);
       toast(r.show ? 'Saved — it now shows on the book\'s start screen' : 'Saved (not shown on the start screen)');
     } catch (e: any) { toast(e.message, 'err'); } finally { setBusy(null); }
   };
   if (!can && !about) return null;
+  const L = LANGS.find((l) => l.code === f.language) ?? LANGS[0];
   return (
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-start gap-3">
@@ -234,20 +258,44 @@ function AboutEditor({ id, about, aiLive }: { id: string; about: About | null; a
         </div>
         {can && <Button variant="secondary" onClick={draft} loading={busy === 'ai'} disabled={!aiLive} title={aiLive ? undefined : 'No AI service is connected'}><Sparkles className="size-4" />Write it with AI</Button>}
       </div>
-      {busy === 'ai' && <p className="text-sm text-brand-700">The AI is reading the book… this can take a minute.</p>}
+      {busy === 'ai' && <p className="text-sm text-brand-700">The AI is reading the book{L.code !== 'en' ? ` in ${L.name} and writing it in English and ${L.name}` : ''}… this can take a minute or two.</p>}
+      <div className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">
+        <label className="flex items-center gap-2 font-medium text-slate-700">🌐 Language of the book
+          <select className="rounded-md border border-slate-300 bg-white px-2 py-1" value={f.language} disabled={!can} onChange={(e) => setF({ ...f, language: e.target.value })}>
+            {LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}{l.code !== 'en' ? ` (${l.native})` : ''}</option>)}</select></label>
+        <span className="text-slate-500">{found && f.language === found.code ? (found.from === 'pages' ? 'Found from the book’s pages.' : found.from === 'subject' ? 'From the subject or title.' : '') : 'Chosen by you.'}
+          {L.code !== 'en' && ` The AI writes it in English and in ${L.name}; readers can switch between them.`}</span>
+      </div>
       <fieldset disabled={!can} className="grid gap-4 lg:grid-cols-2">
         <label className="block text-sm font-medium text-slate-700">Author(s)
           <Input className="mt-1" value={f.author} onChange={(e) => setF({ ...f, author: e.target.value })} placeholder="e.g. Ayesha Khan and the Knowledge Gate team" /></label>
         <label className="block text-sm font-medium text-slate-700">Skills <span className="font-normal text-slate-500">(separated by commas)</span>
           <Input className="mt-1" value={f.skills} onChange={(e) => setF({ ...f, skills: e.target.value })} placeholder="Listening, Speaking, Phonics" /></label>
+        <label className="block text-sm font-medium text-slate-700 lg:col-span-2">Level <span className="font-normal text-slate-500">(optional, e.g. CEFR A1 · Cambridge Pre A1 Starters, or Grade 2 · Common Core)</span>
+          <Input className="mt-1" value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })} /></label>
         <label className="block text-sm font-medium text-slate-700 lg:col-span-2">Introduction
           <Textarea className="mt-1" rows={5} value={f.introduction} onChange={(e) => setF({ ...f, introduction: e.target.value })} /></label>
         <label className="block text-sm font-medium text-slate-700">What children will learn <span className="font-normal text-slate-500">(one per line)</span>
           <Textarea className="mt-1" rows={6} value={f.learning} onChange={(e) => setF({ ...f, learning: e.target.value })} /></label>
         <label className="block text-sm font-medium text-slate-700">Standards used <span className="font-normal text-slate-500">(one per line: name — detail)</span>
           <Textarea className="mt-1" rows={6} value={f.standards} onChange={(e) => setF({ ...f, standards: e.target.value })} />
-          {suggested.length > 0 && <span className="mt-1 block text-xs font-normal text-amber-700">⚠ Suggested by the AI, not printed in the book — please confirm or remove: {suggested.join(', ')}</span>}</label>
+          {suggested.length > 0 && <span className="mt-1 block text-xs font-normal text-amber-700">⚠ The AI’s analysis, not printed in the book — please confirm or remove: {suggested.join(', ')}</span>}</label>
       </fieldset>
+      {L.code !== 'en' && <fieldset disabled={!can} className="space-y-4 rounded-xl border border-brand-100 bg-brand-50/40 p-4">
+        <legend className="px-1 text-sm font-semibold text-brand-800">In {L.name} ({L.native}) <span className="font-normal text-slate-500">— readers can switch between English and {L.name}</span></legend>
+        <div dir={L.rtl ? 'rtl' : 'ltr'} lang={L.code} className="grid gap-4 lg:grid-cols-2">
+          <label className="block text-sm font-medium text-slate-700 lg:col-span-2">Introduction ({L.native})
+            <Textarea className="mt-1" rows={5} value={f.nIntro} onChange={(e) => setF({ ...f, nIntro: e.target.value })} /></label>
+          <label className="block text-sm font-medium text-slate-700">What children will learn ({L.native})
+            <Textarea className="mt-1" rows={6} value={f.nLearning} onChange={(e) => setF({ ...f, nLearning: e.target.value })} /></label>
+          <label className="block text-sm font-medium text-slate-700">Standards ({L.native})
+            <Textarea className="mt-1" rows={6} value={f.nStandards} onChange={(e) => setF({ ...f, nStandards: e.target.value })} /></label>
+          <label className="block text-sm font-medium text-slate-700">Skills ({L.native})
+            <Input className="mt-1" value={f.nSkills} onChange={(e) => setF({ ...f, nSkills: e.target.value })} /></label>
+          <label className="block text-sm font-medium text-slate-700">Level ({L.native})
+            <Input className="mt-1" value={f.nLevel} onChange={(e) => setF({ ...f, nLevel: e.target.value })} /></label>
+        </div>
+      </fieldset>}
       {can && <div className="flex flex-wrap items-center gap-4 border-t border-slate-100 pt-4">
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={f.show} onChange={(e) => setF({ ...f, show: e.target.checked })} />Show on the book’s start screen</label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={f.showScope} onChange={(e) => setF({ ...f, showScope: e.target.checked })} />Show the scope and sequence (units and lessons)</label>

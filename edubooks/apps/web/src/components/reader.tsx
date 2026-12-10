@@ -508,29 +508,52 @@ function PartMenu({ parts, title, onOpen, kid, current, about }: { parts: any[];
 }
 
 /** "About this book" from the publisher: author, introduction, what children learn, standards, skills, scope and sequence. */
-function AboutBook({ about, parts, kid }: { about: any; parts: any[]; kid?: boolean }) {
-  const scope = about.showScope !== false ? parts.filter((c) => c.units?.length) : [];
+/** Headings of "About this book" in the book's own language (English otherwise). */
+const ABOUT_WORDS: Record<string, string[]> = {
+  en: ['About this book', 'Author', 'What children will learn', 'Standards used', 'Skills', 'Level'],
+  ar: ['عن هذا الكتاب', 'المؤلف', 'ماذا سيتعلم الأطفال', 'المعايير المستخدمة', 'المهارات', 'المستوى'],
+  fr: ['À propos de ce livre', 'Auteur', 'Ce que les enfants vont apprendre', 'Référentiels utilisés', 'Compétences', 'Niveau'],
+  de: ['Über dieses Buch', 'Autor', 'Was die Kinder lernen', 'Verwendete Standards', 'Fähigkeiten', 'Niveau'],
+  es: ['Sobre este libro', 'Autor', 'Lo que aprenderán los niños', 'Estándares utilizados', 'Habilidades', 'Nivel'],
+  ur: ['اس کتاب کے بارے میں', 'مصنف', 'بچے کیا سیکھیں گے', 'استعمال شدہ معیارات', 'مہارتیں', 'سطح'],
+  hi: ['इस पुस्तक के बारे में', 'लेखक', 'बच्चे क्या सीखेंगे', 'उपयोग किए गए मानक', 'कौशल', 'स्तर'],
+};
+
+function AboutBook({ about: base, parts, kid }: { about: any; parts: any[]; kid?: boolean }) {
+  const n = base.native; const [inNative, setInNative] = useState(false);
+  const about = inNative && n ? { ...base, ...n, author: n.author || base.author } : base;
+  const W = (inNative && n && ABOUT_WORDS[n.lang]) || ABOUT_WORDS.en;
+  const scope = base.showScope !== false ? parts.filter((c) => c.units?.length) : [];
   const box = 'rounded-3xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm';
   const h = cn('flex items-center gap-2 font-black text-slate-900', kid ? 'text-xl' : 'text-lg');
   if (!about.author && !about.introduction && !about.learning?.length && !about.standards?.length && !about.skills?.length && !scope.length) return null;
+  const rtl = inNative && n?.rtl;
   return (
     <section aria-labelledby="about-book" className="mt-10 space-y-4 text-left">
-      <h2 id="about-book" className={cn('text-center font-black text-slate-900', kid ? 'text-3xl' : 'text-2xl')}>About this book</h2>
-      {(about.author || about.introduction) && <div className={box}>
-        {about.author && <p className="text-sm font-semibold text-slate-600">✍️ Author: <span className="text-slate-900">{about.author}</span></p>}
-        {about.introduction && <div className={cn('space-y-2 leading-relaxed text-slate-700', about.author && 'mt-3', kid ? 'text-lg' : 'text-base')}>{String(about.introduction).split(/\n+/).map((t: string, i: number) => <p key={i}>{t}</p>)}</div>}
+      <h2 id="about-book" className={cn('text-center font-black text-slate-900', kid ? 'text-3xl' : 'text-2xl')} dir={rtl ? 'rtl' : undefined}>{W[0]}</h2>
+      {n && <div role="group" aria-label="Language" className="flex justify-center gap-2">
+        {[[false, 'English'], [true, n.native || n.name]].map(([v, label]) => (
+          <button key={String(v)} type="button" aria-pressed={inNative === v} onClick={() => setInNative(v as boolean)}
+            className={cn('rounded-full px-4 py-1.5 text-sm font-bold ring-1 transition', inNative === v ? 'bg-brand-600 text-white ring-brand-600' : 'bg-white text-slate-700 ring-slate-200 hover:bg-slate-50')}>🌐 {label as string}</button>))}
+      </div>}
+      <div className="space-y-4" dir={rtl ? 'rtl' : undefined} lang={inNative && n ? n.lang : undefined}>
+      {(about.author || about.introduction || about.level) && <div className={cn(box, rtl && 'text-right')}>
+        {about.author && <p className="text-sm font-semibold text-slate-600">✍️ {W[1]}: <span className="text-slate-900">{about.author}</span></p>}
+        {about.level && <p className={cn('text-sm font-semibold text-slate-600', about.author && 'mt-1')}>📶 {W[5]}: <span className="text-slate-900">{about.level}</span></p>}
+        {about.introduction && <div className={cn('space-y-2 leading-relaxed text-slate-700', (about.author || about.level) && 'mt-3', kid ? 'text-lg' : 'text-base')}>{String(about.introduction).split(/\n+/).map((t: string, i: number) => <p key={i}>{t}</p>)}</div>}
       </div>}
       <div className="grid gap-4 md:grid-cols-2">
-        {about.learning?.length > 0 && <div className={box}>
-          <h3 className={h}>🌱 What children will learn</h3>
+        {about.learning?.length > 0 && <div className={cn(box, rtl && 'text-right')}>
+          <h3 className={h}>🌱 {W[2]}</h3>
           <ul className="mt-3 space-y-2">{about.learning.map((t: string) => <li key={t} className="flex gap-2 text-slate-700"><span aria-hidden className="text-emerald-600">✔</span><span>{t}</span></li>)}</ul>
         </div>}
-        {(about.standards?.length > 0 || about.skills?.length > 0) && <div className={box}>
-          {about.standards?.length > 0 && <><h3 className={h}>🎯 Standards used</h3>
+        {(about.standards?.length > 0 || about.skills?.length > 0) && <div className={cn(box, rtl && 'text-right')}>
+          {about.standards?.length > 0 && <><h3 className={h}>🎯 {W[3]}</h3>
             <ul className="mt-3 space-y-2">{about.standards.map((x: any) => <li key={x.name} className="text-slate-700"><b className="text-slate-900">{x.name}</b>{x.detail && <span className="text-slate-600"> — {x.detail}</span>}</li>)}</ul></>}
-          {about.skills?.length > 0 && <><h3 className={cn(h, about.standards?.length > 0 && 'mt-5')}>🧩 Skills</h3>
+          {about.skills?.length > 0 && <><h3 className={cn(h, about.standards?.length > 0 && 'mt-5')}>🧩 {W[4]}</h3>
             <div className="mt-3 flex flex-wrap gap-2">{about.skills.map((x: string) => <span key={x} className="rounded-full bg-brand-50 px-3 py-1 text-sm font-semibold text-brand-800">{x}</span>)}</div></>}
         </div>}
+      </div>
       </div>
       {scope.length > 0 && <div className={box}>
         <h3 className={h}>🗺️ Scope and sequence</h3>

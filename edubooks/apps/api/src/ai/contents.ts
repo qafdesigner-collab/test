@@ -16,8 +16,8 @@ const num = (s: string) => {
   return /^\d+$/.test(d) ? Number(d) : WORDS[d.toLowerCase()] ?? NaN;
 };
 const N = '(\\d{1,2}|[٠-٩]{1,2}|[۰-۹]{1,2}|[०-९]{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)';
-const UNIT = new RegExp(`(?:^|[\\s|/])(unit|chapter|module|theme|الوحدة|وحدة|یونٹ|باب|इकाई|अध्याय|unité|einheit)\\s*[:#.\\-–]?\\s*${N}(?![\\p{L}\\p{N}])\\s*[:.\\-–]?\\s*([^\\n|/]{0,60})`, 'iu');
-const LESSON = new RegExp(`(?:^|[\\s|/])(lesson|topic|الدرس|درس|سبق|पाठ|leçon|lektion)\\s*[:#.\\-–]?\\s*${N}(?![\\p{L}\\p{N}])\\s*[:.\\-–]?\\s*([^\\n|/]{0,60})`, 'iu');
+const UNIT = new RegExp(`(?:^|[\\s|/])(unit|chapter|module|theme|الوحدة|وحدة|یونٹ|باب|इकाई|अध्याय|unité|chapitre|einheit|kapitel|unidad)\\s*[:#.\\-–]?\\s*${N}(?![\\p{L}\\p{N}])\\s*[:.\\-–]?\\s*([^\\n|/]{0,60})`, 'iu');
+const LESSON = new RegExp(`(?:^|[\\s|/])(lesson|topic|الدرس|درس|سبق|पाठ|leçon|lektion|lección)\\s*[:#.\\-–]?\\s*${N}(?![\\p{L}\\p{N}])\\s*[:.\\-–]?\\s*([^\\n|/]{0,60})`, 'iu');
 const clean = (t: string) => t.replace(/\s{2,}.*$/, '').replace(/[.…·_\-–\s\d]+$/, '').trim().slice(0, 80);
 /** the first lines of a page, where headings are */
 export const headOf = (text: string, chars = 220) => text.split(/\n+/).map((l) => l.trim()).filter(Boolean).slice(0, 6).join(' | ').replace(/\s+/g, ' ').slice(0, chars);
@@ -28,7 +28,7 @@ export function fromHeadings(pages: { page: number; text: string }[], partTitle:
     const all = p.text.slice(0, 3000);
     // a contents page lists many units / lessons: it is not where they begin
     const many = (all.match(new RegExp(UNIT.source, 'giu'))?.length ?? 0) + (all.match(new RegExp(LESSON.source, 'giu'))?.length ?? 0);
-    if (many >= 4 || /^\s*(contents|table of contents|index|فهرس|المحتويات|فہرست|विषय[- ]?सूची)\b/i.test(headOf(p.text, 80))) continue;
+    if (many >= 4 || /^\s*(contents|table of contents|index|sommaire|table des matières|inhalt|inhaltsverzeichnis|índice|contenido|فهرس|المحتويات|فہرست|विषय[- ]?सूची)\b/i.test(headOf(p.text, 80))) continue;
     const head = headOf(p.text);
     const u = UNIT.exec(head);
     if (u) { const n = num(u[2]); if (n && !seenU.has(n)) { seenU.add(n); units.push({ number: n, title: clean(u[3]) || `Unit ${n}`, page: p.page, lessons: [] }); } }
@@ -66,7 +66,7 @@ export const norm = (s: string) => String(s ?? '').toLowerCase().normalize('NFKD
 /** a contents page: titled so, or listing many units / lessons, or many lines ending in a page number */
 export function isTocPage(text: string) {
   const t = text.slice(0, 4000);
-  if (/^\s*(contents|table of contents|index|scope and sequence|فهرس|المحتويات|فہرست|विषय[- ]?सूची|अनुक्रमणिका)\b/im.test(t.split(/\n+/).slice(0, 4).join('\n'))) return true;
+  if (/^\s*(contents|table of contents|index|scope and sequence|sommaire|table des matières|inhalt|inhaltsverzeichnis|índice|contenido|فهرس|المحتويات|فہرست|विषय[- ]?सूची|अनुक्रमणिका)\b/im.test(t.split(/\n+/).slice(0, 4).join('\n'))) return true;
   const many = (t.match(new RegExp(UNIT.source, 'giu'))?.length ?? 0) + (t.match(new RegExp(LESSON.source, 'giu'))?.length ?? 0);
   const numbered = t.split(/\n+/).filter((l) => /\p{L}{3}/u.test(l) && /^.{3,90}?(?:\s|[.…·_]{2,}|\s[\-–]\s?)\d{1,3}\s*$/u.test(l.trim())).length;
   return many >= 4 || numbered >= 6;

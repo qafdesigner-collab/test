@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Injectable, Logger, NotFoundException, Param, ParseUUIDPipe, Post, Put, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsArray, IsIn, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { IsArray, IsIn, IsObject, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
 import { sql } from 'drizzle-orm';
 import { Roles } from '../common/decorators';
 import { DbService } from '../db/db.service';
@@ -10,6 +10,7 @@ import { AiProviderService } from './provider.service';
 import { RetrievalService } from './retrieval.service';
 import { parseJson } from './tasks';
 import { AiUnavailableError } from './providers/types';
+import { BookLang, detectLanguage, langOf, standardsGuide, subjectKind } from './book-language';
 
 /**
  * Sales → Book guide. Everything about one book, gathered from the platform (no AI needed): its parts (student book,
@@ -41,7 +42,20 @@ export function cleanIntro(j: any) {
     skills: list(j?.skills, 10, 160), features: list(j?.features, 10, 240), teacherSupport: str(j?.teacherSupport, 700), assessment: str(j?.assessment, 600),
     digital: str(j?.digital, 600), whyChoose: list(j?.whyChoose, 6, 240),
     unitHighlights: (Array.isArray(j?.unitHighlights) ? j.unitHighlights : []).slice(0, 16).map((u: any) => ({ unit: str(u?.unit, 160), summary: str(u?.summary, 300) })).filter((u: any) => u.unit),
+    level: str(j?.level, 200),
+    native: j?.native && typeof j.native === 'object' && (str(j.native.overview) || str(j.native.tagline))
+      ? { tagline: str(j.native.tagline, 200), overview: str(j.native.overview, 1600), whyChoose: list(j.native.whyChoose, 6, 300) } : null,
   };
+}
+
+const cleanStandards = (v: unknown) => (Array.isArray(v) ? v : []).slice(0, 10).map((x: any) => ({ name: str(x?.name, 160), detail: str(x?.detail, 400) })).filter((x: any) => x.name);
+
+/** The book-language version of "About this book" (for a book that is not in English). */
+export function cleanNative(j: any, lang: BookLang | null) {
+  if (!lang || lang.code === 'en' || !j || typeof j !== 'object') return null;
+  const n = { lang: lang.code, name: lang.name, native: lang.native, rtl: lang.rtl, author: str(j.author, 300), introduction: str(j.introduction, 3000),
+    learning: list(j.learning, 12, 300), skills: list(j.skills, 12, 120), standards: cleanStandards(j.standards), level: str(j.level, 200) };
+  return n.introduction || n.learning.length ? n : null;
 }
 
 /** "About this book" as shown on the book's start screen, cleaned. */
@@ -49,8 +63,11 @@ export function cleanAbout(j: any) {
   return {
     show: j?.show === true, author: str(j?.author, 300), introduction: str(j?.introduction, 3000),
     learning: list(j?.learning, 12, 300), skills: list(j?.skills, 12, 120),
-    standards: (Array.isArray(j?.standards) ? j.standards : []).slice(0, 10).map((x: any) => ({ name: str(x?.name, 160), detail: str(x?.detail, 400) })).filter((x: any) => x.name),
+    standards: cleanStandards(j?.standards),
     showScope: j?.showScope !== false,
+    level: str(j?.level, 200),
+    language: langOf(j?.language)?.code ?? null,
+    native: cleanNative(j?.native, langOf(j?.native?.lang ?? j?.language)),
   };
 }
 
@@ -62,7 +79,11 @@ export class AboutDto {
   @IsOptional() @IsArray() skills?: string[];
   @IsOptional() @IsArray() standards?: { name: string; detail: string }[];
   @IsOptional() showScope?: boolean;
+  @IsOptional() @IsString() @MaxLength(200) level?: string;
+  @IsOptional() @IsString() @MaxLength(8) language?: string;
+  @IsOptional() @IsObject() native?: Record<string, unknown> | null;
 }
+class DraftDto { @IsOptional() @IsString() @MaxLength(8) language?: string; }
 
 @Injectable()
 export class BookGuideService {
@@ -107,12 +128,18 @@ export class BookGuideService {
       WHERE NOT p.archived AND (p.package_id = ${packageId} OR EXISTS (SELECT 1 FROM bundle_items bi JOIN book_editions e ON e.id = bi.edition_id
         WHERE bi.product_version_id = v.id AND e.package_id = ${packageId}))
       ORDER BY p.kind DESC, p.name LIMIT 20`);
+    // the book's language: from the subject or title, else from its pages
+    const [sample] = ed ? await this.rows(sql`SELECT left(string_agg(t, ' '), 20000) AS text FROM (SELECT regexp_replace(p.text_content, '\\s+', ' ', 'g') AS t
+        FROM book_pages p JOIN book_components c ON c.id = p.component_id WHERE c.edition_id = ${ed.id} AND length(p.text_content) > 40
+        ORDER BY (c.type = 'STUDENT_BOOK') DESC, c.sort, p.page_number LIMIT 40) s`) : [{ text: '' }];
+    const language = detectLanguage(b.subject, b.title, sample?.text ?? '');
+    const kind = subjectKind(b.subject);
     const scope = parts.filter((p) => p.units > 0).map((p) => ({ part: p.title, type: p.type, units: units.filter((u) => u.componentId === p.id).map(({ componentId, ...u }) => u) }));
     return {
       book: { ...b, coverUrl: b.hasCover ? `/api/covers/${b.id}${b.coverVersion ? `?v=${b.coverVersion}` : ''}` : null },
       edition: ed ?? null,
       parts: parts.map((p) => ({ ...p, label: PART_LABEL[p.type] ?? p.type })),
-      scope, resources, games: Number(games), products,
+      scope, resources, games: Number(games), products, language, kind,
       totals: { parts: parts.length, pages: parts.reduce((n, p) => n + (p.pages ?? 0), 0), units: units.length, lessons: units.reduce((n, u) => n + u.lessons.length, 0),
         resources: resources.reduce((n, r) => n + r.n, 0), games: Number(games) },
     };
@@ -132,7 +159,8 @@ export class BookGuideService {
   /** The facts as plain text for the AI (short, readable). */
   private factsText(f: Awaited<ReturnType<BookGuideService['facts']>>) {
     const b = f.book; const L: string[] = [];
-    L.push(`Title: ${b.title}`, `Grade: ${b.grade}${b.stage ? ` (${b.stage})` : ''}`, `Subject: ${b.subject}`);
+    L.push(`Title: ${b.title}`, `Grade: ${b.grade}${b.stage ? ` (${b.stage})` : ''}`, `Subject: ${b.subject}`,
+      `Language of the book: ${f.language.name}${f.language.code !== 'en' ? ` (${f.language.native})` : ''}`);
     if (b.curriculum) L.push(`Curriculum / series group: ${b.curriculum}${b.curriculumInfo ? ` — ${b.curriculumInfo}` : ''}`);
     if (b.description) L.push(`Publisher's description: ${b.description}`);
     if (f.edition) L.push(`Edition: ${f.edition.label} (${f.edition.year})${f.edition.notes ? ` — ${f.edition.notes}` : ''}`);
@@ -171,6 +199,10 @@ export class BookGuideService {
       'You help the sales team of an educational publisher answer questions about one of its books for schools, principals, coordinators and parents.',
       'Answer ONLY from the BOOK FACTS and the BOOK PAGES given. If something (for example the author or a standard) is not there, say plainly that it is not stated in the book and suggest asking the editorial team. Never invent names, numbers or standards.',
       'Be clear and persuasive but honest. Use short paragraphs and bullet lists. Answer in the language of the question.',
+      `The book is written in ${f.language.name}. Read its pages in ${f.language.name}; when you quote the book, quote it in ${f.language.name} and give the English meaning.`,
+      'For questions about standards or levels: compare the units and lessons with the frameworks below, name only those the content really matches (with the units that show it), '
+        + 'estimate the level where a framework has levels (for example CEFR A1), and say clearly whether the book itself prints the standard or it is your analysis.',
+      standardsGuide(f.language, f.kind, f.book.grade),
     ].join('\n');
     const history = (d.history ?? []).slice(-8).map((h) => `${h.role === 'user' ? 'Sales person' : 'Assistant'}: ${h.text.slice(0, 2500)}`).join('\n\n');
     const user = `BOOK FACTS:\n${this.factsText(f)}\n\nBOOK PAGES (title pages, introductions):\n${front || '(none read yet)'}\n\n`
@@ -205,24 +237,33 @@ export class BookGuideService {
   }
 
   /** The AI drafts "About this book" from the book's facts and pages; nothing is saved until the publisher saves it. */
-  async draftAbout(packageId: string) {
+  async draftAbout(packageId: string, d: DraftDto = {}) {
     const f = await this.facts(packageId); const provider = await this.live();
+    const lang = langOf(d.language) ?? f.language;
     const front = f.edition ? await this.frontPages(f.edition.id, 9000) : '';
-    const system = 'You write the "About this book" section that teachers, parents and children see when they open a school book. Reply with JSON only.';
+    const both = lang.code !== 'en';
+    const system = 'You write the "About this book" section that teachers, parents and children see when they open a school book. You read books in any language '
+      + '(English, Arabic, French, German, Urdu…) and know school curricula and learning standards well. Reply with JSON only.';
     const user = `BOOK FACTS:\n${this.factsText(f)}\n\nBOOK PAGES (title pages, credits, introductions, contents):\n${front || '(none read yet)'}\n\n`
       + 'TASK: Write "About this book" using ONLY the facts and pages above. '
       + 'author: the author(s) / editors exactly as printed in the pages, else an empty string (never guess a name). '
       + 'introduction: 2 short, warm paragraphs for teachers and parents: what the book is, how it teaches and what is in the package. '
       + 'learning: 5–8 short points on what a child will learn and how the child will improve by using this book (skills, knowledge, confidence, habits), based on the units and lessons. '
-      + 'standards: the learning standards, curriculum frameworks or approaches the book follows, with one line each; name only ones printed in the pages or facts, '
-      + 'and add at most 2 likely ones with "fromBook": false. skills: up to 8 one-to-three-word skills.\n'
-      + 'Reply as JSON: {"author": string, "introduction": string, "learning": [string], "standards": [{"name": string, "detail": string, "fromBook": boolean}], "skills": [string]}';
+      + `The book is written in ${lang.name}${both ? ` (${lang.native})` : ''}: read it in that language.\n${standardsGuide(lang, f.kind, f.book.grade)}\n`
+      + 'standards: up to 6 learning standards, curriculum frameworks or approaches the book follows, one line each saying what in the book matches it (which units or skills). '
+      + 'Use "fromBook": true only for ones printed in the pages or facts; others are your analysis from the frameworks above, with "fromBook": false. '
+      + 'level: the level the book matches where a framework has levels (for example "CEFR A1 · Cambridge Pre A1 Starters" or "Grade 2 · Common Core"), else an empty string. '
+      + 'skills: up to 8 one-to-three-word skills. Write all of these in English.\n'
+      + (both ? `native: the same "About this book" written in ${lang.name} (${lang.native}) for teachers, parents and children who read ${lang.name}: `
+        + 'introduction, learning, skills, standards (framework names may stay as they are known, with the detail in that language) and level.\n' : '')
+      + 'Reply as JSON: {"author": string, "introduction": string, "learning": [string], "standards": [{"name": string, "detail": string, "fromBook": boolean}], "skills": [string], "level": string'
+      + (both ? ', "native": {"introduction": string, "learning": [string], "standards": [{"name": string, "detail": string}], "skills": [string], "level": string}}' : '}');
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const res = await provider.generate({ system, user, maxTokens: 3000, json: true });
+        const res = await provider.generate({ system, user, maxTokens: both ? 6000 : 3000, json: true, timeoutMs: 180_000 });
         if (res.refused) throw new UnprocessableEntityException('The AI declined this request.');
         const j = parseJson(res.text);
-        const about = cleanAbout({ ...j, show: true });
+        const about = cleanAbout({ ...j, show: true, language: lang.code, native: both && j?.native ? { ...j.native, author: j.native.author || j?.author, lang: lang.code } : null });
         const suggested = (Array.isArray(j?.standards) ? j.standards : []).filter((x: any) => x?.fromBook === false).map((x: any) => str(x?.name, 160)).filter(Boolean);
         if (about.introduction || about.learning.length) return { ...about, suggested };
       } catch (e: any) {
@@ -237,22 +278,30 @@ export class BookGuideService {
   async introduce(packageId: string) {
     const f = await this.facts(packageId); const provider = await this.live();
     const front = f.edition ? await this.frontPages(f.edition.id) : '';
-    const system = 'You write complete, attractive and accurate introductions of school books for an educational publisher\'s sales presentations. Reply with JSON only.';
+    const lang = f.language; const both = lang.code !== 'en';
+    const system = 'You write complete, attractive and accurate introductions of school books for an educational publisher\'s sales presentations. You read books in any language '
+      + '(English, Arabic, French, German, Urdu…) and know school curricula and learning standards well. Reply with JSON only.';
     const user = `BOOK FACTS:\n${this.factsText(f)}\n\nBOOK PAGES (title pages, credits, introductions, contents):\n${front || '(none read yet)'}\n\n`
       + 'TASK: Write a complete introduction of this book package for schools. Use ONLY the facts and pages above. '
       + 'author / series: only if printed in the pages, else null. standards: learning standards, curriculum frameworks or approaches the book follows; '
       + 'set "fromBook": true only when the pages or facts name it; you may add up to 3 likely alignments with "fromBook": false (they are shown as "suggested, please confirm"). '
       + 'unitHighlights: one short line for each unit of the main book (what children learn). Write in English, warm and professional.\n'
+      + `The book is written in ${lang.name}${both ? ` (${lang.native})` : ''}: read it in that language.\n${standardsGuide(lang, f.kind, f.book.grade)}\n`
+      + 'For each standard, "detail" says what in the book matches it (which units or skills). level: the level the book matches where a framework has levels '
+      + '(for example "CEFR A1 · DELF Prim A1" or "Grade 3 · Common Core"), else an empty string.\n'
+      + (both ? `native: tagline, overview and whyChoose also written in ${lang.name} (${lang.native}), for schools that read ${lang.name}.\n` : '')
       + 'Reply as JSON: {"tagline": string, "overview": string, "author": string|null, "series": string|null, "audience": string, "approach": string, '
       + '"standards": [{"name": string, "detail": string, "fromBook": boolean}], "skills": [string], "features": [string], "teacherSupport": string, '
-      + '"assessment": string, "digital": string, "whyChoose": [string], "unitHighlights": [{"unit": string, "summary": string}]}';
+      + '"assessment": string, "digital": string, "whyChoose": [string], "unitHighlights": [{"unit": string, "summary": string}], "level": string'
+      + (both ? ', "native": {"tagline": string, "overview": string, "whyChoose": [string]}}' : '}');
     let intro: ReturnType<typeof cleanIntro> | null = null;
     for (let attempt = 0; attempt < 2 && !intro; attempt++) {
       try {
-        const res = await provider.generate({ system, user, maxTokens: 4000, json: true });
+        const res = await provider.generate({ system, user, maxTokens: both ? 6500 : 4000, json: true, timeoutMs: 180_000 });
         if (res.refused) throw new UnprocessableEntityException('The AI declined this request.');
         const j = cleanIntro(parseJson(res.text));
-        if (j.overview || j.features.length) intro = j;
+        if (!both) j.native = null;
+        if (j.overview || j.features.length) intro = { ...j, language: lang.code } as any;
       } catch (e: any) {
         if (e instanceof UnprocessableEntityException) throw e;
         if (e instanceof AiUnavailableError || attempt === 1) { this.log.warn(`Book introduction failed: ${e.message}`); throw new ServiceUnavailableException(e instanceof AiUnavailableError ? e.message : 'The AI could not write the introduction. Please try again.'); }
@@ -275,6 +324,6 @@ export class BookGuideController {
   @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'PUBLISHER_SALES') @Get('books/:id') get(@Param('id', ParseUUIDPipe) id: string) { return this.svc.get(id); }
   @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'PUBLISHER_SALES') @Post('books/:id/ask') @HttpCode(200) ask(@Param('id', ParseUUIDPipe) id: string, @Body() d: AskDto) { return this.svc.ask(id, d); }
   @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Put('books/:id/about') saveAbout(@Param('id', ParseUUIDPipe) id: string, @Body() d: AboutDto) { return this.svc.saveAbout(id, d); }
-  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Post('books/:id/about/draft') @HttpCode(200) draftAbout(@Param('id', ParseUUIDPipe) id: string) { return this.svc.draftAbout(id); }
+  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Post('books/:id/about/draft') @HttpCode(200) draftAbout(@Param('id', ParseUUIDPipe) id: string, @Body() d: DraftDto) { return this.svc.draftAbout(id, d ?? {}); }
   @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'PUBLISHER_SALES') @Post('books/:id/introduction') @HttpCode(200) introduce(@Param('id', ParseUUIDPipe) id: string) { return this.svc.introduce(id); }
 }

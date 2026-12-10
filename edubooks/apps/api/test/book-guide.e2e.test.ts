@@ -21,7 +21,9 @@ beforeAll(async () => {
     req.on('end', () => {
       if (req.url?.endsWith('/models')) { res.end(JSON.stringify({ data: [{ id: 'test-model' }] })); return; }
       const j = JSON.parse(body); calls.push(j);
-      const content = j.response_format && /About this book/.test(j.messages[0].content) ? JSON.stringify(about) : j.response_format ? JSON.stringify(intro) : 'The author is Ayesha Khan (title page).';
+      const user = String(j.messages[j.messages.length - 1]?.content ?? '');
+      const aboutJ = /"native"/.test(user) ? { ...about, level: 'CEFR A1', native: { introduction: 'Un cours joyeux.', learning: ['Lire des mots courts'], skills: ['Lecture'], standards: [{ name: 'CECRL A1', detail: 'Unités 1 à 4' }], level: 'CECRL A1' } } : about;
+      const content = j.response_format && /About this book/.test(j.messages[0].content) ? JSON.stringify(aboutJ) : j.response_format ? JSON.stringify(intro) : 'The author is Ayesha Khan (title page).';
       res.end(JSON.stringify({ model: 'test-model', choices: [{ message: { content } }], usage: { prompt_tokens: 100, completion_tokens: 50 } }));
     });
   });
@@ -97,6 +99,30 @@ describe('Sales → Book guide', () => {
     // hidden: readers no longer see it
     expect((await admin.put(`/api/guide/books/${book.id}/about`).send({ ...body, show: false })).status).toBe(200);
     expect((await teacher.get(`/api/reader/editions/${ed}`)).body.about).toBeNull();
+    await admin.put(`/api/guide/books/${book.id}/about`).send({ show: false });
+  });
+
+  it('knows the book\'s language and the standards to compare it with; a book in another language gets English and its own language', async () => {
+    const g = (await sales.get(`/api/guide/books/${book.id}`)).body;
+    expect(g.facts.language).toMatchObject({ code: 'en', name: 'English' }); expect(g.facts.kind).toBe('language');
+    await sales.post(`/api/guide/books/${book.id}/ask`).send({ question: 'Which standards does it follow?' });
+    const askSys = calls[calls.length - 1].messages[0].content;
+    expect(askSys).toMatch(/Cambridge English/); expect(askSys).toMatch(/written in English/);
+    // the editor says the book is in French: the AI reads it as French, compares it with French frameworks and writes both languages
+    const d = await admin.post(`/api/guide/books/${book.id}/about/draft`).send({ language: 'fr' });
+    expect(d.status).toBe(200);
+    const user = calls[calls.length - 1].messages[1].content;
+    expect(user).toMatch(/DELF Prim/); expect(user).toMatch(/written in French \(Français\)/); expect(user).toContain('"native"');
+    expect(d.body).toMatchObject({ language: 'fr', level: 'CEFR A1', native: { lang: 'fr', name: 'French', native: 'Français', rtl: false, introduction: 'Un cours joyeux.', author: 'Ayesha Khan', level: 'CECRL A1' } });
+    const { suggested: _s, ...body } = d.body;
+    expect((await admin.put(`/api/guide/books/${book.id}/about`).send(body)).status).toBe(200);
+    const ed = (await teacher.get('/api/teacher/books')).body.find((b: any) => b.title === 'KG English').editionId;
+    const r = (await teacher.get(`/api/reader/editions/${ed}`)).body.about;
+    expect(r).toMatchObject({ language: 'fr', level: 'CEFR A1', native: { lang: 'fr', learning: ['Lire des mots courts'], standards: [{ name: 'CECRL A1', detail: 'Unités 1 à 4' }] } });
+    // an English draft has no second language
+    const en = await admin.post(`/api/guide/books/${book.id}/about/draft`).send({});
+    expect(en.body).toMatchObject({ language: 'en', native: null });
+    expect(calls[calls.length - 1].messages[1].content).not.toContain('"native"');
     await admin.put(`/api/guide/books/${book.id}/about`).send({ show: false });
   });
 });
