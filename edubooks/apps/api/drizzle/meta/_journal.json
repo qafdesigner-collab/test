@@ -729,6 +729,13 @@
       "when": 1799683200000,
       "tag": "0103_grading",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1799856000000,
+      "tag": "0104_seating",
+      "breakpoints": true
     }
   ]
 }

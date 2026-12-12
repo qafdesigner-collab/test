@@ -1,4 +1,5 @@
 'use client';
+import { MySeat } from '@/components/seating';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { PageLoader, cn } from '@/components/ui';
@@ -25,6 +26,7 @@ export default function Me() {
       </div>
       <section className="rounded-[2rem] bg-white p-6 shadow-sm"><h2 className="mb-4 text-2xl font-black">{t('📅 This week')}</h2>
         <div className="flex justify-between gap-2">{week.map((d) => <div key={d.k} className="flex flex-col items-center gap-1"><span className={cn('grid size-12 place-items-center rounded-full text-2xl', d.on ? 'bg-emerald-400' : 'bg-slate-100')}>{d.on ? '⭐' : ''}</span><span className="font-black text-slate-500">{d.day}</span></div>)}</div></section>
+      <MySeat />
       <section><h2 className="mb-4 text-2xl font-black text-slate-800">{t('🏅 Badges')}</h2>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">{a.badges.map((b: any) => (
           <div key={b.key} className={cn('rounded-[2rem] p-4 text-center shadow-sm', b.earnedAt ? 'bg-white' : 'bg-white/50')}>

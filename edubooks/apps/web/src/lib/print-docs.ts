@@ -324,3 +324,20 @@ export function printMarksSheet(d: { school?: string; className?: string; classS
     <div class="sign"><div>Class teacher</div><div>Principal</div><div>Date</div></div></section>`;
   return openDoc(`${cls}${d.term ? ` ${d.term}` : ''} — marks sheet`, css, body, wide);
 }
+
+/** A seating plan on one landscape page, with the students who have no seat yet. */
+export function printSeatingPlan(d: { title: string; className?: string; svg: string; students: { name: string; seated: boolean }[] }, brand: Branding) {
+  const p = palette(brand.primaryColor);
+  const missing = d.students.filter((s) => !s.seated);
+  const css = `.sheet{padding:10mm 12mm;display:flex;flex-direction:column}
+    .top{display:flex;align-items:center;gap:4mm;border-bottom:2.5px solid ${p[600]};padding-bottom:2.5mm} .logo{height:12mm;max-width:40mm;object-fit:contain} .logo-txt{font-size:26px}
+    .top h1{margin:0;font-size:18px;color:${p[800]}} .top .sub{color:#475569;font-size:12px} .kind{margin-left:auto;text-align:right;font-size:12px;color:#475569}
+    .plan{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding-top:3mm} .plan svg{max-width:100%;max-height:100%;width:auto;height:100%}
+    .miss{font-size:11px;color:#92400e;margin-top:2mm}`;
+  const body = `<div class="bar"><button onclick="print()">Print</button></div><div class="sheet">
+    <div class="top">${brandHead(brand)}<div><h1>${esc(d.title)}</h1><div class="sub">${esc(brand.name ?? '')}${d.className ? ` · ${esc(d.className)}` : ''}</div></div>
+      <div class="kind"><b>Seating plan</b><br>${d.students.length - missing.length} of ${d.students.length} students seated<br>${today()}</div></div>
+    <div class="plan">${d.svg}</div>
+    ${missing.length ? `<div class="miss">Without a seat: ${missing.map((s) => esc(s.name)).join(', ')}</div>` : ''}</div>`;
+  return openDoc(`${d.title} — seating plan`, css, body, true);
+}

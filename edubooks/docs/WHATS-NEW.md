@@ -1,3 +1,21 @@
+# What's new in Knowledge Gate 1.4.94
+
+## 🪑 Seating plans you draw yourself
+New page **Seating plans** for teachers and school admins.
+- **Draw your classroom:** the room is a rectangle; drag its corner (or type metres) to make it the size of your room.
+- **Drag and drop:** desks for 1 to 4, long tables, square and round tables, the teacher’s desk, the board, door, window, cupboard, book shelf, plant and labels. Drag them in from the toolbox, move them, turn them with the round handle (or 90° / 45° buttons), resize them with the square handle, and choose how many seats a table has.
+- **Seat the students:** drag a name onto a seat, or tap the name and then the seat (good on phones and tablets). Drag a seated student to another seat to swap, or back to the list to free the seat. **Fill A–Z** and **Mix** seat everyone at once.
+- **Start from a ready-made layout:** rows of pairs, single desks (for tests), group tables, round tables, a U shape or an empty room, made for the number of students in the class. Every new plan starts from one, with the students already seated A to Z.
+- **Undo and redo**, keyboard keys (arrows, R to turn, Delete, Ctrl+D to copy, Ctrl+S to save) and **Print** (one landscape page).
+- **Saved in the teacher’s account:** each teacher keeps their own plans (for example one for the lab). The **class plan** (★) is the class’s seating; students see their seat in yellow under **My Stars → My seat**.
+- The demo school has a sample plan to look at.
+
+## 👩‍🏫 Class teacher
+- The school admin chooses a **class teacher** for each class (Classes → the class → Class teacher). The class list shows who it is.
+- The class teacher looks after the class, as the school admin does: enrols and removes students, chooses the class’s other teachers, sees every teacher’s seating plans of the class, can change them and chooses the class plan.
+- Teachers see **Class teacher** on their class, and the class page shows the class’s students and teachers to manage.
+- School admins see every class’s class teacher and class seating plan on **Seating plans**, and can open and change any of them.
+
 # What's new in Knowledge Gate 1.4.93
 
 ## 📘 A guide for grading

@@ -19,6 +19,7 @@ class UpdateClassDto {
 }
 class TeacherRef { @IsUUID() userId: string; @IsOptional() @IsUUID() subjectId?: string | null; }
 class TeachersDto { @IsArray() @ArrayMaxSize(30) @ValidateNested({ each: true }) @Type(() => TeacherRef) teachers: TeacherRef[]; }
+class ClassTeacherDto { @IsOptional() @IsUUID() userId?: string | null; }
 class EnrolDto { @IsArray() @ArrayMaxSize(500) @IsUUID('all', { each: true }) studentIds: string[]; }
 const Id = () => new ParseUUIDPipe();
 
@@ -28,11 +29,14 @@ export class ClassesController {
   constructor(private readonly svc: ClassesService) {}
   @Roles('SCHOOL_ADMIN', 'TEACHER') @Get() list(@Query('academicYearId') ay?: string, @Query('mine') mine?: string) { return this.svc.list({ academicYearId: ay || undefined, mine: mine === 'true' }); }
   @Roles('SCHOOL_ADMIN', 'TEACHER') @Get('options') async options() { return { grades: await this.svc.grades(), subjects: await this.svc.subjects() }; }
+  @Roles('SCHOOL_ADMIN', 'TEACHER') @Get('staff') staff() { return this.svc.staff(); }
   @Roles('SCHOOL_ADMIN', 'TEACHER') @Get(':id') get(@Param('id', Id()) id: string) { return this.svc.get(id); }
   @Roles('SCHOOL_ADMIN') @Post() create(@Body() d: CreateClassDto) { return this.svc.create(d); }
   @Roles('SCHOOL_ADMIN') @Patch(':id') update(@Param('id', Id()) id: string, @Body() d: UpdateClassDto) { return this.svc.update(id, d); }
-  @Roles('SCHOOL_ADMIN') @Post(':id/teachers') teachers(@Param('id', Id()) id: string, @Body() d: TeachersDto) { return this.svc.setTeachers(id, d.teachers); }
-  @Roles('SCHOOL_ADMIN') @Get(':id/unplaced') unplaced(@Param('id', Id()) id: string) { return this.svc.unplaced(id); }
-  @Roles('SCHOOL_ADMIN') @Post(':id/students') enrol(@Param('id', Id()) id: string, @Body() d: EnrolDto) { return this.svc.enrol(id, d.studentIds); }
-  @Roles('SCHOOL_ADMIN') @Delete(':id/students/:studentId') unenrol(@Param('id', Id()) id: string, @Param('studentId', Id()) s: string) { return this.svc.unenrol(id, s); }
+  @Roles('SCHOOL_ADMIN') @Post(':id/class-teacher') classTeacher(@Param('id', Id()) id: string, @Body() d: ClassTeacherDto) { return this.svc.setClassTeacher(id, d.userId ?? null); }
+  // School admins, and the class teacher of the class:
+  @Roles('SCHOOL_ADMIN', 'TEACHER') @Post(':id/teachers') teachers(@Param('id', Id()) id: string, @Body() d: TeachersDto) { return this.svc.setTeachers(id, d.teachers); }
+  @Roles('SCHOOL_ADMIN', 'TEACHER') @Get(':id/unplaced') unplaced(@Param('id', Id()) id: string) { return this.svc.unplaced(id); }
+  @Roles('SCHOOL_ADMIN', 'TEACHER') @Post(':id/students') enrol(@Param('id', Id()) id: string, @Body() d: EnrolDto) { return this.svc.enrol(id, d.studentIds); }
+  @Roles('SCHOOL_ADMIN', 'TEACHER') @Delete(':id/students/:studentId') unenrol(@Param('id', Id()) id: string, @Param('studentId', Id()) s: string) { return this.svc.unenrol(id, s); }
 }

@@ -24,9 +24,9 @@ export default function SchoolClasses() {
       </PageHeader>
       {!years.length && overview.data ? <EmptyState icon={<School className="size-10" />} title="No academic year yet">Your publisher sets up academic years for your school.</EmptyState>
         : !q.data ? <PageLoader /> : !q.data.length ? <EmptyState icon={<School className="size-10" />} title="No classes for this year">Create e.g. “KG — Rose”.</EmptyState> : (
-          <Table head={['Class', 'Section', 'Grade', 'Teachers', 'Students']}>
+          <Table head={['Class', 'Section', 'Grade', 'Class teacher', 'Teachers', 'Students']}>
             {q.data.map((c: any) => (
-              <tr key={c.id} className="hover:bg-slate-50"><Td><Link href={`/school/classes/${c.id}`} className="font-medium hover:text-emerald-700">{c.name}</Link></Td><Td>{c.section || '—'}</Td><Td>{c.gradeName ?? '—'}</Td>
+              <tr key={c.id} className="hover:bg-slate-50"><Td><Link href={`/school/classes/${c.id}`} className="font-medium hover:text-emerald-700">{c.name}</Link></Td><Td>{c.section || '—'}</Td><Td>{c.gradeName ?? '—'}</Td><Td>{c.classTeacher ?? <span className="text-slate-400">—</span>}</Td>
                 <Td className="text-slate-600">{c.teachers.map((t: any) => `${t.displayName}${t.subject ? ` (${t.subject})` : ''}`).join(', ') || <span className="text-amber-600">none yet</span>}</Td><Td>{c.students}</Td></tr>))}
           </Table>
         )}

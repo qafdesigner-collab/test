@@ -223,6 +223,16 @@ export async function demoContent(db: NodePgDatabase<typeof s>, P: string, admin
     const [kgRose] = await db.insert(s.classes).values({ publisherId: P, schoolId: sun.id, academicYearId: ays.SUN01, gradeId: G.KG, name: 'KG', section: 'Rose' }).returning();
     await db.insert(s.classTeachers).values({ classId: kgRose.id, userId: sun.users.teacher1, publisherId: P, schoolId: sun.id, subjectId: S.English });
     await db.insert(s.enrolments).values(['student1', 'student2', 'student3'].map((u) => ({ classId: kgRose.id, studentId: sun.users[u], publisherId: P, schoolId: sun.id, academicYearId: ays.SUN01 })));
+    // The sample teacher is KG Rose's class teacher, with a sample seating plan (rows of desks for two) that students see as "My seat".
+    await db.update(s.classes).set({ classTeacherId: sun.users.teacher1 }).where(sql`id = ${kgRose.id}`);
+    const desk = (id: string, x: number, y: number) => ({ id, type: 'desk', x, y, w: 12, h: 4.5, rot: 0, seats: 2 });
+    const seatingItems = [{ id: 'board', type: 'board', x: 25, y: 0.5, w: 30, h: 2, rot: 0, seats: 0 }, { id: 'tdesk', type: 'teacher', x: 58, y: 4, w: 14, h: 7, rot: 0, seats: 0 },
+      { id: 'door', type: 'door', x: 2, y: 0, w: 9, h: 1.5, rot: 0, seats: 0 }, { id: 'win', type: 'window', x: 33, y: 58.8, w: 14, h: 1.2, rot: 0, seats: 0 },
+      { id: 'shelf', type: 'shelf', x: 62, y: 54, w: 16, h: 4, rot: 0, seats: 0 }, { id: 'plant', type: 'plant', x: 2, y: 54, w: 4, h: 4, rot: 0, seats: 0 },
+      desk('d1', 11, 16), desk('d2', 28, 16), desk('d3', 45, 16), desk('d4', 62, 16), desk('d5', 11, 29), desk('d6', 28, 29), desk('d7', 45, 29), desk('d8', 62, 29)];
+    await db.execute(sql`INSERT INTO seating_plans (publisher_id, school_id, class_id, owner_id, name, room, items, seats, is_main)
+      VALUES (${P}, ${sun.id}, ${kgRose.id}, ${sun.users.teacher1}, 'Our classroom (sample)', '{"w":80,"h":60}'::jsonb, ${JSON.stringify(seatingItems)}::jsonb,
+        ${JSON.stringify({ 'd2:0': sun.users.student1, 'd2:1': sun.users.student2, 'd3:0': sun.users.student3 })}::jsonb, true)`);
     const [hw] = await db.insert(s.assessments).values({ publisherId: P, schoolId: sun.id, teacherId: sun.users.teacher1, classId: kgRose.id, editionId: editionByTitle['KG English'],
       kind: 'HOMEWORK', title: 'Sample homework (placeholder questions)', instructions: 'Read each question and choose the answer.', status: 'PUBLISHED', publishedAt: new Date(),
       dueAt: new Date(Date.now() + 7 * 864e5) }).returning();

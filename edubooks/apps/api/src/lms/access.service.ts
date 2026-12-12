@@ -26,6 +26,17 @@ export class AccessService {
     if (!t) throw new ForbiddenException('You do not teach this class');
     return c;
   }
+  /** The class teacher of a class (set by the school admin). */
+  async isClassTeacher(classId: string, userId = this.ctx.userId) {
+    const [c] = await this.db.q.select({ t: classes.classTeacherId }).from(classes).where(eq(classes.id, classId));
+    return !!c && c.t === userId;
+  }
+  /** School admins, and the class teacher of this class, manage it: its students, its teachers and its seating plan. */
+  async assertManages(classId: string) {
+    const c = await this.assertTeaches(classId);
+    if (this.is('SCHOOL_ADMIN') || c.classTeacherId === this.ctx.userId) return c;
+    throw new ForbiddenException('Only the class teacher or the school admin can do this');
+  }
   async studentIdsOf(classId: string) {
     return (await this.db.q.select({ id: enrolments.studentId }).from(enrolments).where(eq(enrolments.classId, classId))).map((r) => r.id);
   }

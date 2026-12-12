@@ -545,6 +545,8 @@ export const classes = pgTable('classes', {
   gradeId: uuid('grade_id').references(() => grades.id, { onDelete: 'set null' }),
   name: text('name').notNull(),
   section: text('section').notNull().default(''),
+  /** The class teacher manages the class: its students, its teachers and the seating plan. */
+  classTeacherId: uuid('class_teacher_id'),
   archived: boolean('archived').notNull().default(false),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('classes_name_uq').on(t.schoolId, t.academicYearId, t.name, t.section)]);
