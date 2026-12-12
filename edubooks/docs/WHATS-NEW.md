@@ -1,3 +1,10 @@
+# What's new in Knowledge Gate 1.4.96
+
+## 🔄 Update demo data in one click
+- **Super admin → Demo data → Update demo data** replaces the demo data with the newest sample content of this version, so the demo schools always show the latest features. It removes and reloads in one step: if anything goes wrong, nothing changes.
+- **When a real school uses a demo item** (for example, a free or trial licence for a demo book), removing or updating no longer just stops. The page names the school and lets you tick **“Also remove the demo items from …”**. Only the demo licences, seats and books there are removed; the school, its users and its own data stay. This is noted in the activity log.
+- Orders are money records: a real school’s order for a demo product is never removed this way. Cancel or delete that order first.
+
 # What's new in Knowledge Gate 1.4.95
 
 ## 🏫 The demo school now shows everything

@@ -1,5 +1,5 @@
 import { INestApplication } from '@nestjs/common';
-import { createApp, login } from './helpers';
+import { createApp, login, ownerPool } from './helpers';
 
 describe('Demo data: load for testing, remove afterwards', () => {
   let app: INestApplication; let admin: any;
@@ -92,8 +92,46 @@ describe('Demo data: load for testing, remove afterwards', () => {
     expect(r.status).toBe(400);
     expect(r.body.message).toMatch(/in use by the real school "Sunrise Grammar School"/);
     expect((await admin.get('/api/system/demo')).body.loaded).toBe(true); // nothing was removed
-    await admin.delete(`/api/commerce/orders/${order.body.id}`);
-    const again = await admin.post('/api/system/demo/remove').send({ confirm: 'REMOVE' });
-    if (again.status !== 201) await admin.post(`/api/commerce/orders/${order.body.id}/cancel`);
+    // an order is a money record: it is never removed with the demo data, even when the publisher agrees
+    const still = await admin.post('/api/system/demo/remove').send({ confirm: 'REMOVE', alsoSchools: [sun.id] });
+    expect(still.status).toBe(400); expect(still.body.message).toMatch(/order/);
+    // clean up: there is no way to delete an order in the app, so the test removes its own draft order directly
+    const db = ownerPool();
+    await db.query('DELETE FROM order_lines WHERE order_id = $1', [order.body.id]);
+    await db.query('DELETE FROM orders WHERE id = $1', [order.body.id]);
+    await db.end();
+    expect((await admin.post('/api/system/demo/remove').send({ confirm: 'REMOVE' })).status).toBe(201);
+  });
+
+  it('updates the demo data, clearing demo licences a real school uses only when asked', async () => {
+    if (!(await admin.get('/api/system/demo')).body.loaded) await admin.post('/api/system/demo/load');
+    const demo = (await admin.get('/api/commerce/products?pageSize=100')).body.items.find((p: any) => p.sku === 'DEMO-KG-ENG');
+    const version = (await admin.get(`/api/commerce/products/${demo.id}`)).body.versions.find((v: any) => v.status === 'ACTIVE');
+    const sun = (await admin.get('/api/schools?pageSize=100')).body.items.find((x: any) => x.code === 'SUN01');
+    const year = (await admin.get(`/api/schools/${sun.id}`)).body.academicYears[0];
+    const adj = await admin.post('/api/licensing/adjustments').send({ schoolId: sun.id, academicYearId: year.id, productVersionId: version.id, seatType: 'STUDENT', quantity: 5, kind: 'TRIAL', reason: 'Trying the demo book' });
+    expect(adj.body).toMatchObject({ poolId: expect.any(String) });
+    expect((await admin.post('/api/system/demo/update').send({ confirm: 'REMOVE' })).status).toBe(400);
+    // without the publisher's go-ahead nothing changes, and the school that blocks it is named
+    const blocked = await admin.post('/api/system/demo/update').send({ confirm: 'UPDATE' });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.inUse).toMatchObject({ schoolId: sun.id, school: 'Sunrise Grammar School', what: 'free or trial licences' });
+    const kidBefore = await login(app, 'student1', 'Student@123', 'DEMO1');
+    expect((await kidBefore.get('/api/auth/me')).status).toBe(200);
+    // with it: the demo licence is cleared in that school, the demo data is replaced, the real school keeps its people
+    const realClasses = (await (await login(app, 'principal', 'School@12345', 'SUN01')).get('/api/classes')).body.length;
+    const u = await admin.post('/api/system/demo/update').send({ confirm: 'UPDATE', alsoSchools: [sun.id] });
+    expect(u.status).toBe(201);
+    expect(u.body).toMatchObject({ updated: true, loaded: true, removed: { schools: 3, alsoSchools: 1 }, counts: { school: 3, products: 5 } });
+    const pools = (await admin.get(`/api/schools/${sun.id}`)).body;
+    expect(JSON.stringify(pools)).not.toContain(version.id);
+    expect((await (await login(app, 'principal', 'School@12345', 'SUN01')).get('/api/classes')).body.length).toBe(realClasses);
+    const kid = await login(app, 'student1', 'Student@123', 'DEMO1');
+    expect((await kid.get('/api/seating/mine')).body.name).toBe('Our classroom');
+    // updating also works when no demo data is loaded (it just loads it)
+    expect((await admin.post('/api/system/demo/remove').send({ confirm: 'REMOVE' })).status).toBe(201);
+    const fresh = await admin.post('/api/system/demo/update').send({ confirm: 'UPDATE' });
+    expect(fresh.body).toMatchObject({ loaded: true, removed: null });
+    expect((await admin.post('/api/system/demo/remove').send({ confirm: 'REMOVE' })).status).toBe(201);
   });
 });

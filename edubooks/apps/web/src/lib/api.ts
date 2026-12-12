@@ -1,5 +1,5 @@
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(public status: number, message: string, public data?: any) { super(message); }
 }
 
 async function parse(res: Response) {
@@ -18,7 +18,7 @@ async function parse(res: Response) {
     if (res.status === 401 && typeof window !== 'undefined' && !['/login', '/register', '/room-scan'].some((p) => location.pathname.startsWith(p))) {
       location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
     }
-    throw new ApiError(res.status, msg);
+    throw new ApiError(res.status, msg, body);
   }
   return body;
 }

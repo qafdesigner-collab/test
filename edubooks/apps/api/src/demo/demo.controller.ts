@@ -1,6 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, Injectable, Logger, Module, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Equals } from 'class-validator';
+import { Equals, IsArray, IsOptional, IsUUID } from 'class-validator';
 import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { sql } from 'drizzle-orm';
@@ -11,7 +11,21 @@ import { Roles } from '../common/decorators';
 import { createDriver } from '../storage/storage.driver';
 import { demoContent, demoExtras, LIVE_CODES, liveOptions } from '../db/demo-content';
 
-class RemoveDto { @Equals('REMOVE', { message: 'Type REMOVE to confirm' }) confirm!: string; }
+class RemoveDto {
+  @Equals('REMOVE', { message: 'Type REMOVE to confirm' }) confirm!: string;
+  /** Real schools where demo items that are in use (licences, books…) may be removed too. */
+  @IsOptional() @IsArray() @IsUUID('all', { each: true }) alsoSchools?: string[];
+}
+class UpdateDto {
+  @Equals('UPDATE', { message: 'Type UPDATE to confirm' }) confirm!: string;
+  @IsOptional() @IsArray() @IsUUID('all', { each: true }) alsoSchools?: string[];
+}
+
+/** Plain words for the tables a real school can use demo items through. */
+const WHAT: Record<string, string> = {
+  license_adjustments: 'free or trial licences', license_pools: 'licences', license_seats: 'licence seats', license_assignments: 'licences given to users',
+  class_books: 'books given to classes', school_books: 'books', class_games: 'games given to classes', enrolments: 'enrolments',
+};
 
 export const DEMO_LOGINS = [
   { who: 'School admin', school: 'DEMO1', username: 'principal', password: 'School@12345' },
@@ -38,40 +52,75 @@ export class DemoService {
 
   async load() {
     if ((await this.status()).loaded) throw new ConflictException('Demo data is already loaded. Remove it first to load it again.');
+    await this.fill(async () => undefined);
+    return this.status();
+  }
+
+  /** Loads the demo data in one transaction (as the database owner). `before` runs first in the same transaction. */
+  private async fill<T>(before: (tx: any) => Promise<T>): Promise<T> {
     const pool = new Pool({ connectionString: config.databaseOwnerUrl, max: 2 });
     const db = drizzle(pool, { schema: s });
     const P = this.ctx.publisherId; const admin = { id: this.ctx.userId };
     try {
-      const codes = Object.values(LIVE_CODES);
-      const taken = await db.execute(sql`SELECT code FROM schools WHERE code = ANY(${`{${codes.join(',')}}`}::citext[])`);
-      if (taken.rows.length) throw new ConflictException(`The school code ${(taken.rows[0] as any).code} is already used by a real school, so demo data cannot be loaded.`);
-      await db.transaction(async (tx) => {
+      return await db.transaction(async (tx) => {
+        const first = await before(tx);
+        const codes = Object.values(LIVE_CODES);
+        const taken = await tx.execute(sql`SELECT code FROM schools WHERE code = ANY(${`{${codes.join(',')}}`}::citext[])`);
+        if (taken.rows.length) throw new ConflictException(`The school code ${(taken.rows[0] as any).code} is already used by a real school, so demo data cannot be loaded.`);
         const o = liveOptions((kind, id) => tx.execute(sql`INSERT INTO demo_records (publisher_id, kind, ref_id) VALUES (${P}, ${kind}, ${id})`));
         const r = await demoContent(tx as any, P, admin, o);
         await demoExtras(tx as any, P, admin, r, o);
         await tx.execute(sql`INSERT INTO audit_logs (publisher_id, actor_user_id, action, entity_type, summary) VALUES (${P}, ${admin.id}, 'system.demo.load', 'publisher', 'Loaded demo data')`);
+        return first;
       });
     } catch (e: any) {
-      if (e instanceof ConflictException) throw e;
+      if (e instanceof ConflictException || e instanceof BadRequestException) throw e;
       this.log.error(`Loading demo data failed: ${e.message}`);
       throw new BadRequestException(`Demo data could not be loaded: ${e.message}`);
     } finally { await pool.end(); }
-    return this.status();
   }
 
-  async remove() {
-    if (!(await this.status()).loaded) throw new BadRequestException('There is no demo data to remove.');
-    let res: any;
+  /** Runs remove_demo_data; a real school that uses a demo item comes back as 409 with that school, so the publisher can choose to clear it there too. */
+  private async purge(q: { execute: (x: any) => Promise<any> }, alsoSchools: string[]) {
     try {
-      res = ((await this.db.q.execute(sql`SELECT remove_demo_data(${this.ctx.publisherId}, ${this.ctx.userId}) AS r`)).rows[0] as any).r;
+      const also = `{${alsoSchools.join(',')}}`;
+      return ((await q.execute(sql`SELECT remove_demo_data(${this.ctx.publisherId}, ${this.ctx.userId}, ${also}::uuid[]) AS r`)).rows[0] as any).r;
     } catch (e: any) {
-      throw new BadRequestException(String(e.cause?.message ?? e.message).replace(/^.*?Demo data/, 'Demo data'));
+      const msg = String(e.cause?.message ?? e.message).replace(/^.*?Demo data/, 'Demo data');
+      const detail = String(e.cause?.detail ?? e.detail ?? '');
+      const name = /real school "(.*)"\. Remove/.exec(msg)?.[1];
+      if (detail.startsWith('school:') && name) {
+        const where = /\(([a-z_]+)\)\.?$/.exec(msg)?.[1];
+        throw new ConflictException({ statusCode: 409, message: msg, inUse: { schoolId: detail.slice(7), school: name, what: where ? (WHAT[where] ?? where.replace(/_/g, ' ')) : null } });
+      }
+      throw new BadRequestException(msg);
     }
-    // Delete the sample files after the database change is committed (best effort; unused files are harmless).
-    const files: string[] = res.files ?? []; const driver = createDriver();
+  }
+
+  /** Deletes the sample files after the database change is committed (best effort; unused files are harmless). */
+  private dropFiles(res: any) {
+    const files: string[] = res?.files ?? []; const driver = createDriver();
     setTimeout(() => { for (const k of files) driver.remove(k).catch(() => undefined); }, 2000).unref();
-    const { files: _f, ...counts } = res;
-    return { removed: counts, ...(await this.status()) };
+    const { files: _f, ...counts } = res ?? {};
+    return counts;
+  }
+
+  async remove(alsoSchools: string[] = []) {
+    if (!(await this.status()).loaded) throw new BadRequestException('There is no demo data to remove.');
+    const res = await this.purge(this.db.q, alsoSchools);
+    return { removed: this.dropFiles(res), ...(await this.status()) };
+  }
+
+  /** Brings the demo data up to date with this version: the old demo data is removed and the newest loaded, all in one step (nothing changes if it fails). */
+  async update(alsoSchools: string[] = []) {
+    const loaded = (await this.status()).loaded;
+    const P = this.ctx.publisherId; const U = this.ctx.userId;
+    const res = await this.fill(async (tx) => {
+      if (!loaded) return null;
+      await tx.execute(sql`SELECT set_config('app.publisher_id', ${P}, true), set_config('app.user_id', ${U}, true), set_config('app.staff', 'on', true)`);
+      return this.purge(tx, alsoSchools);
+    });
+    return { removed: res ? this.dropFiles(res) : null, updated: true, ...(await this.status()) };
   }
 }
 
@@ -81,7 +130,8 @@ export class DemoController {
   constructor(private readonly svc: DemoService) {}
   @Roles('PUBLISHER_ADMIN') @Get() status() { return this.svc.status(); }
   @Roles('PUBLISHER_ADMIN') @Post('load') load() { return this.svc.load(); }
-  @Roles('PUBLISHER_ADMIN') @Post('remove') remove(@Body() _d: RemoveDto) { return this.svc.remove(); }
+  @Roles('PUBLISHER_ADMIN') @Post('remove') remove(@Body() d: RemoveDto) { return this.svc.remove(d.alsoSchools); }
+  @Roles('PUBLISHER_ADMIN') @Post('update') update(@Body() d: UpdateDto) { return this.svc.update(d.alsoSchools); }
 }
 
 @Module({ controllers: [DemoController], providers: [DemoService] })
