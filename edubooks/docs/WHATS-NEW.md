@@ -1,3 +1,14 @@
+# What's new in Knowledge Gate 1.4.95
+
+## 🏫 The demo school now shows everything
+**Load demo data** (Super admin → Demo data) now fills Sunrise Grammar School (Demo) with the newest features too. If demo data is already loaded, remove it and load it again to get these.
+- **A full class:** KG Rose has 20 children (with a week of attendance), so lists, marks sheets and seating look real.
+- **Class teacher and a subject teacher:** Sample Teacher is the class teacher (English); **Mr. Ali Raza** teaches Maths (login `teacher2`, same password as `teacher1`).
+- **The school’s own grading system:** “Sunrise grades (GPA)”, A+ to F with GPA points, set as the school default.
+- **Term exams with marks:** a mid-term exam (out of 50), a final term exam (out of 100, one child absent) and a Maths term test (out of 40), entered as marks only and published — see them on the class marks sheet.
+- **A published term result:** “Term 1 result (English)” = 30% mid-term + 60% final + 10% attendance, with grades, pass and position; students and parents see it. A draft “best of” formula shows writing your own formula.
+- **Seating plans:** the class plan with all 20 children seated (students see “My seat”), and Mr. Ali Raza’s own “Maths group work” plan with four group tables.
+
 # What's new in Knowledge Gate 1.4.94
 
 ## 🪑 Seating plans you draw yourself

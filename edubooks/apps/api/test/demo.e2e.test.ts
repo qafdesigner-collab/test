@@ -26,7 +26,7 @@ describe('Demo data: load for testing, remove afterwards', () => {
     // the demo logins work and have things to look at
     const kid = await login(app, 'student1', 'Student@123', 'DEMO1');
     expect((await kid.get('/api/library')).body.map((b: any) => b.title)).toContain('KG English (Demo)');
-    expect((await kid.get('/api/student/report')).body.exams.length).toBe(1);
+    expect((await kid.get('/api/student/report')).body.exams.length).toBe(4);
     const parent = await login(app, 'parent1', 'Parent@123', 'DEMO1');
     expect((await parent.get('/api/messages/conversations')).body.length).toBe(1);
     const teacher = await login(app, 'teacher1', 'Teacher@12345', 'DEMO1');
@@ -41,6 +41,25 @@ describe('Demo data: load for testing, remove afterwards', () => {
     const weeks = (await teacher.get('/api/teacher/weekly-plans')).body; expect(weeks[0].entries).toBeGreaterThanOrEqual(2);
     expect((await kid.get('/api/competitions')).body.map((c: any) => c.title)).toEqual(expect.arrayContaining(['Little Poets 2026', 'Spelling Bee']));
     expect((await parent.get(`/api/parent/week/${(await parent.get('/api/parent/week/children')).body[0].id}`)).status).toBe(200);
+    // a full class with a class teacher and a Maths teacher, the school's grading system, term exams, a published result and seating plans
+    const principal = await login(app, 'principal', 'School@12345', 'DEMO1');
+    const cls = (await teacher.get('/api/classes?mine=true')).body[0];
+    expect(cls).toMatchObject({ students: 20, isClassTeacher: true, classTeacher: 'Sample Teacher' });
+    expect(cls.teachers.map((t: any) => t.displayName)).toEqual(expect.arrayContaining(['Sample Teacher', 'Mr. Ali Raza']));
+    expect((await teacher.get('/api/grading/default')).body).toMatchObject({ name: 'Sunrise grades (GPA)' });
+    const rep = (await kid.get('/api/student/report')).body;
+    expect(rep.results[0]).toMatchObject({ name: 'Term 1 result (English)' });
+    expect(rep.results[0].grade).toBeTruthy();
+    expect(rep.exams.find((e: any) => e.title === 'Final term exam').grade).toBeTruthy();
+    const sheet = (await teacher.get(`/api/exams/sheet?classId=${cls.id}&term=Term 1`)).body;
+    expect(sheet.students.length).toBe(20); expect(sheet.exams.length).toBeGreaterThanOrEqual(3);
+    const seat = (await kid.get('/api/seating/mine')).body;
+    expect(seat.name).toBe('Our classroom'); expect(Object.keys(seat.seats).length).toBe(20);
+    const plans = (await teacher.get(`/api/seating?classId=${cls.id}`)).body.plans.map((p: any) => p.name);
+    expect(plans).toEqual(expect.arrayContaining(['Our classroom', 'Maths group work']));
+    expect((await principal.get('/api/seating/overview')).body.find((c: any) => c.id === cls.id)).toMatchObject({ classTeacher: 'Sample Teacher', students: 20 });
+    const maths = await login(app, 'teacher2', 'Teacher@12345', 'DEMO1');
+    expect((await maths.get(`/api/classes/${cls.id}`)).body).toMatchObject({ canManage: false });
     await kid.post('/api/tutor/ask').send({ editionId: (await kid.get('/api/library')).body[0].editionId, componentId: '00000000-0000-4000-8000-000000000000', page: 1, mode: 'EXPLAIN' });
 
     // a real school is untouched by removal

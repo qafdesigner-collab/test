@@ -381,6 +381,7 @@ export async function demoExtras(db: NodePgDatabase<typeof s>, P: string, admin:
   if (weekId) await x(sql`UPDATE weekly_plans SET title = 'This week — Letters and sounds', notes = 'Bring crayons on Tuesday. Library books go home on Wednesday.',
     entries = entries || ${JSON.stringify([{ day: 3, editionId: null, componentId: null, lessonId: null, pageFrom: null, pageTo: null, resourceIds: [], title: 'Library visit', activity: 'Each child chooses a book to take home', homework: 'Read the library book with a grown-up' }])}::jsonb
     WHERE id = ${weekId}`);
+  await demoClassroom(x, P, S, u, cls, r.S);
   // the ready-made General games and Sports games (removed again with the demo data)
   const have = new Set(((await x(sql`SELECT title FROM game_activities WHERE publisher_id = ${P} AND school_id IS NULL`)).rows as any[]).map((g) => g.title));
   for (const g of STARTER_GAMES) {
@@ -390,4 +391,69 @@ export async function demoExtras(db: NodePgDatabase<typeof s>, P: string, admin:
       VALUES (${P}, ${g.engine}::game_engine, ${g.title}, ${g.instructions}, ${g.difficulty}, ${JSON.stringify(content)}::jsonb, true, ${`{${g.categories.join(',')}}`}::text[], ${admin.id}) RETURNING id`)).rows[0] as any;
     await o.record('game_activities', row.id);
   }
+}
+
+/** A full KG Rose for the demo: 20 children, a subject teacher, the school's grading system, term exams with marks,
+ *  a published term result and two seating plans — so grading, marks sheets, the class teacher and seating all have something to show. */
+async function demoClassroom(x: (q: ReturnType<typeof sql>) => Promise<any>, P: string, S: string, u: Record<string, string>, cls: string, subj: Record<string, string>) {
+  const ay = ((await x(sql`SELECT academic_year_id AS id FROM classes WHERE id = ${cls}`)).rows[0] as any).id;
+  const pw = await hashPassword(`Demo-${createHash('sha256').update(String(Math.random())).digest('hex').slice(0, 16)}`);
+  const names = ['Ayesha Khan', 'Bilal Ahmed', 'Chen Wei', 'Dua Fatima', 'Ethan Brown', 'Hamza Ali', 'Ibrahim Yusuf', 'Javeria Malik', 'Kiran Shah', 'Liam Smith',
+    'Maryam Raza', 'Noah Patel', 'Omar Farooq', 'Priya Nair', 'Sara Iqbal', 'Usman Tariq', 'Zainab Hussain'];
+  const kids: { id: string; name: string }[] = [];
+  for (const n of names) {
+    const row = (await x(sql`INSERT INTO users (publisher_id, school_id, username, display_name, password_hash) VALUES (${P}, ${S}, ${n.toLowerCase().replace(/[^a-z]/g, '')}, ${n}, ${pw}) RETURNING id`)).rows[0] as any;
+    await x(sql`INSERT INTO user_roles (user_id, role, publisher_id, school_id) VALUES (${row.id}, 'STUDENT', ${P}, ${S})`);
+    await x(sql`INSERT INTO enrolments (class_id, student_id, publisher_id, school_id, academic_year_id) VALUES (${cls}, ${row.id}, ${P}, ${S}, ${ay})`);
+    kids.push({ id: row.id, name: n });
+  }
+  // the same 5 school days of attendance as the first three children
+  const days = ((await x(sql`SELECT DISTINCT day FROM attendance WHERE class_id = ${cls} ORDER BY day`)).rows as any[]).map((d) => d.day);
+  for (const [i, k] of kids.entries()) for (const [j, day] of days.entries())
+    await x(sql`INSERT INTO attendance (publisher_id, school_id, class_id, student_id, day, status, marked_by) VALUES (${P}, ${S}, ${cls}, ${k.id}, ${day}, ${(i * 3 + j) % 17 === 4 ? 'ABSENT' : (i + j) % 11 === 7 ? 'LATE' : 'PRESENT'}, ${u.teacher1})`);
+  const all = [{ id: u.student1, name: 'Sample Student 1' }, { id: u.student2, name: 'Sample Student 2' }, { id: u.student3, name: 'Sample Student 3' }, ...kids]
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  // a Maths teacher next to the class teacher (who teaches English)
+  const t2 = (await x(sql`INSERT INTO users (publisher_id, school_id, username, display_name, password_hash, avatar) VALUES (${P}, ${S}, 'teacher2', 'Mr. Ali Raza', ${await hashPassword('Teacher@12345')}, 'teacher-man') RETURNING id`)).rows[0] as any;
+  await x(sql`INSERT INTO user_roles (user_id, role, publisher_id, school_id) VALUES (${t2.id}, 'TEACHER', ${P}, ${S})`);
+  await x(sql`INSERT INTO class_teachers (class_id, user_id, publisher_id, school_id, subject_id) VALUES (${cls}, ${t2.id}, ${P}, ${S}, ${subj.Mathematics})`);
+
+  // the school's own grading system, used by default
+  const bands = [[90, 'A+', 'Outstanding', 4], [80, 'A', 'Excellent', 3.7], [70, 'B', 'Very good', 3], [60, 'C', 'Good', 2.5], [50, 'D', 'Fair', 2], [40, 'E', 'Pass', 1], [0, 'F', 'Needs support', 0]]
+    .map(([min, grade, label, points]) => ({ min, grade, label, points }));
+  const scale = (await x(sql`INSERT INTO grading_scales (publisher_id, school_id, owner_id, name, bands, pass_percent, is_default) VALUES (${P}, ${S}, null, 'Sunrise grades (GPA)', ${JSON.stringify(bands)}::jsonb, 40, true) RETURNING id`)).rows[0] as any;
+
+  // term exams given on paper, marks only, entered for every child and published
+  const score = (i: number, salt: number, total: number) => Math.round(total * Math.min(0.99, 0.45 + (((i * 37 + salt * 11) % 50) / 100)) * 2) / 2;
+  const exams: Record<string, string> = {};
+  for (const [key, title, total, ago, sid] of [['mid', 'Mid-term exam', 50, 40, subj.English], ['final', 'Final term exam', 100, 6, subj.English], ['maths', 'Maths term test', 40, 10, subj.Mathematics]] as const) {
+    const e = (await x(sql`INSERT INTO exams (publisher_id, school_id, class_id, subject_id, created_by, title, term, exam_date, duration_min, status, results_published_at, mode, total_marks, scale_id)
+      VALUES (${P}, ${S}, ${cls}, ${sid}, ${key === 'maths' ? t2.id : u.teacher1}, ${title}, 'Term 1', current_date - ${ago}::int, 60, 'PUBLISHED', now() - interval '1 day', 'MARKS', ${total}, ${scale.id}) RETURNING id`)).rows[0] as any;
+    exams[key] = e.id;
+    for (const [i, k] of all.entries()) {
+      const absent = key === 'final' && i === 6;
+      await x(sql`INSERT INTO exam_marks (exam_id, student_id, publisher_id, school_id, marks, absent, entered_by) VALUES (${e.id}, ${k.id}, ${P}, ${S}, ${absent ? null : score(i, key.length, total)}, ${absent}, ${key === 'maths' ? t2.id : u.teacher1})`);
+    }
+  }
+  // the term result: 30% mid-term, 60% final, 10% attendance — published to students and parents
+  const parts = [{ key: 'mid', label: 'Mid-term exam', kind: 'EXAMS', examIds: [exams.mid], weight: 30 }, { key: 'final', label: 'Final term exam', kind: 'EXAMS', examIds: [exams.final], weight: 60 },
+    { key: 'att', label: 'Attendance', kind: 'ATTENDANCE', weight: 10 }];
+  await x(sql`INSERT INTO grade_formulas (publisher_id, school_id, class_id, created_by, scale_id, name, term, parts, expression, options, status, published_at)
+    VALUES (${P}, ${S}, ${cls}, ${u.teacher1}, ${scale.id}, 'Term 1 result (English)', 'Term 1', ${JSON.stringify(parts)}::jsonb, '', '{}'::jsonb, 'PUBLISHED', now())`);
+  await x(sql`INSERT INTO grade_formulas (publisher_id, school_id, class_id, created_by, scale_id, name, term, parts, expression, options, status)
+    VALUES (${P}, ${S}, ${cls}, ${u.teacher1}, null, 'Best of mid-term and final (draft)', 'Term 1', ${JSON.stringify(parts.slice(0, 2).map((p) => ({ ...p, weight: 0 })))}::jsonb, 'max(mid, final)', '{}'::jsonb, 'DRAFT')`);
+
+  // seating: the class plan (rows of desks for two, everyone seated A to Z) and the Maths teacher's group tables
+  const fixed = [{ id: 'board', type: 'board', x: 25, y: 0.5, w: 30, h: 2, rot: 0, seats: 0 }, { id: 'tdesk', type: 'teacher', x: 58, y: 4, w: 14, h: 7, rot: 0, seats: 0 },
+    { id: 'door', type: 'door', x: 2, y: 0, w: 9, h: 1.5, rot: 0, seats: 0 }, { id: 'win', type: 'window', x: 33, y: 63.8, w: 14, h: 1.2, rot: 0, seats: 0 },
+    { id: 'shelf', type: 'shelf', x: 62, y: 59, w: 16, h: 4, rot: 0, seats: 0 }, { id: 'plant', type: 'plant', x: 2, y: 59, w: 4, h: 4, rot: 0, seats: 0 }];
+  const desks = [0, 1, 2].flatMap((r) => [0, 1, 2, 3].map((c) => ({ id: `d${r * 4 + c + 1}`, type: 'desk', x: 9 + c * 17, y: 15 + r * 13, w: 12, h: 4.5, rot: 0, seats: 2 })));
+  const rows = Object.fromEntries(all.map((k, i) => [`d${Math.floor(i / 2) + 1}:${i % 2}`, k.id]));
+  await x(sql`UPDATE seating_plans SET name = 'Our classroom', room = '{"w":80,"h":65}'::jsonb, items = ${JSON.stringify([...fixed, ...desks])}::jsonb, seats = ${JSON.stringify(rows)}::jsonb
+    WHERE class_id = ${cls} AND is_main`);
+  const tables = [[8, 17], [48, 17], [8, 41], [48, 41]].map(([tx, ty], i) => ({ id: `g${i + 1}`, type: 'rect', x: tx, y: ty, w: 21, h: 9, rot: 0, seats: 6, label: `Group ${'ABCD'[i]}` }));
+  const groups = Object.fromEntries(all.map((k, i) => [`g${(i % 4) + 1}:${Math.floor(i / 4)}`, k.id]));
+  await x(sql`INSERT INTO seating_plans (publisher_id, school_id, class_id, owner_id, name, room, items, seats, is_main)
+    VALUES (${P}, ${S}, ${cls}, ${t2.id}, 'Maths group work', '{"w":80,"h":65}'::jsonb, ${JSON.stringify([...fixed, ...tables])}::jsonb, ${JSON.stringify(groups)}::jsonb, false)`);
 }
