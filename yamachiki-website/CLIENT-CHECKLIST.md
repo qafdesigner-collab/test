@@ -9,7 +9,9 @@ Everything below is required before public launch. Each item names the file or s
 - [ ] Optional: the logo as vector SVG or a larger PNG (at least 1200 px) for sharper large prints and OG images.
 - [ ] Confirm official brand colours from the logo (the site uses the suggested palette:
       #F5C52C, #FFF8E8, #633617, #D91C32, #1D1B19, #D8BA85).
-- [ ] **Choose the design direction** (A, B, C, or the recommended A+B used in production).
+- [ ] **Choose the website** to go live: website-1-recommended (A+B, bilingual), website-2-tokyo-after-dark,
+      website-3-craft-minimalism or website-4-street-gourmet. Each folder is a complete, separate website.
+      Websites 2–4 are English only.
 
 ## Links & contact
 
@@ -23,8 +25,9 @@ Everything below is required before public launch. Each item names the file or s
 
 ## Photography
 
-The site now uses the six images supplied by the client. They are still tagged "Temporary image" because
-they are stock photos, not YamaChiki's own food, kitchen or team.
+All four websites use the six images supplied by the client. The "Temporary image" labels and footer note
+were removed at the client's request. Because these are stock photos, not YamaChiki's own food, kitchen or
+team, please make sure the usage rights cover this and replace them with your own photography when available.
 
 - [ ] **Written confirmation of usage rights** for every supplied photo (street, kitchen, three karaage images).
 - [ ] **Tokyo street photo (hero background):** it shows a real, identifiable Ameyoko business
@@ -34,10 +37,7 @@ they are stock photos, not YamaChiki's own food, kitchen or team.
       steamers. Consider replacing it with a Japanese kitchen or, ideally, YamaChiki's own kitchen.
 - [ ] **MOMO card image:** cropped from a small cut-out, so it is upscaled and slightly soft on large screens.
       A real MOMO photo (at least 1400×1050) is recommended.
-- [ ] Real YamaChiki product photos for the hero, MOMO and MUNE (when available), then set
-      `labelTemporaryImages: false`.
-- [ ] **Founder portrait of Yama-san** (4:5, at least 800×1000) → `config.js › images.founder`
-- [ ] **Packaging photo** (actual ventilated box, 4:3) → `config.js › images.packaging`
+- [ ] Real YamaChiki product photos for the hero, MOMO and MUNE (when available).
 - [ ] Approve the social-sharing image (1200×630), which now uses the badge and the supplied karaage photo.
 
 ## Delivery partner logos
@@ -48,20 +48,23 @@ they are stock photos, not YamaChiki's own food, kitchen or team.
 ## Copy & approvals
 
 - [ ] **Approve the Arabic translation** in `assets/js/translations.js`
-      (key terms: كاراآغي, أوموتيناشي, ياما-سان; brand names kept in Latin script)
+      (key terms: كاراآغي, أوموتيناشي; brand names kept in Latin script)
+- [ ] **Approve the revised Story copy (website 1).** At the client's request the founder's name and photo were
+      removed, so the two story paragraphs were reworded without the name, and the "20+ years" figure (which
+      described the founder's experience) was replaced with "Tokyo → Dubai · Japanese street-food tradition,
+      made fresh in Dubai". The contact paragraph now says "our kitchen team wants to hear from you directly".
 - [ ] Approve the short step descriptions in the "Precision" timeline. They are condensed from the approved
       paragraph: "Time-honored Japanese techniques and authentic seasonings" · "Locks in moisture for an
       ultra-crisp, light crust" · "Custom-engineered so the crust holds its texture" · "Arrives tasting just
       as it left our kitchen".
 - [ ] Approve the small Japanese labels: ようこそ, ご注文, 物語, こだわり, 和の調味料, 平飼い鶏, 旨味, 温度管理,
       ノンアルコール, 二つの部位, 下ごしらえ, 二度揚げ, 通気性パッケージ, お届け, お問い合わせ, 東京生まれ
-      ("born in Tokyo"). Ideally Yama-san reviews them.
+      ("born in Tokyo"), plus the decorative 唐揚げ and 二度揚げ.
 - [ ] Confirm "fresh free-range chicken" and "alcohol-free marinades" are accurate for all suppliers.
       No halal, organic, nutrition or award claims have been made.
 
 ## Before go-live
 
-- [ ] Set `labelTemporaryImages: false` once real photos are in
 - [ ] Enable SSL and the HTTPS redirect in `.htaccess`
-- [ ] Optionally delete `concepts/` and `tools/` from the server
+- [ ] Upload only the chosen website folder (or its ZIP); `previews/` and `tools/` are not for the server
 - [ ] Run Lighthouse (mobile) and PageSpeed Insights on the live URL

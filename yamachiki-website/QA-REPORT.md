@@ -3,7 +3,7 @@
 Tested locally in headless Chromium (Playwright). Real-device and cross-browser checks (Safari iOS, Samsung
 Internet, Firefox) are still recommended on the live hosting.
 
-## Responsive and functional checks: all passed
+## Website 1 (recommended): responsive and functional checks, all passed
 
 At 320 / 375 / 390 / 430 / 768 / 1024 / 1440 / 1920 px, in both English (LTR) and Arabic (RTL):
 
@@ -20,8 +20,16 @@ At 320 / 375 / 390 / 430 / 768 / 1024 / 1440 / 1920 px, in both English (LTR) an
 | Arabic coverage | No untranslated English UI strings in Arabic mode |
 | Mobile menu | Opens, closes on link click and Esc, traps focus, scrolls to the section |
 | Sticky Order CTA (< 1024 px) | Hidden at the top, shown after the hero buttons scroll away, hidden over the footer |
-| Config-driven content | Verified: Deliveroo URL, mailto, wa.me link, social icons, partner going live, founder photo swap, hiding temporary tags |
+| Config-driven content | Verified: Deliveroo URL, mailto, wa.me link, social icons, partner going live, contact cards and partners rendered from config |
 | Reduced motion | Animations, ticker, steam and reveals disabled under `prefers-reduced-motion` |
+
+## Websites 2–4 (Tokyo After Dark, Craft & Minimalism, Street Gourmet): all passed
+
+At the same 8 widths: no horizontal overflow, no console errors or failed requests, no broken images, no
+`#` or dead anchor links (Order buttons open Deliveroo), all links and buttons ≥ 44×44 px, and no
+"temporary", "concept", "placeholder" or founder text anywhere on the page. Two issues found and fixed during
+this pass: the delivery-partner grid overflowed at 768 px on websites 2 and 4, and the desktop nav links were
+under 44 px tall.
 
 ## Lighthouse (mobile, simulated throttling, Lighthouse 12)
 
@@ -39,5 +47,5 @@ priority so that it does not delay the fonts and the food image. Keep every repl
 
 - Arabic content is rendered client-side on the same URL. Indexing of Arabic content is not guaranteed
   (see README → SEO).
-- The logo is official. The photos are client-supplied stock images, tagged as temporary, and their usage
-  rights still need confirming (see CLIENT-CHECKLIST.md).
+- The logo is official. The photos are client-supplied stock images; their usage rights still need confirming
+  (see CLIENT-CHECKLIST.md).

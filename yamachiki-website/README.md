@@ -6,47 +6,50 @@ A single-page, bilingual (English / Arabic RTL) brand showcase and delivery-refe
 It is static HTML, CSS and vanilla JavaScript: no frameworks, no database, no build step, and
 no Node.js needed to host it.
 
+There are **four complete websites**, each in its own folder. Each folder is self-contained (its own
+`index.html`, images, fonts, favicon, `.htaccess`, `robots.txt` and `sitemap.xml`), so any one of them can
+be uploaded to a server on its own. Pick one for the live domain.
+
 ```
 yamachiki-website/
-├── index.html                 Production site (single page: Home · About · Contact)
-├── favicon.svg
-├── robots.txt
-├── sitemap.xml
-├── .htaccess                  Apache/cPanel caching, compression and security headers
-├── README.md                  This file
-├── CLIENT-CHECKLIST.md        Everything still needed from YamaChiki before launch
-├── assets/
-│   ├── css/style.css          Base, mobile-first styles and design tokens
-│   ├── css/responsive.css     Tablet / desktop / large-screen breakpoints
-│   ├── js/config.js           ← EDIT THIS: links, contact details, partners, image paths
-│   ├── js/translations.js     English + Arabic copy
-│   ├── js/main.js             Language switching, navigation, animations, sticky CTA
-│   ├── images/                WebP photos (temporary stock), official logo, OG image, touch icon
-│   └── fonts/                 Self-hosted WOFF2 fonts (SIL Open Font License)
-├── concepts/                  The three design concepts (not linked from the live site, noindex)
-│   ├── index.html             Presentation page with desktop + mobile previews
-│   ├── concept-a-tokyo-after-dark.html
-│   ├── concept-b-craft-minimalism.html
-│   └── concept-c-street-gourmet.html
-└── tools/                     Optional developer scripts (not needed for hosting)
+├── website-1-recommended/       ★ Recommended: A's cinematic hero + B's editorial sections.
+│   ├── index.html                 Bilingual (English / Arabic RTL), config-driven
+│   ├── favicon.svg · robots.txt · sitemap.xml · .htaccess
+│   └── assets/
+│       ├── css/style.css          Base, mobile-first styles and design tokens
+│       ├── css/responsive.css     Tablet / desktop / large-screen breakpoints
+│       ├── js/config.js           ← EDIT THIS: links, contact details, partners, image paths
+│       ├── js/translations.js     English + Arabic copy
+│       ├── js/main.js             Language switching, navigation, animations, sticky CTA
+│       ├── images/                WebP photos, official logo, OG image, touch icon
+│       └── fonts/                 Self-hosted WOFF2 fonts (SIL Open Font License)
+├── website-2-tokyo-after-dark/  Concept A: charcoal, neon red, cinematic street photo (English only)
+├── website-3-craft-minimalism/  Concept B: washi cream, brown editorial type, thin rules (English only)
+├── website-4-street-gourmet/    Concept C: gold / charcoal / red, outlined type, stickers, mascot badge (English only)
+├── previews/                    Desktop and mobile screenshots of every website (not for upload)
+├── tools/                       Optional developer scripts (not for upload)
+├── README.md · CLIENT-CHECKLIST.md · QA-REPORT.md
 ```
+
+Ready-to-upload ZIPs, one per website, are in `../yamachiki-zips/`.
 
 ---
 
-## 1. Design concepts
+## 1. The four websites
 
-Open `concepts/index.html` to compare the three directions side by side:
+| Folder | Direction | Languages | Editing |
+|---|---|---|---|
+| **website-1-recommended** | Concept A's cinematic Tokyo hero + Concept B's editorial sections. Full content: hero, welcome, delivery partners, story (Tokyo roots), the YamaChiki standard, two cuts, precision process, contact | English + Arabic | `assets/js/config.js` and `translations.js` |
+| **website-2-tokyo-after-dark** | Concept A: charcoal, neon-red glow, street photography, bold type | English | Directly in `index.html` |
+| **website-3-craft-minimalism** | Concept B: washi-cream paper, brown editorial type, thin rules | English | Directly in `index.html` |
+| **website-4-street-gourmet** | Concept C: gold, charcoal and red, outlined type, stickers, hard shadows, mascot badge | English | Directly in `index.html` |
 
-| Concept | Direction |
-|---|---|
-| **A — Tokyo After Dark** | Charcoal, neon-red glow, cinematic street photography, bold type |
-| **B — Japanese Craft & Minimalism** | Washi-cream paper, brown editorial type, thin rules, numbered chapters |
-| **C — Modern Street Gourmet** | Gold / charcoal / red, outlined type, stickers, hard shadows, mascot slot |
+Websites 2–4 are shorter single-page sites (hero, welcome, cuts, delivery partners, contact). Their Order
+buttons open `https://deliveroo.ae/` until the official listing is added: search their `index.html` for
+`data-order-link` and replace the URL. Their contact cards say "Details coming soon" until details are added.
 
-**The production site (`index.html`) uses the recommended direction:** Concept A's cinematic hero
-combined with Concept B's minimal editorial content sections. The concepts are kept separate
-and are blocked from search engines (`robots.txt` and `noindex`). Delete the `concepts/` folder
-before launch if you prefer not to host it.
+No founder photo or founder name appears on any website. The story section of website 1 presents YamaChiki's
+Tokyo roots with a Tokyo street photograph.
 
 ---
 
@@ -61,8 +64,7 @@ before launch if you prefer not to host it.
 | `contact.email` | Turns the "Email Us" card into a working `mailto:` link. |
 | `contact.whatsapp` | International format, digits only (e.g. `9715XXXXXXXX`). Turns the WhatsApp card into a `wa.me` link. |
 | `social.*` | Footer social icons appear only for the networks that have a URL. |
-| `images.*` | Image paths: logo, hero, cuts, founder portrait, packaging photo. |
-| `labelTemporaryImages` | Set to `false` once the real photography is in, to remove the "Temporary image" tags and the footer notice. |
+| `images.*` | Image paths: logo, hero, welcome photo, cuts. |
 
 Until an email or WhatsApp number is supplied, the contact cards show **"Details coming soon"** as
 non-clickable status cards, so the public site never has a dead button.
@@ -76,15 +78,14 @@ English is also written directly into `index.html` so search engines and visitor
 still see the full content. **If you change an English string, change it in both places.**
 
 > **The Arabic translation is a professional draft that still needs client approval before launch.**
-> Terms to confirm: كاراآغي (Karaage), أوموتيناشي (Omotenashi), ياما-سان (Yama-san).
+> Terms to confirm: كاراآغي (Karaage), أوموتيناشي (Omotenashi).
 > Brand and platform names stay in Latin script on purpose.
 
 ### Replacing photography
 
-The street, kitchen and karaage photos are **temporary stock images supplied by the client**. They are
-tagged "Temporary image" on the page and the footer states that they do not show YamaChiki's actual
-products, kitchen or people. Before launch, confirm the usage rights for each one (see CLIENT-CHECKLIST.md).
-To replace them:
+The street, kitchen and karaage photos were supplied by the client. They are stock images, so confirm the usage
+rights for each one before launch (see CLIENT-CHECKLIST.md). The paths below are inside `website-1-recommended/`;
+websites 2–4 use the same file names in their own `assets/images/` folders. To replace them:
 
 1. Export each photo as WebP in three widths with the **same file names**:
 
@@ -93,6 +94,7 @@ To replace them:
    | `tokyo-street` | 800 / 1440 / 2000 | 1:1 (any ratio works; it is cropped with `object-fit: cover`) | Hero background (darkened by an overlay) |
    | `karaage-hero` | 600 / 900 / 1336 | about 1.38:1, **transparent background** | Hero food (cut-out) |
    | `kitchen` | 600 / 900 / 1333 | 4:3 | Welcome section |
+   | `tokyo-roots` | 480 / 800 | 4:5 | Story section (Tokyo roots), website 1 only |
    | `cut-momo` | 600 / 900 / 1400 | 4:3 | MOMO card (rich golden thigh) |
    | `cut-mune` | 600 / 900 / 1400 | 4:3 | MUNE card (light golden breast) |
 
@@ -101,10 +103,7 @@ To replace them:
    and the `width`/`height` attributes on the matching `<img>` in `index.html`.
    Aim for under 150 KB at the largest size (WebP quality about 65–80).
 2. Upload them over the old files in `assets/images/`.
-3. **Founder portrait / packaging photo:** upload e.g. `yama-san.webp` (4:5) and `packaging.webp` (4:3),
-   then set `images.founder` and `images.packaging` in `config.js`. The placeholders swap automatically.
-4. Set `labelTemporaryImages: false` once every photo shows the real YamaChiki food and kitchen.
-5. Regenerate `assets/images/og-image.jpg` (1200×630) with real photography for social sharing.
+3. Regenerate `assets/images/og-image.jpg` (1200×630) with real photography for social sharing.
 
 Free tools such as [Squoosh](https://squoosh.app) export WebP and AVIF in the browser.
 
@@ -122,9 +121,10 @@ under the same names.
 
 1. Log in to cPanel and open **File Manager**.
 2. Go to `public_html/` (or the domain's document root).
-3. Upload the ZIP (`yamachiki-website.zip`) and choose **Extract**. Make sure `index.html` ends up directly
-   inside `public_html/`, not in a sub-folder. Enable **Show Hidden Files** to confirm `.htaccess` was extracted.
-4. Edit `assets/js/config.js` in File Manager (**Edit** button) to add the Deliveroo URL and contact details.
+3. Upload the ZIP of the chosen website from `yamachiki-zips/` (for example `yamachiki-website-1-recommended.zip`)
+   and choose **Extract**. Make sure `index.html` ends up directly inside `public_html/`, not in a sub-folder. Enable **Show Hidden Files** to confirm `.htaccess` was extracted.
+4. Website 1: edit `assets/js/config.js` in File Manager (**Edit** button) to add the Deliveroo URL and contact
+   details. Websites 2–4: edit the links and contact cards directly in `index.html`.
 5. Replace `YOUR-DOMAIN` in `robots.txt` and `sitemap.xml`, and enable the canonical/OG lines in `index.html`
    (see *SEO* below).
 6. In cPanel, enable **SSL/TLS** (AutoSSL / Let's Encrypt), then uncomment the HTTPS redirect in `.htaccess`.
@@ -145,7 +145,7 @@ Already implemented:
 - Title, meta description, semantic heading hierarchy (one `h1`), descriptive `alt` text
 - Open Graph and Twitter card tags with a 1200×630 sharing image
 - `Restaurant` structured data (JSON-LD) using **only verified facts**: name, alternate name,
-  cuisine, Dubai/AE, slogan, founder
+  cuisine, Dubai/AE, slogan (website 1)
 - `robots.txt`, `sitemap.xml`, favicon, Apple touch icon, `theme-color`
 - Fast, self-hosted fonts and images (no third-party requests)
 
@@ -199,7 +199,7 @@ python3 tools/build_jp_font.py path/to/fontsource-noto-sans-jp/package/files 700
 
 - Fonts: Barlow Condensed, Manrope, Tajawal, Noto Sans JP. All are SIL Open Font License 1.1, self-hosted.
 - YamaChiki logo: supplied by the client.
-- Photographs: temporary stock images supplied by the client. Usage rights must be confirmed before launch.
+- Photographs: stock images supplied by the client. Usage rights must be confirmed before launch.
 - Icons: original work created for this project.
 - Deliveroo, Talabat, Careem, Noon and Keeta are trademarks of their owners. They appear here as plain text
   names. Add official logo files only from each partner's approved brand resources.

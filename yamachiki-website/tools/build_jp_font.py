@@ -4,8 +4,8 @@ Rebuild the Japanese subset font after adding/changing Japanese text.
 Usage (developer machine, needs Python 3 + `pip install fonttools brotli`):
     python3 tools/build_jp_font.py <path-to-@fontsource/noto-sans-jp/files> [weight]
 
-Scans index.html, assets/js/*.js and concepts/*.html for Japanese characters
-and writes assets/fonts/noto-sans-jp-subset.woff2 containing only those glyphs.
+Scans every website-*/index.html and website-1-recommended/assets/js/*.js for Japanese
+characters and writes noto-sans-jp-subset.woff2 into each website-*/assets/fonts/ folder.
 Not needed for hosting — the generated font is already included.
 """
 import glob, io, os, re, sys
@@ -18,7 +18,7 @@ src_dir = sys.argv[1]
 weight = sys.argv[2] if len(sys.argv) > 2 else "700"
 
 text = ""
-for pat in ["index.html", "assets/js/*.js", "concepts/*.html"]:
+for pat in ["website-*/index.html", "website-1-recommended/assets/js/*.js"]:
     for f in glob.glob(os.path.join(ROOT, pat)):
         text += open(f, encoding="utf-8").read()
 jp = sorted(set(ch for ch in text if re.match(r"[　-ヿ㐀-鿿＀-￯]", ch)))
@@ -46,7 +46,13 @@ if missing - set(range(0x20, 0x7f)):
     print("WARNING missing:", "".join(chr(m) for m in missing if m > 0x7f))
 merged = Merger().merge(parts) if len(parts) > 1 else TTFont(parts[0])
 merged.flavor = "woff2"
-out = os.path.join(ROOT, "assets/fonts/noto-sans-jp-subset.woff2")
-merged.save(out)
+import shutil
+first = None
+for site in sorted(glob.glob(os.path.join(ROOT, "website-*/assets/fonts"))):
+    out = os.path.join(site, "noto-sans-jp-subset.woff2")
+    if first is None:
+        merged.save(out); first = out
+    else:
+        shutil.copyfile(first, out)
+    print("wrote", out, os.path.getsize(out), "bytes")
 for p in parts: os.remove(p)
-print("wrote", out, os.path.getsize(out), "bytes")
