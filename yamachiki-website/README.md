@@ -12,6 +12,8 @@ be uploaded to a server on its own. Pick one for the live domain.
 
 ```
 yamachiki-website/
+├── index.html                   Presentation landing page: YamaChiki brand, short intro, the 4 websites to choose from
+├── landing/                     Logo, fonts and preview thumbnails used only by the landing page
 ├── website-1-recommended/       ★ Recommended: A's cinematic hero + B's editorial sections.
 │   ├── index.html                 Bilingual (English / Arabic RTL), config-driven
 │   ├── favicon.svg · robots.txt · sitemap.xml · .htaccess
@@ -31,7 +33,13 @@ yamachiki-website/
 ├── README.md · CLIENT-CHECKLIST.md · QA-REPORT.md
 ```
 
-Ready-to-upload ZIPs, one per website, are in `../yamachiki-zips/`.
+Ready-made ZIPs are in `../yamachiki-zips/`:
+
+- `yamachiki-all-4-websites.zip`: the landing page plus all four website folders. Unzip it (or upload it to a
+  server) and open `index.html` to show the client all four concepts and let them choose. The landing page is
+  `noindex`, so search engines do not list it.
+- `yamachiki-website-1-recommended.zip` … `yamachiki-website-4-street-gourmet.zip`: one website each, ready to
+  extract straight into `public_html/` once a concept has been chosen.
 
 ---
 
