@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Concept A — Tokyo After Dark · YamaChiki design preview</title>
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:"Barlow Condensed";src:url(../assets/fonts/barlow-condensed-700.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Manrope";src:url(../assets/fonts/manrope-variable.woff2) format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:"Noto Sans JP";src:url(../assets/fonts/noto-sans-jp-subset.woff2) format("woff2");font-weight:400 900;font-display:swap}
+:root{--gold:#F5C52C;--red:#D91C32;--neon:#FF2E4C;--ink:#0E0D0C;--char:#1D1B19;--cream:#FFF8E8;--beige:#D8BA85;--g:clamp(20px,5vw,56px)}
+*{box-sizing:border-box;margin:0}body{font-family:Manrope,system-ui,sans-serif;background:var(--ink);color:var(--cream);line-height:1.7;overflow-x:hidden}
+img{display:block;max-width:100%;height:auto}a{color:inherit;text-decoration:none}
+[lang=ja]{font-family:"Noto Sans JP",sans-serif}
+.wrap{max-width:1320px;margin:auto;padding-inline:var(--g)}
+.concept-bar{position:fixed;z-index:50;bottom:14px;left:50%;transform:translateX(-50%);background:rgba(14,13,12,.85);border:1px solid rgba(255,46,76,.5);color:var(--cream);font:600 12px/1 Manrope;letter-spacing:.12em;text-transform:uppercase;padding:10px 16px;border-radius:99px;backdrop-filter:blur(8px);white-space:nowrap;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis}
+.concept-bar a{color:var(--gold);margin-left:10px}
+header{position:absolute;inset:0 0 auto;z-index:5;padding:22px 0}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px}
+header img{height:38px;width:auto}
+nav{display:none;gap:30px;font:700 15px "Barlow Condensed";letter-spacing:.2em;text-transform:uppercase}
+nav a:hover{color:var(--neon);text-shadow:0 0 12px var(--neon)}
+.pill{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 22px;border-radius:99px;font:700 16px "Barlow Condensed";letter-spacing:.12em;text-transform:uppercase}
+.pill-gold{background:var(--gold);color:var(--ink);box-shadow:0 0 30px rgba(245,197,44,.45)}
+.pill-neon{border:1.5px solid var(--neon);color:var(--cream);box-shadow:0 0 18px rgba(255,46,76,.45),inset 0 0 12px rgba(255,46,76,.25)}
+/* hero */
+.hero{position:relative;min-height:100svh;display:grid;align-items:end;padding:120px 0 64px;isolation:isolate;overflow:hidden}
+.hero>img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;filter:saturate(1.15)}
+.hero:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(14,13,12,.4),rgba(14,13,12,.2) 35%,rgba(14,13,12,.96) 88%)}
+.neon-jp{position:absolute;top:16%;left:50%;transform:translateX(-50%);font-weight:900;font-size:clamp(5rem,20vw,16rem);line-height:1;color:transparent;-webkit-text-stroke:2px var(--neon);text-shadow:0 0 18px rgba(255,46,76,.8),0 0 60px rgba(255,46,76,.45);opacity:.85;white-space:nowrap;animation:flicker 6s infinite}
+@keyframes flicker{0%,18%,22%,62%,64%,100%{filter:none}20%,63%{filter:brightness(.55)}}
+.hero-grid{display:grid;gap:24px;align-items:end}
+.hero-food{width:min(80vw,560px);justify-self:center;filter:drop-shadow(0 40px 50px rgba(0,0,0,.7)) drop-shadow(0 0 60px rgba(245,197,44,.25))}
+h1{font:700 clamp(3rem,10.5vw,8rem)/.9 "Barlow Condensed";text-transform:uppercase;letter-spacing:-.01em}
+h1 em{font-style:normal;color:var(--gold);text-shadow:0 0 40px rgba(245,197,44,.45)}
+.sub{max-width:34em;color:rgba(255,248,232,.85);margin:20px 0 28px;font-size:1.1rem}
+.ctas{display:flex;flex-wrap:wrap;gap:12px}
+.ctas .pill{min-height:54px;padding:0 28px;font-size:17px}
+.tag{display:inline-block;color:var(--neon);font:700 14px "Barlow Condensed";letter-spacing:.3em;text-transform:uppercase;text-shadow:0 0 10px rgba(255,46,76,.7);margin-bottom:16px}
+/* sections */
+section{padding:clamp(80px,12vw,150px) 0;position:relative}
+.h2{font:700 clamp(2.2rem,7vw,4.6rem)/.95 "Barlow Condensed";text-transform:uppercase;margin-bottom:24px}
+.line{height:1px;background:linear-gradient(90deg,transparent,var(--neon),transparent);box-shadow:0 0 12px var(--neon);opacity:.7}
+.intro{display:grid;gap:32px}
+.intro p{color:rgba(255,248,232,.78);font-size:1.08rem}
+.intro .lead{font-size:clamp(1.2rem,2.6vw,1.6rem);color:var(--cream);line-height:1.5}
+.cuts{display:grid;gap:22px;margin-top:48px}
+.cut{position:relative;border-radius:22px;overflow:hidden;background:#151311;border:1px solid rgba(245,197,44,.18)}
+.cut img{aspect-ratio:16/11;object-fit:cover;width:100%;opacity:.92}
+.cut .b{padding:26px 28px 32px}
+.cut .k{font-weight:900;font-size:3.6rem;line-height:1;color:var(--gold);text-shadow:0 0 30px rgba(245,197,44,.4)}
+.cut h3{font:700 2rem "Barlow Condensed";text-transform:uppercase;margin:6px 0}
+.cut p{color:rgba(255,248,232,.72)}
+.cut .r{position:absolute;top:18px;left:18px;font:700 13px "Barlow Condensed";letter-spacing:.4em;padding:6px 12px;border-radius:99px;background:rgba(14,13,12,.7);border:1px solid var(--neon);color:var(--cream)}
+.deliver{display:grid;gap:14px;margin-top:40px}
+.dv{border:1px solid rgba(255,248,232,.12);border-radius:18px;padding:22px;display:flex;justify-content:space-between;align-items:center;font:700 1.5rem "Barlow Condensed";color:rgba(255,248,232,.5)}
+.dv small{font:700 11px Manrope;letter-spacing:.14em;text-transform:uppercase;border:1px solid rgba(255,248,232,.2);padding:5px 10px;border-radius:99px}
+.dv.main{grid-column:1/-1;flex-direction:column;align-items:flex-start;gap:18px;padding:36px;color:#00CCBC;font-size:3.4rem;border-color:#00CCBC;box-shadow:0 0 40px rgba(0,204,188,.18),inset 0 0 40px rgba(0,204,188,.08)}
+.contact{text-align:center}
+.cards{display:grid;gap:14px;max-width:820px;margin:36px auto 0}
+.card{border:1px dashed rgba(255,248,232,.25);border-radius:18px;padding:28px;font:700 1.5rem "Barlow Condensed";text-transform:uppercase}
+.card span{display:block;font:italic 500 .95rem Manrope;text-transform:none;color:rgba(255,248,232,.55);margin-top:6px}
+footer{padding:48px 0 90px;border-top:1px solid rgba(255,248,232,.08);color:rgba(255,248,232,.55);font-size:.9rem}
+footer .wrap{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:center}
+.temp{font-size:.75rem;opacity:.8}
+@media(min-width:768px){.cuts{grid-template-columns:1fr 1fr}.deliver{grid-template-columns:repeat(4,1fr)}.cards{grid-template-columns:1fr 1fr}}
+@media(min-width:1024px){nav{display:flex}.hero-grid{grid-template-columns:1.1fr 1fr}.hero-food{justify-self:end}.intro{grid-template-columns:5fr 7fr;gap:80px}}
+@media(max-width:1023px){.neon-jp{top:auto;bottom:18%;font-size:34vw;opacity:.28}.hero{align-items:end}}
+@media(prefers-reduced-motion:reduce){.neon-jp{animation:none}}
+</style>
+</head>
+<body>
+<div class="concept-bar">Concept A · Tokyo After Dark <a href="index.html">All concepts</a></div>
+<header><div class="wrap">
+  <img src="../assets/images/logo-light.svg" alt="YamaChiki やまチキ" width="175" height="46">
+  <nav><a href="#">Home</a><a href="#about">About</a><a href="#contact">Contact</a></nav>
+  <a class="pill pill-gold" href="#">Order Now</a>
+</div></header>
+
+<section class="hero" style="padding-top:120px">
+  <img class="bg" src="../assets/images/tokyo-street-1440.webp" srcset="../assets/images/tokyo-street-800.webp 800w, ../assets/images/tokyo-street-1440.webp 1440w, ../assets/images/tokyo-street-2400.webp 2400w" sizes="100vw" alt="" width="2400" height="1350">
+  <div class="neon-jp" aria-hidden="true" lang="ja">東京</div>
+  <div class="wrap hero-grid">
+    <div>
+      <span class="tag"><span lang="ja">唐揚げ</span> · Tokyo · Dubai</span>
+      <h1>Tokyo Street Energy.<br><em>Authentic Japanese Craft.</em></h1>
+      <p class="sub">Real Japanese Karaage—crispy, juicy, and deeply savory—made fresh in Dubai and delivered with omotenashi care.</p>
+      <div class="ctas"><a class="pill pill-gold" href="#">Order on Deliveroo</a><a class="pill pill-neon" href="#about">Discover Our Story</a></div>
+    </div>
+    <img class="hero-food" src="../assets/images/karaage-hero-900.webp" srcset="../assets/images/karaage-hero-600.webp 600w, ../assets/images/karaage-hero-900.webp 900w, ../assets/images/karaage-hero-1400.webp 1400w" sizes="(min-width:1024px) 44vw, 80vw" width="1400" height="1400" alt="Karaage bowl (temporary illustration)">
+  </div>
+</section>
+
+<section id="about"><div class="wrap">
+  <div class="line"></div>
+  <div class="intro" style="margin-top:64px">
+    <div><span class="tag" lang="ja">ようこそ</span><h2 class="h2">Welcome to YamaChiki</h2></div>
+    <div>
+      <p class="lead">Welcome to YamaChiki, where the vibrant soul of Tokyo street food meets uncompromising Japanese culinary precision. We bring Dubai an authentic, elevated comfort-food experience centered on Japan’s most beloved fried chicken: Karaage.</p>
+      <p style="margin-top:1em">Every order is crafted from scratch using time-honored Japanese techniques, authentic Japanese ingredients wherever possible, and precision temperature control—ensuring your food arrives crisp and bursting with pure umami.</p>
+    </div>
+  </div>
+  <div class="cuts">
+    <article class="cut"><span class="r">MOMO</span><img src="../assets/images/cut-momo-900.webp" alt="Thigh karaage (temporary illustration)" width="1400" height="1050" loading="lazy"><div class="b"><div class="k" lang="ja">もも</div><h3>Juicy Thigh</h3><p>Skin-on, tender dark meat marinated for maximum richness and succulence.</p></div></article>
+    <article class="cut"><span class="r">MUNE</span><img src="../assets/images/cut-mune-900.webp" alt="Breast karaage (temporary illustration)" width="1400" height="1050" loading="lazy"><div class="b"><div class="k" lang="ja">むね</div><h3>Lean Breast</h3><p>Carefully prepared lean white meat that stays remarkably moist inside while delivering a crisp, light bite—ideal for a cleaner, high-protein indulgence.</p></div></article>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <span class="tag" lang="ja">ご注文</span>
+  <h2 class="h2">Find YamaChiki on Your Favorite Delivery App</h2>
+  <div class="deliver">
+    <div class="dv main"><small style="color:var(--cream);border-color:#00CCBC">Primary launch partner</small>Deliveroo<a class="pill pill-gold" href="#">Order on Deliveroo</a></div>
+    <div class="dv">Talabat<small>Coming Soon</small></div><div class="dv">Careem<small>Coming Soon</small></div><div class="dv">Noon<small>Coming Soon</small></div><div class="dv">Keeta<small>Coming Soon</small></div>
+  </div>
+</div></section>
+
+<section class="contact" id="contact"><div class="wrap">
+  <span class="tag" lang="ja">おもてなし</span>
+  <h2 class="h2">We Listen With Omotenashi.</h2>
+  <p style="max-width:720px;margin:auto;color:rgba(255,248,232,.75)">In Japanese hospitality, every guest’s experience matters long after the meal is served. Whether you loved your order, have a suggestion for our menu, or want to share feedback on your delivery experience, Yama-san and our kitchen team want to hear from you directly.</p>
+  <div class="cards"><div class="card">Email Us<span>Details coming soon</span></div><div class="card">Chat on WhatsApp<span>Details coming soon</span></div></div>
+</div></section>
+<footer><div class="wrap"><span>© YamaChiki · Dubai, United Arab Emirates</span><span class="temp">Design concept · images are temporary illustrations</span></div></footer>
+</body>
+</html>
