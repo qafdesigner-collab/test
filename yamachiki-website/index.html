@@ -27,6 +27,7 @@
   <meta name="twitter:card" content="summary_large_image">
 
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/images/logo-96.png" type="image/png" sizes="96x96">
   <link rel="apple-touch-icon" href="assets/images/apple-touch-icon.png">
 
   <!-- Self-hosted fonts: preload the two used above the fold -->
@@ -34,7 +35,7 @@
   <link rel="preload" href="assets/fonts/manrope-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/noto-sans-jp-subset.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" as="image" type="image/webp"
-        imagesrcset="assets/images/karaage-hero-600.webp 600w, assets/images/karaage-hero-900.webp 900w, assets/images/karaage-hero-1400.webp 1400w"
+        imagesrcset="assets/images/karaage-hero-600.webp 600w, assets/images/karaage-hero-900.webp 900w, assets/images/karaage-hero-1336.webp 1336w"
         imagesizes="(min-width: 1024px) 46vw, 82vw" fetchpriority="high">
 
   <link rel="stylesheet" href="assets/css/style.css">
@@ -97,7 +98,7 @@
   <header class="site-header" id="siteHeader">
     <div class="container header-inner">
       <a class="brand" href="#home" data-i18n-attr="aria-label:a11y.home" aria-label="YamaChiki — back to top">
-        <img class="brand-logo" src="assets/images/logo-light.svg" alt="YamaChiki やまチキ" width="175" height="46" data-config-img="logoLight">
+        <img class="brand-logo" src="assets/images/logo-192.webp" srcset="assets/images/logo-96.webp 96w, assets/images/logo-192.webp 192w" sizes="64px" alt="YamaChiki やまチキ — Craft Japanese Chicken Karaage" width="192" height="192" data-config-img="logo">
       </a>
 
       <nav class="primary-nav" id="primaryNav" data-i18n-attr="aria-label:a11y.primaryNav" aria-label="Primary">
@@ -131,8 +132,8 @@
     <section class="hero" id="home" aria-labelledby="heroTitle" data-section="home">
       <div class="hero-bg" aria-hidden="true">
         <img src="assets/images/tokyo-street-1440.webp"
-             srcset="assets/images/tokyo-street-800.webp 800w, assets/images/tokyo-street-1440.webp 1440w, assets/images/tokyo-street-2400.webp 2400w"
-             sizes="100vw" alt="" width="2400" height="1350" decoding="async" data-config-img="heroBackground" data-widths="800,1440,2400">
+             srcset="assets/images/tokyo-street-800.webp 800w, assets/images/tokyo-street-1440.webp 1440w, assets/images/tokyo-street-2000.webp 2000w"
+             sizes="100vw" alt="" width="2000" height="2000" fetchpriority="low" decoding="async" data-config-img="heroBackground" data-widths="800,1440,2000">
       </div>
       <div class="hero-jp-vertical" aria-hidden="true" lang="ja">唐揚げ</div>
 
@@ -160,12 +161,12 @@
           <div class="hero-food-glow" aria-hidden="true"></div>
           <div class="steam" aria-hidden="true"><span></span><span></span><span></span></div>
           <img class="hero-food-img" src="assets/images/karaage-hero-900.webp"
-               srcset="assets/images/karaage-hero-600.webp 600w, assets/images/karaage-hero-900.webp 900w, assets/images/karaage-hero-1400.webp 1400w"
-               sizes="(min-width: 1024px) 46vw, 82vw" width="1400" height="1400" fetchpriority="high" decoding="async"
-               alt="A bowl of golden Japanese karaage with a lemon wedge (temporary illustration)"
-               data-i18n-attr="alt:hero.foodAlt" data-config-img="heroFood" data-widths="600,900,1400">
+               srcset="assets/images/karaage-hero-600.webp 600w, assets/images/karaage-hero-900.webp 900w, assets/images/karaage-hero-1336.webp 1336w"
+               sizes="(min-width: 1024px) 46vw, 82vw" width="1336" height="969" fetchpriority="high" decoding="async"
+               alt="Golden, crispy Japanese karaage with a piece cut open to show the juicy chicken inside (temporary stock image)"
+               data-i18n-attr="alt:hero.foodAlt" data-config-img="heroFood" data-widths="600,900,1336">
           <figcaption class="hero-food-tag"><span lang="ja">唐揚げ</span><span>Karaage</span></figcaption>
-          <span class="temp-tag" data-temp-tag data-i18n="temp.label">Temporary illustration</span>
+          <span class="temp-tag" data-temp-tag data-i18n="temp.label">Temporary image</span>
         </figure>
       </div>
 
@@ -197,12 +198,12 @@
           <p data-i18n="intro.p2">Every order is crafted from scratch using time-honored Japanese techniques, authentic Japanese ingredients wherever possible, and precision temperature control—ensuring your food arrives crisp and bursting with pure umami.</p>
         </div>
         <figure class="intro-figure media-frame" data-reveal="image">
-          <img src="assets/images/kitchen-noren-900.webp"
-               srcset="assets/images/kitchen-noren-600.webp 600w, assets/images/kitchen-noren-900.webp 900w, assets/images/kitchen-noren-1400.webp 1400w"
-               sizes="(min-width: 1024px) 58vw, 100vw" width="1400" height="1050" loading="lazy" decoding="async"
-               alt="Japanese noren curtain reading “karaage” above a counter with a bowl of karaage (temporary illustration)"
-               data-i18n-attr="alt:intro.imgAlt" data-config-img="intro" data-widths="600,900,1400">
-          <span class="temp-tag" data-temp-tag data-i18n="temp.label">Temporary illustration</span>
+          <img src="assets/images/kitchen-900.webp"
+               srcset="assets/images/kitchen-600.webp 600w, assets/images/kitchen-900.webp 900w, assets/images/kitchen-1333.webp 1333w"
+               sizes="(min-width: 1024px) 58vw, 100vw" width="1333" height="1000" loading="lazy" decoding="async"
+               alt="Chefs at work in a busy, steam-filled open kitchen (temporary stock image, not the YamaChiki kitchen)"
+               data-i18n-attr="alt:intro.imgAlt" data-config-img="intro" data-widths="600,900,1333">
+          <span class="temp-tag" data-temp-tag data-i18n="temp.label">Temporary image</span>
         </figure>
         <p class="intro-jp" aria-hidden="true" lang="ja">おもてなし</p>
       </div>
@@ -288,9 +289,9 @@
               <img src="assets/images/cut-momo-900.webp"
                    srcset="assets/images/cut-momo-600.webp 600w, assets/images/cut-momo-900.webp 900w, assets/images/cut-momo-1400.webp 1400w"
                    sizes="(min-width: 1024px) 46vw, 100vw" width="1400" height="1050" loading="lazy" decoding="async"
-                   alt="Deep golden thigh karaage on kraft paper (temporary illustration)"
+                   alt="Close-up of deep golden, crunchy karaage on a white plate (temporary stock image)"
                    data-i18n-attr="alt:cuts.momoAlt" data-config-img="momo" data-widths="600,900,1400">
-              <span class="temp-tag" data-temp-tag data-i18n="temp.label">Temporary illustration</span>
+              <span class="temp-tag" data-temp-tag data-i18n="temp.label">Temporary image</span>
             </div>
             <div class="cut-body">
               <p class="cut-kana"><span lang="ja">もも</span><span class="cut-romaji">MOMO</span></p>
@@ -303,9 +304,9 @@
               <img src="assets/images/cut-mune-900.webp"
                    srcset="assets/images/cut-mune-600.webp 600w, assets/images/cut-mune-900.webp 900w, assets/images/cut-mune-1400.webp 1400w"
                    sizes="(min-width: 1024px) 46vw, 100vw" width="1400" height="1050" loading="lazy" decoding="async"
-                   alt="Light golden breast karaage on a cream plate (temporary illustration)"
+                   alt="Light golden karaage with shredded cabbage on a dark plate (temporary stock image)"
                    data-i18n-attr="alt:cuts.muneAlt" data-config-img="mune" data-widths="600,900,1400">
-              <span class="temp-tag" data-temp-tag data-i18n="temp.label">Temporary illustration</span>
+              <span class="temp-tag" data-temp-tag data-i18n="temp.label">Temporary image</span>
             </div>
             <div class="cut-body">
               <p class="cut-kana"><span lang="ja">むね</span><span class="cut-romaji">MUNE</span></p>
@@ -398,7 +399,7 @@
   <footer class="site-footer" id="siteFooter">
     <div class="container footer-grid">
       <div class="footer-brand">
-        <img class="footer-logo" src="assets/images/logo-light.svg" alt="YamaChiki やまチキ" width="175" height="46" loading="lazy" data-config-img="logoLight">
+        <img class="footer-logo" src="assets/images/logo-192.webp" srcset="assets/images/logo-192.webp 192w, assets/images/logo-384.webp 384w" sizes="120px" alt="YamaChiki やまチキ — Craft Japanese Chicken Karaage" width="192" height="192" loading="lazy" data-config-img="logo">
         <p class="footer-jp" lang="ja">やまチキ</p>
         <p class="footer-tagline" data-i18n="footer.tagline">Craft Japanese Chicken Karaage</p>
         <p class="footer-location" data-i18n="footer.location">Dubai, United Arab Emirates</p>
@@ -431,7 +432,7 @@
     </div>
     <div class="container footer-bottom">
       <p data-i18n="footer.rights" data-year>© 2026 YamaChiki. All rights reserved.</p>
-      <p class="footer-temp" data-temp-tag data-i18n="footer.tempNote">Images shown are temporary illustrations and do not depict actual YamaChiki products, kitchen or people.</p>
+      <p class="footer-temp" data-temp-tag data-i18n="footer.tempNote">Food and kitchen photographs are temporary stock images and do not depict actual YamaChiki products, kitchen or people.</p>
     </div>
   </footer>
 

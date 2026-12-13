@@ -39,7 +39,8 @@ h1 .r{color:var(--red)}
 .sticker{position:absolute;display:grid;place-items:center;text-align:center;border:2.5px solid var(--char);border-radius:50%;font:700 14px/1.1 "Barlow Condensed";letter-spacing:.12em;text-transform:uppercase}
 .s1{width:120px;height:120px;background:var(--red);color:var(--cream);top:4%;left:-2%;transform:rotate(-12deg);box-shadow:4px 4px 0 var(--char)}
 .s1 b{font:900 1.6rem "Noto Sans JP";letter-spacing:0;display:block}
-.s2{width:132px;height:132px;background:var(--cream);bottom:2%;right:0;transform:rotate(10deg);border-style:dashed;font-size:12px;color:var(--brown)}
+.s2{width:132px;height:132px;background:var(--cream);bottom:2%;right:0;transform:rotate(10deg);overflow:hidden;padding:0;box-shadow:4px 4px 0 var(--char)}
+.s2 img{width:100%;height:100%;object-fit:cover;border-radius:50%}
 .marq{background:var(--char);color:var(--gold);overflow:hidden;border-bottom:2.5px solid var(--char)}
 .marq div{display:flex;gap:40px;width:max-content;padding:14px 0;font:700 1.4rem "Barlow Condensed";letter-spacing:.14em;text-transform:uppercase;animation:m 30s linear infinite}
 @keyframes m{to{transform:translateX(-50%)}}
@@ -70,12 +71,13 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
 @media(min-width:768px){.cuts{grid-template-columns:1fr 1fr}.cut.mune{margin-top:64px}.dv{grid-template-columns:repeat(4,1fr)}.dv .main{grid-column:1/-1}.cards{grid-template-columns:1fr 1fr}}
 @media(min-width:1024px){nav{display:flex}.hero .wrap{grid-template-columns:1.15fr 1fr;align-items:center;padding-top:64px;padding-bottom:96px}.intro{grid-template-columns:1fr 1fr;gap:72px}}
 @media(prefers-reduced-motion:reduce){.marq div{animation:none}}
+.badge{width:58px!important;height:58px!important;border-radius:50%;box-shadow:0 6px 18px -6px rgba(0,0,0,.45)}
 </style>
 </head>
 <body>
 <div class="concept-bar">Concept C · Modern Street Gourmet <a href="index.html">All concepts</a></div>
 <header><div class="wrap">
-  <img src="../assets/images/logo-on-gold.svg" alt="YamaChiki やまチキ" width="175" height="46">
+  <img class="badge" src="../assets/images/logo-192.webp" alt="YamaChiki やまチキ — Craft Japanese Chicken Karaage" width="192" height="192">
   <nav><a href="#">Home</a><a href="#about">About</a><a href="#contact">Contact</a></nav>
   <a class="b dark" href="#">Order Now</a>
 </div></header>
@@ -90,9 +92,9 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
     </div>
     <div class="plate">
       <div class="disc"></div>
-      <img src="../assets/images/karaage-hero-900.webp" srcset="../assets/images/karaage-hero-600.webp 600w, ../assets/images/karaage-hero-900.webp 900w, ../assets/images/karaage-hero-1400.webp 1400w" sizes="(min-width:1024px) 42vw, 86vw" width="1400" height="1400" alt="Karaage bowl (temporary illustration)">
+      <img src="../assets/images/karaage-hero-900.webp" srcset="../assets/images/karaage-hero-600.webp 600w, ../assets/images/karaage-hero-900.webp 900w, ../assets/images/karaage-hero-1336.webp 1336w" sizes="(min-width:1024px) 42vw, 86vw" width="1336" height="969" alt="Japanese karaage (temporary stock image)">
       <div class="sticker s1"><span><b lang="ja">東京</b>Tokyo<br>Roots</span></div>
-      <div class="sticker s2"><span>Official<br>mascot<br>placement</span></div>
+      <div class="sticker s2"><img src="../assets/images/logo-384.webp" alt="" width="384" height="384" loading="lazy"></div>
     </div>
   </div>
 </div>
@@ -107,8 +109,8 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
     </div>
   </div>
   <div class="cuts">
-    <article class="box cut momo"><img src="../assets/images/cut-momo-900.webp" alt="Thigh karaage (temporary illustration)" width="1400" height="1050" loading="lazy"><div class="in"><div class="k"><b lang="ja">もも</b><i style="color:var(--char)">MOMO</i></div><h3>Juicy Thigh</h3><p>Skin-on, tender dark meat marinated for maximum richness and succulence.</p></div></article>
-    <article class="box cut mune"><img src="../assets/images/cut-mune-900.webp" alt="Breast karaage (temporary illustration)" width="1400" height="1050" loading="lazy"><div class="in"><div class="k"><b lang="ja">むね</b><i>MUNE</i></div><h3>Lean Breast</h3><p>Carefully prepared lean white meat that stays remarkably moist inside while delivering a crisp, light bite—ideal for a cleaner, high-protein indulgence.</p></div></article>
+    <article class="box cut momo"><img src="../assets/images/cut-momo-900.webp" alt="Thigh karaage (temporary stock image)" width="1400" height="1050" loading="lazy"><div class="in"><div class="k"><b lang="ja">もも</b><i style="color:var(--char)">MOMO</i></div><h3>Juicy Thigh</h3><p>Skin-on, tender dark meat marinated for maximum richness and succulence.</p></div></article>
+    <article class="box cut mune"><img src="../assets/images/cut-mune-900.webp" alt="Breast karaage (temporary stock image)" width="1400" height="1050" loading="lazy"><div class="in"><div class="k"><b lang="ja">むね</b><i>MUNE</i></div><h3>Lean Breast</h3><p>Carefully prepared lean white meat that stays remarkably moist inside while delivering a crisp, light bite—ideal for a cleaner, high-protein indulgence.</p></div></article>
   </div>
 </div></section>
 
@@ -125,6 +127,6 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
   <p style="max-width:700px;margin:24px auto 0;opacity:.8">In Japanese hospitality, every guest’s experience matters long after the meal is served. Whether you loved your order, have a suggestion for our menu, or want to share feedback on your delivery experience, Yama-san and our kitchen team want to hear from you directly.</p>
   <div class="cards"><div class="card">Email Us<span>Details coming soon</span></div><div class="card">Chat on WhatsApp<span>Details coming soon</span></div></div>
 </div></section>
-<footer><div class="wrap"><span>© YamaChiki · Dubai, United Arab Emirates</span><span>Design concept · images are temporary illustrations</span></div></footer>
+<footer><div class="wrap"><span>© YamaChiki · Dubai, United Arab Emirates</span><span>Design concept · food photos are temporary stock images</span></div></footer>
 </body>
 </html>

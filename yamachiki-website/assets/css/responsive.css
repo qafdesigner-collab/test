@@ -6,7 +6,7 @@
 /* Very small phones (320px) */
 @media (max-width: 359px) {
   :root { --gutter: 16px; }
-  .brand-logo { height: 28px; }
+  .brand-logo { height: 48px; width: 48px; }
   .lang-btn .icon { display: none; }
   .lang-btn { padding: 0 10px; }
   .hero-title { font-size: 2.35rem; }
@@ -32,7 +32,7 @@
 
 @media (min-width: 768px) {
   :root { --header-h: 76px; }
-  .brand-logo { height: 40px; }
+  .brand-logo { height: 60px; width: 60px; }
   .hero { padding-bottom: 96px; }
   .hero-food { width: min(64vw, 520px); }
   .hero-ctas .btn { flex: 0 0 auto; }
@@ -48,7 +48,8 @@
 
 /* Desktop: full navigation, asymmetric hero */
 @media (min-width: 1024px) {
-  :root { --header-h: 84px; }
+  :root { --header-h: 88px; }
+  .brand-logo { height: 66px; width: 66px; }
   .menu-toggle { display: none; }
   .header-order { display: inline-flex; }
   .primary-nav {

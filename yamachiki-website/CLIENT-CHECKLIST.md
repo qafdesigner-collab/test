@@ -4,10 +4,9 @@ Everything below is required before public launch. Each item names the file or s
 
 ## Brand
 
-- [ ] **Official logo files.** The logo PDF was not received during development, so an interim typographic
-      placeholder is used and the mascot is **not** shown anywhere. Needed: SVG (outlined text) in a
-      dark-on-light and a light-on-dark version. Optional: a mascot-only SVG for Concept C's sticker slot.
-      → `assets/images/logo.svg`, `logo-light.svg`, `logo-on-gold.svg`, `favicon.svg`
+- [x] **Official logo received** (PNG badge, 598×650) and used unchanged in the header, footer, favicon,
+      touch icon and social-sharing image.
+- [ ] Optional: the logo as vector SVG or a larger PNG (at least 1200 px) for sharper large prints and OG images.
 - [ ] Confirm official brand colours from the logo (the site uses the suggested palette:
       #F5C52C, #FFF8E8, #633617, #D91C32, #1D1B19, #D8BA85).
 - [ ] **Choose the design direction** (A, B, C, or the recommended A+B used in production).
@@ -22,19 +21,24 @@ Everything below is required before public launch. Each item names the file or s
 - [ ] Social media URLs (Instagram, TikTok, Facebook, X), if any → `config.js › social`
 - [ ] **Official domain** → `config.js › domain`, `robots.txt`, `sitemap.xml`, canonical + OG tags in `index.html`
 
-## Photography (all current images are temporary illustrations)
+## Photography
 
-- [ ] Hero karaage photo on a **transparent background** (cut-out), at least 1400×1400
-- [ ] Tokyo street / atmosphere background (licensed), at least 2400 px wide. The client chose an image from
-      the "related images" under the Unsplash reference. Please send the exact photo link so it can be
-      downloaded and licence-checked. (Unsplash access was unavailable during development.)
-- [ ] MOMO (thigh) product photo, at least 1400×1050
-- [ ] MUNE (breast) product photo, at least 1400×1050
-- [ ] Kitchen / brand atmosphere photo for the Welcome section, at least 1400×1050
+The site now uses the six images supplied by the client. They are still tagged "Temporary image" because
+they are stock photos, not YamaChiki's own food, kitchen or team.
+
+- [ ] **Written confirmation of usage rights** for every supplied photo (street, kitchen, three karaage images).
+- [ ] **Tokyo street photo (hero background):** it shows a real, identifiable Ameyoko business
+      (オクヨシ精肉所, including its phone number) and an awning reading 酒場 ("tavern"). It is darkened and
+      partly covered, but please confirm you are happy with this, or supply another street image.
+- [ ] **Kitchen photo (Welcome section):** it shows a Hong Kong dim-sum kitchen with a Chinese sign and bamboo
+      steamers. Consider replacing it with a Japanese kitchen or, ideally, YamaChiki's own kitchen.
+- [ ] **MOMO card image:** cropped from a small cut-out, so it is upscaled and slightly soft on large screens.
+      A real MOMO photo (at least 1400×1050) is recommended.
+- [ ] Real YamaChiki product photos for the hero, MOMO and MUNE (when available), then set
+      `labelTemporaryImages: false`.
 - [ ] **Founder portrait of Yama-san** (4:5, at least 800×1000) → `config.js › images.founder`
 - [ ] **Packaging photo** (actual ventilated box, 4:3) → `config.js › images.packaging`
-- [ ] Final social-sharing image (1200×630), or approval to regenerate it from the new photos
-- [ ] Written confirmation of usage rights for every supplied photo
+- [ ] Approve the social-sharing image (1200×630), which now uses the badge and the supplied karaage photo.
 
 ## Delivery partner logos
 

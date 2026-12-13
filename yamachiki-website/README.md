@@ -21,7 +21,7 @@ yamachiki-website/
 │   ├── js/config.js           ← EDIT THIS: links, contact details, partners, image paths
 │   ├── js/translations.js     English + Arabic copy
 │   ├── js/main.js             Language switching, navigation, animations, sticky CTA
-│   ├── images/                WebP artwork (temporary), logos, OG image, touch icon
+│   ├── images/                WebP photos (temporary stock), official logo, OG image, touch icon
 │   └── fonts/                 Self-hosted WOFF2 fonts (SIL Open Font License)
 ├── concepts/                  The three design concepts (not linked from the live site, noindex)
 │   ├── index.html             Presentation page with desktop + mobile previews
@@ -62,7 +62,7 @@ before launch if you prefer not to host it.
 | `contact.whatsapp` | International format, digits only (e.g. `9715XXXXXXXX`). Turns the WhatsApp card into a `wa.me` link. |
 | `social.*` | Footer social icons appear only for the networks that have a URL. |
 | `images.*` | Image paths: logo, hero, cuts, founder portrait, packaging photo. |
-| `labelTemporaryImages` | Set to `false` once the real photography is in, to remove the "Temporary illustration" tags and the footer notice. |
+| `labelTemporaryImages` | Set to `false` once the real photography is in, to remove the "Temporary image" tags and the footer notice. |
 
 Until an email or WhatsApp number is supplied, the contact cards show **"Details coming soon"** as
 non-clickable status cards, so the public site never has a dead button.
@@ -81,36 +81,40 @@ still see the full content. **If you change an English string, change it in both
 
 ### Replacing photography
 
-All food, street and kitchen images are **original temporary illustrations**. They are clearly tagged
-on the page and must not be read as real YamaChiki products. To replace them:
+The street, kitchen and karaage photos are **temporary stock images supplied by the client**. They are
+tagged "Temporary image" on the page and the footer states that they do not show YamaChiki's actual
+products, kitchen or people. Before launch, confirm the usage rights for each one (see CLIENT-CHECKLIST.md).
+To replace them:
 
 1. Export each photo as WebP in three widths with the **same file names**:
 
    | File base name | Widths | Ratio | Use |
    |---|---|---|---|
-   | `tokyo-street` | 800 / 1440 / 2400 | 16:9 | Hero background (darkened by an overlay) |
-   | `karaage-hero` | 600 / 900 / 1400 | 1:1, **transparent background** | Hero food (cut-out) |
-   | `kitchen-noren` | 600 / 900 / 1400 | 4:3 | Welcome section |
+   | `tokyo-street` | 800 / 1440 / 2000 | 1:1 (any ratio works; it is cropped with `object-fit: cover`) | Hero background (darkened by an overlay) |
+   | `karaage-hero` | 600 / 900 / 1336 | about 1.38:1, **transparent background** | Hero food (cut-out) |
+   | `kitchen` | 600 / 900 / 1333 | 4:3 | Welcome section |
    | `cut-momo` | 600 / 900 / 1400 | 4:3 | MOMO card (rich golden thigh) |
    | `cut-mune` | 600 / 900 / 1400 | 4:3 | MUNE card (light golden breast) |
 
    For example: `cut-momo-600.webp`, `cut-momo-900.webp`, `cut-momo-1400.webp`.
-   Aim for under 150 KB at the largest size (WebP quality about 75–80).
+   If a new photo has different widths or proportions, update `config.js › images` (path and `widths`)
+   and the `width`/`height` attributes on the matching `<img>` in `index.html`.
+   Aim for under 150 KB at the largest size (WebP quality about 65–80).
 2. Upload them over the old files in `assets/images/`.
 3. **Founder portrait / packaging photo:** upload e.g. `yama-san.webp` (4:5) and `packaging.webp` (4:3),
    then set `images.founder` and `images.packaging` in `config.js`. The placeholders swap automatically.
-4. Set `labelTemporaryImages: false`.
+4. Set `labelTemporaryImages: false` once every photo shows the real YamaChiki food and kitchen.
 5. Regenerate `assets/images/og-image.jpg` (1200×630) with real photography for social sharing.
 
 Free tools such as [Squoosh](https://squoosh.app) export WebP and AVIF in the browser.
 
 ### Logo
 
-`assets/images/logo.svg`, `logo-light.svg` (dark backgrounds), `logo-on-gold.svg` and `favicon.svg`
-are **interim typographic placeholders**. The official logo PDF was not available during development,
-so the original mascot and lettering are **not** reproduced. Export the official logo from the
-PDF as SVG (vector, outlined text) in a dark and a light version, and upload them under the same
-names. Keep the files about 175×46 proportions, or update the `width`/`height` attributes in `index.html`.
+The **official YamaChiki badge** (supplied PNG, 598×650) is used unchanged. It was trimmed to a square
+and exported, without redrawing, as `logo-96`, `logo-192` and `logo-384` (`.webp` and `.png`), plus
+`logo-original.png`, `apple-touch-icon.png` and `favicon.svg`, which embeds a 128 px PNG of the badge.
+If a vector (SVG) or higher-resolution master becomes available, export it at the same sizes and upload it
+under the same names.
 
 ---
 
@@ -180,15 +184,11 @@ development and under which conditions.
 
 ## 6. Developer tools (optional)
 
-Only needed if you change Japanese text or regenerate the interim logo. Requires Python 3 and
+Only needed if you change the Japanese text. Requires Python 3 and
 `pip install fonttools brotli`, plus the `@fontsource/noto-sans-jp` package (`npm pack @fontsource/noto-sans-jp`).
 
 ```bash
 python3 tools/build_jp_font.py path/to/fontsource-noto-sans-jp/package/files 700
-```
-
-```bash
-python3 tools/build_logo.py
 ```
 
 `tools/og.html` is the layout used to render `og-image.jpg` (open it via a local web server and screenshot it at 1200×630).
@@ -198,6 +198,8 @@ python3 tools/build_logo.py
 ## 7. Credits and licences
 
 - Fonts: Barlow Condensed, Manrope, Tajawal, Noto Sans JP. All are SIL Open Font License 1.1, self-hosted.
-- Illustrations, icons, interim logo: original work created for this project.
+- YamaChiki logo: supplied by the client.
+- Photographs: temporary stock images supplied by the client. Usage rights must be confirmed before launch.
+- Icons: original work created for this project.
 - Deliveroo, Talabat, Careem, Noon and Keeta are trademarks of their owners. They appear here as plain text
   names. Add official logo files only from each partner's approved brand resources.

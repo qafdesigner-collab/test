@@ -54,18 +54,17 @@ window.YC_CONFIG = {
     x: ""
   },
 
-  /* Shows a small "Temporary illustration" tag on placeholder images.
-     Set to false once the official photography has been dropped in. */
+  /* Shows a small "Temporary image" tag on the stock photos and a footer note.
+     Set to false once official YamaChiki photography has been dropped in. */
   labelTemporaryImages: true,
 
   /* Image paths. Replace the files (keep the same names and sizes) or
      point these at new files. Each responsive image lists its widths. */
   images: {
-    logo: "assets/images/logo.svg",                 // TODO(client): replace with the official logo (dark-on-light use)
-    logoLight: "assets/images/logo-light.svg",      // TODO(client): official logo for dark backgrounds (footer)
-    heroBackground: "assets/images/tokyo-street",   // -800 / -1440 / -2400 .webp
-    heroFood: "assets/images/karaage-hero",         // -600 / -900 / -1400 .webp (transparent background)
-    intro: "assets/images/kitchen-noren",           // -600 / -900 / -1400 .webp
+    logo: "assets/images/logo-192.webp",            // Official YamaChiki badge (also -96 / -384 .webp/.png, logo-original.png)
+    heroBackground: "assets/images/tokyo-street",   // -800 / -1440 / -2000 .webp (square source, cropped by CSS)
+    heroFood: "assets/images/karaage-hero",         // -600 / -900 / -1336 .webp (transparent background)
+    intro: "assets/images/kitchen",                 // -600 / -900 / -1333 .webp
     momo: "assets/images/cut-momo",                 // -600 / -900 / -1400 .webp
     mune: "assets/images/cut-mune",                 // -600 / -900 / -1400 .webp
     founder: "",                                    // TODO(client): e.g. "assets/images/yama-san.webp"

@@ -27,15 +27,17 @@ At 320 / 375 / 390 / 430 / 768 / 1024 / 1440 / 1920 px, in both English (LTR) an
 
 | Server | Performance | Accessibility | Best Practices | SEO | FCP | LCP | CLS | TBT |
 |---|---|---|---|---|---|---|---|---|
-| Plain local server (no gzip/caching) | 95 | 100 | 100 | 100 | 1.7 s | 2.8 s | 0 | 0–20 ms |
-| Local server with gzip and cache headers (same as `.htaccess`) | 99 | 100 | 100 | 100 | 1.2 s | 2.2 s | 0 | 20–30 ms |
+| Plain local server (no gzip/caching) | 94 | 100 | 100 | 100 | 1.7 s | 3.0 s | 0 | 0–20 ms |
+| Local server with gzip and cache headers (same as `.htaccess`) | 97 | 100 | 100 | 100 | 1.2 s | 2.6 s | 0 | 30 ms |
 
-These are **lab results on localhost with temporary illustrations**. They are not field data. Re-measure on
-the real hosting with the final photography, using PageSpeed Insights. Real photos are usually heavier than
-the current illustrations, so keep each under about 150 KB.
+Measured after switching to the client-supplied photos and official logo (two runs each, same results). These
+are **lab results on localhost**, not field data. Re-measure on the real hosting with PageSpeed Insights.
+The mobile LCP element is the large vertical 唐揚げ text in the hero. The hero background photo loads at low
+priority so that it does not delay the fonts and the food image. Keep every replacement photo under about 150 KB.
 
 ## Known limitations
 
 - Arabic content is rendered client-side on the same URL. Indexing of Arabic content is not guaranteed
   (see README → SEO).
-- All imagery and the logo are temporary placeholders (see CLIENT-CHECKLIST.md).
+- The logo is official. The photos are client-supplied stock images, tagged as temporary, and their usage
+  rights still need confirming (see CLIENT-CHECKLIST.md).

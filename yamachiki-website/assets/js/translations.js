@@ -39,15 +39,15 @@ window.YC_TRANSLATIONS = {
     "cta.deliveroo": "Order on Deliveroo",
     "cta.story": "Discover Our Story",
     "hero.scroll": "Scroll",
-    "hero.foodAlt": "A bowl of golden Japanese karaage with a lemon wedge (temporary illustration)",
+    "hero.foodAlt": "Golden, crispy Japanese karaage with a piece cut open to show the juicy chicken inside (temporary stock image)",
 
-    "temp.label": "Temporary illustration",
+    "temp.label": "Temporary image",
 
     "intro.eyebrow": "Welcome",
     "intro.title": "Welcome to YamaChiki",
     "intro.p1": "Welcome to YamaChiki, where the vibrant soul of Tokyo street food meets uncompromising Japanese culinary precision. We bring Dubai an authentic, elevated comfort-food experience centered on Japan’s most beloved fried chicken: Karaage.",
     "intro.p2": "Every order is crafted from scratch using time-honored Japanese techniques, authentic Japanese ingredients wherever possible, and precision temperature control—ensuring your food arrives crisp and bursting with pure umami.",
-    "intro.imgAlt": "Japanese noren curtain reading “karaage” above a counter with a bowl of karaage (temporary illustration)",
+    "intro.imgAlt": "Chefs at work in a busy, steam-filled open kitchen (temporary stock image, not the YamaChiki kitchen)",
 
     "delivery.eyebrow": "Order",
     "delivery.title": "Find YamaChiki on Your Favorite Delivery App",
@@ -80,10 +80,10 @@ window.YC_TRANSLATIONS = {
     "cuts.intro": "We use fresh free-range chicken meat only and serve:",
     "cuts.momoTitle": "Juicy Thigh",
     "cuts.momoDesc": "Skin-on, tender dark meat marinated for maximum richness and succulence.",
-    "cuts.momoAlt": "Deep golden thigh karaage on kraft paper (temporary illustration)",
+    "cuts.momoAlt": "Close-up of deep golden, crunchy karaage on a white plate (temporary stock image)",
     "cuts.muneTitle": "Lean Breast",
     "cuts.muneDesc": "Carefully prepared lean white meat that stays remarkably moist inside while delivering a crisp, light bite—ideal for a cleaner, high-protein indulgence.",
-    "cuts.muneAlt": "Light golden breast karaage on a cream plate (temporary illustration)",
+    "cuts.muneAlt": "Light golden karaage with shredded cabbage on a dark plate (temporary stock image)",
 
     "precision.eyebrow": "From Our Kitchen to Your Door",
     "precision.title": "Precision Culinary & Logistics Execution",
@@ -114,7 +114,7 @@ window.YC_TRANSLATIONS = {
     "footer.location": "Dubai, United Arab Emirates",
     "footer.follow": "Follow",
     "footer.rights": "© {year} YamaChiki. All rights reserved.",
-    "footer.tempNote": "Images shown are temporary illustrations and do not depict actual YamaChiki products, kitchen or people."
+    "footer.tempNote": "Food and kitchen photographs are temporary stock images and do not depict actual YamaChiki products, kitchen or people."
   },
 
   ar: {
@@ -142,15 +142,15 @@ window.YC_TRANSLATIONS = {
     "cta.deliveroo": "اطلب عبر ديليفرو",
     "cta.story": "اكتشف قصتنا",
     "hero.scroll": "مرّر",
-    "hero.foodAlt": "وعاء من الكاراآغي الياباني الذهبي مع شريحة ليمون (رسم توضيحي مؤقت)",
+    "hero.foodAlt": "كاراآغي ياباني ذهبي مقرمش مع قطعة مقطوعة تُظهر لحم الدجاج الطري من الداخل (صورة مؤقتة)",
 
-    "temp.label": "رسم توضيحي مؤقت",
+    "temp.label": "صورة مؤقتة",
 
     "intro.eyebrow": "أهلاً بكم",
     "intro.title": "أهلاً بكم في YamaChiki",
     "intro.p1": "أهلاً بكم في YamaChiki، حيث تلتقي روح طعام الشارع النابضة في طوكيو بالدقة اليابانية التي لا تقبل المساومة في فنون الطهي. نقدّم لدبي تجربة أصيلة وراقية من أطباق الراحة، محورها الدجاج المقلي الأحبّ في اليابان: الكاراآغي.",
     "intro.p2": "يُحضَّر كل طلب من الصفر باستخدام تقنيات يابانية عريقة، ومكوّنات يابانية أصيلة كلما أمكن، وتحكّم دقيق في درجات الحرارة — لتصلك وجبتك مقرمشة ومفعمة بنكهة الأومامي النقية.",
-    "intro.imgAlt": "ستارة نورين يابانية مكتوب عليها «كاراآغي» فوق منضدة عليها وعاء من الكاراآغي (رسم توضيحي مؤقت)",
+    "intro.imgAlt": "طهاة يعملون في مطبخ مفتوح مزدحم يملؤه البخار (صورة مؤقتة، وليست مطبخ YamaChiki)",
 
     "delivery.eyebrow": "اطلب",
     "delivery.title": "اعثر على YamaChiki في تطبيق التوصيل المفضّل لديك",
@@ -183,10 +183,10 @@ window.YC_TRANSLATIONS = {
     "cuts.intro": "نستخدم لحم الدجاج الطازج من المزارع الحرّة فقط، ونقدّم:",
     "cuts.momoTitle": "فخذ غنيّ بالعصارة",
     "cuts.momoDesc": "لحم داكن طريّ بجلده، مُتبَّل لأقصى درجات الغنى والطراوة.",
-    "cuts.momoAlt": "كاراآغي من الفخذ بلون ذهبي داكن على ورق كرافت (رسم توضيحي مؤقت)",
+    "cuts.momoAlt": "لقطة قريبة لكاراآغي ذهبي داكن مقرمش على طبق أبيض (صورة مؤقتة)",
     "cuts.muneTitle": "صدر قليل الدهن",
     "cuts.muneDesc": "لحم أبيض قليل الدهن يُحضَّر بعناية، يبقى رطباً من الداخل بشكل لافت مع قضمة خفيفة مقرمشة — خيار مثالي لمتعة أخفّ وغنيّة بالبروتين.",
-    "cuts.muneAlt": "كاراآغي من الصدر بلون ذهبي فاتح على طبق كريمي (رسم توضيحي مؤقت)",
+    "cuts.muneAlt": "كاراآغي بلون ذهبي فاتح مع ملفوف مبشور على طبق داكن (صورة مؤقتة)",
 
     "precision.eyebrow": "من مطبخنا إلى بابك",
     "precision.title": "تنفيذ دقيق في الطهي والخدمات اللوجستية",
@@ -217,6 +217,6 @@ window.YC_TRANSLATIONS = {
     "footer.location": "دبي، الإمارات العربية المتحدة",
     "footer.follow": "تابعنا",
     "footer.rights": "© {year} YamaChiki. جميع الحقوق محفوظة.",
-    "footer.tempNote": "الصور المعروضة رسوم توضيحية مؤقتة ولا تمثّل منتجات YamaChiki أو مطبخها أو فريقها الفعلي."
+    "footer.tempNote": "صور الطعام والمطبخ صور مؤقتة ولا تمثّل منتجات YamaChiki أو مطبخها أو فريقها الفعلي."
   }
 };
