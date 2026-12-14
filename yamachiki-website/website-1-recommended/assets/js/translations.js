@@ -94,7 +94,7 @@ window.YC_TRANSLATIONS = {
     "precision.s3": "Ventilated Packaging",
     "precision.s3d": "Custom-engineered so the crust holds its texture.",
     "precision.s4": "Delivered With Care",
-    "precision.s4d": "Arrives tasting just as it left our kitchen.",
+    "precision.s4d": "Arrives tasting just as good as when it left our kitchen.",
 
     "contact.eyebrow": "Contact",
     "contact.title": "We Listen With Omotenashi.",
@@ -194,7 +194,7 @@ window.YC_TRANSLATIONS = {
     "precision.s3": "تغليف مُهوّى",
     "precision.s3d": "مصمّم خصيصاً لتحافظ القشرة على قوامها.",
     "precision.s4": "توصيل بعناية",
-    "precision.s4d": "يصلك بالمذاق نفسه الذي غادر به مطبخنا.",
+    "precision.s4d": "يصلك بمذاق رائع تماماً كما كان عند خروجه من مطبخنا.",
 
     "contact.eyebrow": "تواصل معنا",
     "contact.title": "نُصغي إليكم بروح الأوموتيناشي.",

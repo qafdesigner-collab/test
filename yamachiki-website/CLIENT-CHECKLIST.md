@@ -54,7 +54,7 @@ team, please make sure the usage rights cover this and replace them with your ow
 - [ ] Approve the short step descriptions in the "Precision" timeline. They are condensed from the approved
       paragraph: "Time-honored Japanese techniques and authentic seasonings" · "Locks in moisture for an
       ultra-crisp, light crust" · "Custom-engineered so the crust holds its texture" · "Arrives tasting just
-      as it left our kitchen".
+      as good as when it left our kitchen" (step 4 reworded by the client in Round 1).
 - [ ] Approve the small Japanese labels: ようこそ, ご注文, 物語, こだわり, 和の調味料, 平飼い鶏, 旨味, 温度管理,
       ノンアルコール, 菜種油100%, 二つの部位, 下ごしらえ, 二度揚げ, 通気性パッケージ, お届け, お問い合わせ, 東京生まれ
       ("born in Tokyo"), plus the decorative 唐揚げ and 二度揚げ.
