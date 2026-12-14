@@ -35,7 +35,7 @@ under 44 px tall.
 
 | Server | Performance | Accessibility | Best Practices | SEO | FCP | LCP | CLS | TBT |
 |---|---|---|---|---|---|---|---|---|
-| Plain local server (no gzip/caching) | 94 | 100 | 100 | 100 | 1.7 s | 3.0 s | 0 | 0–20 ms |
+| Plain local server (no gzip/caching) | 92 | 100 | 100 | 100 | 1.7 s | 3.3 s | 0 | 0–20 ms |
 | Local server with gzip and cache headers (same as `.htaccess`) | 97 | 100 | 100 | 100 | 1.2 s | 2.6 s | 0 | 30 ms |
 
 Measured after switching to the client-supplied photos and official logo (two runs each, same results). These
