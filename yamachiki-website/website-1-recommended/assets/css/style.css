@@ -450,6 +450,8 @@ html[lang="ar"] .contact-label { font-family: var(--f-ar); font-size: 1.35rem; t
 .footer-grid { display: grid; gap: 40px; padding-bottom: 40px; border-bottom: 1px solid var(--line-light); }
 .footer-logo { height: 120px; width: 120px; border-radius: 50%; margin-bottom: 18px; box-shadow: 0 14px 30px -12px rgba(0, 0, 0, .6); }
 .footer-jp { font-size: 1.1rem; font-weight: 700; color: var(--gold); }
+.footer-name { font-family: var(--f-display); font-weight: 700; font-size: 1.9rem; line-height: 1.05; letter-spacing: .04em; color: var(--cream); margin-top: 2px; }
+[dir="rtl"] .footer-name { text-align: right; }
 .footer-tagline { font-family: var(--f-display); font-weight: 600; text-transform: uppercase; letter-spacing: .14em; color: var(--cream); margin-top: 4px; }
 html[lang="ar"] .footer-tagline { font-family: var(--f-ar); letter-spacing: 0; }
 .footer-location { margin-top: 10px; font-size: .95rem; }
