@@ -71,6 +71,7 @@ window.YC_TRANSLATIONS = {
     "standard.h1": "Authentic Japanese seasonings",
     "standard.h2": "Fresh free-range chicken",
     "standard.h3": "Natural umami",
+    "standard.hOil": "Use of 100% canola oil",
     "standard.h4": "Precision cooking",
     "standard.h5": "Alcohol-free marinades",
 
@@ -170,6 +171,7 @@ window.YC_TRANSLATIONS = {
     "standard.h1": "توابل يابانية أصيلة",
     "standard.h2": "دجاج طازج من مزارع حرّة",
     "standard.h3": "أومامي طبيعي",
+    "standard.hOil": "زيت الكانولا 100%",
     "standard.h4": "طهي بدقة متناهية",
     "standard.h5": "تتبيلات خالية من الكحول",
 

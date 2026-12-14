@@ -27,7 +27,6 @@
   .contact-cards { grid-template-columns: repeat(2, 1fr); }
   .footer-grid { grid-template-columns: 1.4fr 1fr; }
   .highlights { grid-template-columns: 1fr 1fr; column-gap: 32px; }
-  .highlight:nth-child(5) { grid-column: 1 / -1; }
 }
 
 @media (min-width: 768px) {

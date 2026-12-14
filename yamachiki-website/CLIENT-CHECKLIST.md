@@ -56,10 +56,11 @@ team, please make sure the usage rights cover this and replace them with your ow
       ultra-crisp, light crust" · "Custom-engineered so the crust holds its texture" · "Arrives tasting just
       as it left our kitchen".
 - [ ] Approve the small Japanese labels: ようこそ, ご注文, 物語, こだわり, 和の調味料, 平飼い鶏, 旨味, 温度管理,
-      ノンアルコール, 二つの部位, 下ごしらえ, 二度揚げ, 通気性パッケージ, お届け, お問い合わせ, 東京生まれ
+      ノンアルコール, 菜種油100%, 二つの部位, 下ごしらえ, 二度揚げ, 通気性パッケージ, お届け, お問い合わせ, 東京生まれ
       ("born in Tokyo"), plus the decorative 唐揚げ and 二度揚げ.
 - [x] "Fresh free-range chicken" confirmed by the client (supplier Evergreen confirms all fresh chicken is free-range).
 - [ ] Confirm "alcohol-free marinades" is accurate for all suppliers.
+- [x] "Use of 100% canola oil" (菜種油100%) added to The YamaChiki Standard at the client's request (Round 1).
       No halal, organic, nutrition or award claims have been made.
 
 ## Before go-live
