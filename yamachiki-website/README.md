@@ -56,8 +56,8 @@ Websites 2–4 are shorter single-page sites (hero, welcome, cuts, delivery part
 buttons open `https://deliveroo.ae/` until the official listing is added: search their `index.html` for
 `data-order-link` and replace the URL. Their contact cards say "Details coming soon" until details are added.
 
-No founder photo or founder name appears on any website. The story section of website 1 presents YamaChiki's
-Tokyo roots with a Tokyo street photograph.
+Website 1's Our Story section names Yama-san (Tokyo native, 20+ years) as requested in Round 1. No founder photo is
+shown; the story uses a Tokyo street photograph.
 
 ---
 
@@ -86,7 +86,7 @@ English is also written directly into `index.html` so search engines and visitor
 still see the full content. **If you change an English string, change it in both places.**
 
 > **The Arabic translation is a professional draft that still needs client approval before launch.**
-> Terms to confirm: كاراآغي (Karaage), أوموتيناشي (Omotenashi).
+> Terms to confirm: كاراآغي (Karaage), أوموتيناشي (Omotenashi), ياما-سان (Yama-san).
 > Brand and platform names stay in Latin script on purpose.
 
 ### Replacing photography

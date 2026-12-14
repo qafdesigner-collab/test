@@ -48,11 +48,9 @@ team, please make sure the usage rights cover this and replace them with your ow
 ## Copy & approvals
 
 - [ ] **Approve the Arabic translation** in `assets/js/translations.js`
-      (key terms: كاراآغي, أوموتيناشي; brand names kept in Latin script)
-- [ ] **Approve the revised Story copy (website 1).** At the client's request the founder's name and photo were
-      removed, so the two story paragraphs were reworded without the name, and the "20+ years" figure (which
-      described the founder's experience) was replaced with "Tokyo → Dubai · Japanese street-food tradition,
-      made fresh in Dubai". The contact paragraph now says "our kitchen team wants to hear from you directly".
+      (key terms: كاراآغي, أوموتيناشي, ياما-سان; brand names kept in Latin script)
+- [x] **Story copy (website 1), Round 1:** Yama-san is mentioned again in "Our Story" (Tokyo native, 20+ years of Japanese
+      culinary concepts worldwide), with the 20+ years figure restored. No founder photo is shown: the Tokyo street photo stays.
 - [ ] Approve the short step descriptions in the "Precision" timeline. They are condensed from the approved
       paragraph: "Time-honored Japanese techniques and authentic seasonings" · "Locks in moisture for an
       ultra-crisp, light crust" · "Custom-engineered so the crust holds its texture" · "Arrives tasting just
@@ -60,7 +58,8 @@ team, please make sure the usage rights cover this and replace them with your ow
 - [ ] Approve the small Japanese labels: ようこそ, ご注文, 物語, こだわり, 和の調味料, 平飼い鶏, 旨味, 温度管理,
       ノンアルコール, 二つの部位, 下ごしらえ, 二度揚げ, 通気性パッケージ, お届け, お問い合わせ, 東京生まれ
       ("born in Tokyo"), plus the decorative 唐揚げ and 二度揚げ.
-- [ ] Confirm "fresh free-range chicken" and "alcohol-free marinades" are accurate for all suppliers.
+- [x] "Fresh free-range chicken" confirmed by the client (supplier Evergreen confirms all fresh chicken is free-range).
+- [ ] Confirm "alcohol-free marinades" is accurate for all suppliers.
       No halal, organic, nutrition or award claims have been made.
 
 ## Before go-live

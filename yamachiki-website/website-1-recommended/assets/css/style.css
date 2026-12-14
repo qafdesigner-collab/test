@@ -103,7 +103,7 @@ html[lang="ar"] .cut-title, html[lang="ar"] .step-title { font-weight: 800; }
 [dir="rtl"] .icon-flip { transform: scaleX(-1); }
 
 [dir="rtl"] .hero-jp-vertical { right: auto; left: 2vw; }
-[dir="rtl"] .roots-jp { right: auto; left: -12px; }
+[dir="rtl"] .roots-jp { right: auto; left: 26px; }
 
 /* Smooth language switch */
 main, .site-header .primary-nav, .site-footer { transition: opacity .18s ease; }
@@ -362,12 +362,12 @@ a.partner:not(.partner-primary):hover { border-color: var(--brown); }
 html[lang="ar"] .roots-role { letter-spacing: 0; font-size: .85rem; }
 .roots-name { font-family: var(--f-display); font-size: 1.6rem; font-weight: 700; letter-spacing: .03em; line-height: 1.1; }
 html[lang="ar"] .roots-name { font-family: var(--f-ar); }
-.roots-jp { position: absolute; top: 18px; right: -12px; writing-mode: vertical-rl; font-family: var(--f-jp); font-weight: 700; font-size: 1rem; letter-spacing: .3em; color: var(--red); background: var(--cream); padding: 12px 6px; border-radius: 8px; box-shadow: 0 8px 20px -10px rgba(0, 0, 0, .3); }
+.roots-jp { position: absolute; top: 26px; right: 26px; z-index: 2; writing-mode: vertical-rl; font-family: var(--f-jp); font-weight: 700; font-size: 1rem; letter-spacing: .3em; color: var(--red); background: var(--cream); padding: 12px 6px; border-radius: 8px; box-shadow: 0 8px 20px -10px rgba(0, 0, 0, .3); }
 .story-copy p:not(.lead):not(.eyebrow) { color: var(--ink-soft); font-size: 1.05rem; }
-.stat { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 36px; padding-top: 28px; border-top: 1px solid var(--line); }
-.stat-num { font-family: var(--f-display); font-weight: 700; font-size: clamp(2.4rem, 10vw, 3.6rem); line-height: .95; color: var(--red); text-transform: uppercase; letter-spacing: .02em; }
-html[lang="ar"] .stat-num { font-family: var(--f-ar); font-weight: 800; letter-spacing: 0; }
-.stat-label { font-family: var(--f-display); font-weight: 600; text-transform: uppercase; letter-spacing: .1em; font-size: 1.1rem; line-height: 1.25; color: var(--brown); max-width: 34ch; }
+.stat { display: flex; align-items: center; gap: 18px; margin-top: 36px; padding-top: 28px; border-top: 1px solid var(--line); }
+.stat-num { font-family: var(--f-display); font-weight: 700; font-size: clamp(4rem, 16vw, 6.5rem); line-height: .85; color: var(--red); }
+html[lang="ar"] .stat-num { font-family: var(--f-display); }
+.stat-label { font-family: var(--f-display); font-weight: 600; text-transform: uppercase; letter-spacing: .1em; font-size: 1.1rem; line-height: 1.25; color: var(--brown); max-width: 15ch; }
 
 /* ---------- Standard ---------- */
 .standard { background: var(--white); }
@@ -475,15 +475,16 @@ html[lang="ar"] .footer-heading { font-family: var(--f-ar); letter-spacing: 0; f
 
 /* ---------- Sticky CTA (mobile) ---------- */
 .sticky-cta {
-  position: fixed; inset: auto 0 0 0; z-index: 90;
-  padding: 10px var(--gutter) calc(10px + env(safe-area-inset-bottom));
-  background: linear-gradient(to top, rgba(29, 27, 25, .96) 60%, rgba(29, 27, 25, 0));
-  transform: translateY(110%); transition: transform .4s var(--ease);
-  pointer-events: none;
+  position: fixed; z-index: 90; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom));
+  transform: translate(-50%, calc(100% + 24px)); transition: transform .35s var(--ease), opacity .35s var(--ease);
+  opacity: 0; pointer-events: none;
 }
-.sticky-cta.is-visible { transform: none; pointer-events: auto; }
-.sticky-cta .btn { min-height: 52px; box-shadow: 0 10px 30px -8px rgba(0, 0, 0, .6); }
-body.has-sticky .site-footer { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+.sticky-cta.is-visible { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+.sticky-cta .btn {
+  min-height: 44px; padding: 0 20px; font-size: .92rem; white-space: nowrap;
+  box-shadow: 0 10px 26px -8px rgba(0, 0, 0, .55), 0 0 0 1px rgba(29, 27, 25, .12);
+}
+body.has-sticky .site-footer { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 
 /* ---------- Reveal animations ---------- */
 .js [data-reveal] { opacity: 0; transform: translateY(26px); transition: opacity .9s var(--ease), transform .9s var(--ease); }

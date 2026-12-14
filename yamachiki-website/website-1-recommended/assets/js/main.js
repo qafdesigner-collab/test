@@ -303,10 +303,12 @@
     var heroCtas = $("#heroCtas");
     var footer = $("#siteFooter");
     if (!bar || !("IntersectionObserver" in window)) return;
-    var pastHero = false, footerVisible = false;
+    var pastHero = false, footerVisible = false, scrollingDown = false;
     var link = $("a", bar);
     function update() {
-      var show = pastHero && !footerVisible;
+      // Slim floating button: hidden while scrolling down so it never sits over what is being read,
+      // shown again as soon as the visitor scrolls up.
+      var show = pastHero && !footerVisible && !scrollingDown;
       bar.classList.toggle("is-visible", show);
       bar.setAttribute("aria-hidden", String(!show));
       link.tabIndex = show ? 0 : -1;
@@ -315,6 +317,20 @@
     // Show only once the hero buttons have scrolled *above* the viewport
     new IntersectionObserver(function (e) { pastHero = !e[0].isIntersecting && e[0].boundingClientRect.top < 0; update(); }).observe(heroCtas);
     new IntersectionObserver(function (e) { footerVisible = e[0].isIntersecting; update(); }).observe(footer);
+    var lastY = window.pageYOffset, ticking = false;
+    window.addEventListener("scroll", function () {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(function () {
+        var y = window.pageYOffset, dy = y - lastY;
+        if (Math.abs(dy) > 6) {
+          var down = dy > 0;
+          lastY = y;
+          if (down !== scrollingDown) { scrollingDown = down; update(); }
+        }
+        ticking = false;
+      });
+    }, { passive: true });
   }
 
   /* ------------------------------------------------------------------

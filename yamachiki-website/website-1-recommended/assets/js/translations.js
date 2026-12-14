@@ -8,7 +8,7 @@
  * Brand and platform names (YamaChiki, Deliveroo, Talabat, Careem,
  * Noon, Keeta) stay in Latin script in both languages on purpose.
  * Terms to confirm with the client: كاراآغي (Karaage),
- * أوموتيناشي (Omotenashi).
+ * أوموتيناشي (Omotenashi), ياما-سان (Yama-san).
  *
  * Keys map to elements with data-i18n="key" in index.html.
  * "{year}" is replaced with the current year.
@@ -57,10 +57,10 @@ window.YC_TRANSLATIONS = {
 
     "about.eyebrow": "Our Story",
     "about.title": "Genuine Tokyo Roots. Uncompromising Quality.",
-    "about.p1": "YamaChiki isn’t a mass-produced fast-food concept—it is an authentic Japanese street-gourmet kitchen with genuine Tokyo roots, inspired by the karaage stands and lantern-lit street-food alleys of Tokyo.",
-    "about.p2": "Seeing a gap in Dubai for true, unadulterated Japanese comfort food, YamaChiki was established with a singular obsession: perfecting the art of Japanese Karaage for delivery.",
-    "about.statNum": "Tokyo → Dubai",
-    "about.statLabel": "Japanese street-food tradition, made fresh in Dubai",
+    "about.p1": "YamaChiki isn’t a mass-produced fast-food concept—it is an authentic Japanese street-gourmet kitchen founded and led by Yama-san, a Tokyo native and veteran restaurateur with over 20 years of experience creating and operating Japanese culinary concepts around the world.",
+    "about.p2": "Seeing a gap in Dubai for true, unadulterated Japanese comfort food, Yama-san established YamaChiki with a singular obsession: perfecting the art of Japanese Karaage for delivery.",
+    "about.statNum": "20+",
+    "about.statLabel": "Years of Japanese Culinary Experience",
     "about.rootsRole": "Our Roots",
     "about.rootsName": "Tokyo, Japan",
     "about.rootsAlt": "A lantern-lit Tokyo street-food alley at night",
@@ -156,10 +156,10 @@ window.YC_TRANSLATIONS = {
 
     "about.eyebrow": "قصتنا",
     "about.title": "جذور أصيلة من طوكيو. جودة بلا مساومة.",
-    "about.p1": "ليست YamaChiki مفهوماً للوجبات السريعة ذات الإنتاج الضخم، بل مطبخ ياباني أصيل لأطباق الشارع الراقية بجذور حقيقية من طوكيو، مستوحى من أكشاك الكاراآغي وأزقّة طعام الشارع المضاءة بالفوانيس في طوكيو.",
-    "about.p2": "وانطلاقاً من افتقار دبي إلى أطباق الراحة اليابانية الحقيقية غير المُحوَّرة، تأسّست YamaChiki بشغف واحد: إتقان فن الكاراآغي الياباني لخدمة التوصيل.",
-    "about.statNum": "طوكيو ← دبي",
-    "about.statLabel": "تقاليد طعام الشارع الياباني، تُحضَّر طازجة في دبي",
+    "about.p1": "ليست YamaChiki مفهوماً للوجبات السريعة ذات الإنتاج الضخم، بل مطبخ ياباني أصيل لأطباق الشارع الراقية، أسّسه ويقوده ياما-سان، ابن طوكيو وصاحب الخبرة العريقة في قطاع المطاعم، بأكثر من 20 عاماً في ابتكار وتشغيل مفاهيم الطهي اليابانية حول العالم.",
+    "about.p2": "وحين لاحظ ياما-سان افتقار دبي إلى أطباق الراحة اليابانية الحقيقية غير المُحوَّرة، أسّس YamaChiki بشغف واحد: إتقان فن الكاراآغي الياباني لخدمة التوصيل.",
+    "about.statNum": "+20",
+    "about.statLabel": "عاماً من الخبرة في فنون الطهي الياباني",
     "about.rootsRole": "جذورنا",
     "about.rootsName": "طوكيو، اليابان",
     "about.rootsAlt": "زقاق لطعام الشارع في طوكيو تضيئه الفوانيس ليلاً",
