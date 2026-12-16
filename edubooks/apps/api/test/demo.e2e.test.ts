@@ -46,7 +46,7 @@ describe('Demo data: load for testing, remove afterwards', () => {
     const cls = (await teacher.get('/api/classes?mine=true')).body[0];
     expect(cls).toMatchObject({ students: 20, isClassTeacher: true, classTeacher: 'Sample Teacher' });
     expect(cls.teachers.map((t: any) => t.displayName)).toEqual(expect.arrayContaining(['Sample Teacher', 'Mr. Ali Raza']));
-    expect((await teacher.get('/api/grading/default')).body).toMatchObject({ name: 'Sunrise grades (GPA)' });
+    expect((await teacher.get('/api/grading/default')).body).toMatchObject({ name: 'School grades (GPA)' });
     const rep = (await kid.get('/api/student/report')).body;
     expect(rep.results[0]).toMatchObject({ name: 'Term 1 result (English)' });
     expect(rep.results[0].grade).toBeTruthy();

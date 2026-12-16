@@ -65,6 +65,8 @@ export class ReaderController {
   @Roles('STUDENT') @Get('my-work/:id/image') async myWorkImage(@Param('id', Id()) id: string, @Res() res: Response) {
     const w = await this.svc.myWorkImage(id); res.setHeader('Content-Type', w.mime); res.setHeader('Cache-Control', 'private, max-age=86400'); res.end(w.bytes);
   }
+  @Roles('SCHOOL_ADMIN', 'TEACHER') @Get('work/classes') workClasses() { return this.svc.workClasses(); }
+  @Roles('SCHOOL_ADMIN', 'TEACHER') @Get('work/classes/:id') workClass(@Param('id', Id()) id: string) { return this.svc.workClass(id); }
   @Roles('SCHOOL_ADMIN', 'TEACHER') @Get('work') work(@Query('classId') classId?: string) { return this.svc.workList(classId || undefined); }
   @Roles('SCHOOL_ADMIN', 'TEACHER') @Get('work/:id/image') async workImage(@Param('id', Id()) id: string, @Res() res: Response) {
     const w = await this.svc.workImage(id); res.setHeader('Content-Type', w.mime); res.setHeader('Cache-Control', 'private, max-age=3600'); res.end(w.bytes);

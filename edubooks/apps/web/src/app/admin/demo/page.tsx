@@ -47,8 +47,46 @@ export default function DemoDataPage() {
         <table className="w-full text-sm"><thead className="bg-slate-50 text-left text-xs text-slate-600"><tr><th className="px-4 py-2">Who</th><th className="px-4 py-2">School code</th><th className="px-4 py-2">Username</th><th className="px-4 py-2">Password</th></tr></thead>
           <tbody className="divide-y divide-slate-100">{d.logins.map((l: any) => <tr key={l.who}><td className="px-4 py-2 font-medium">{l.who}</td><td className="px-4 py-2 font-mono">{l.school}</td><td className="px-4 py-2 font-mono">{l.username}</td><td className="px-4 py-2 font-mono">{l.password}</td></tr>)}</tbody></table>
       </Card>}
-      {removing && <RemoveDialog mode={removing} onClose={() => setRemoving(null)} onDone={(r) => { qc.invalidateQueries(); qc.setQueryData(['demo'], r); toast(removing === 'update' ? 'Demo data updated to the newest version' : 'All demo data has been removed'); setRemoving(null); }} />}
+      <SalesSchools />
+      {removing && <RemoveDialog mode={removing} onClose={() => setRemoving(null)} onDone={(r) => { qc.invalidateQueries(); qc.setQueryData(['demo'], r); toast(removing === 'update' ? 'Demo data updated. Now press “Update all demo schools” below for the sales team.' : 'All demo data has been removed'); setRemoving(null); }} />}
     </div>
+  );
+}
+
+/** The demo schools of the sales team (and the super admin's own): one click gives them the newest sample content. */
+function SalesSchools() {
+  const q = useQuery({ queryKey: ['demo', 'sales'], queryFn: () => api.get<any[]>('/system/demo/sales-schools') });
+  const toast = useToast(); const qc = useQueryClient();
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState<unknown>(null); const [done, setDone] = useState<{ name: string; added: string[]; books: string[]; error?: string }[] | null>(null);
+  const list = q.data ?? [];
+  const run = async () => {
+    setBusy(true); setErr(null); setDone(null);
+    try {
+      // first the trial licences for new books (saved), then the sample content that uses them
+      const b = await api.post<{ schools: { name: string; books: string[] }[] }>('/system/demo/sales-schools/books');
+      const r = await api.post<{ schools: { name: string; added: string[]; error?: string }[]; list: any[] }>('/system/demo/sales-schools/update');
+      qc.setQueryData(['demo', 'sales'], r.list);
+      setDone(r.schools.map((x) => ({ ...x, books: b.schools.find((y) => y.name === x.name)?.books ?? [] })));
+      toast(r.schools.some((x) => x.error) ? 'Some demo schools could not be updated' : 'The sales demo schools are up to date');
+    } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold text-slate-900">Demo schools of the sales team</h2>
+          <p className="text-xs text-slate-600">Each sales person (and you) has an own demo school under <b>My demo school</b>. Update them all to give them the newest sample content: trial licences for new books, a full class of 20 children, attendance, exams and term results, seating plans, puzzle, matching and memory games, rewards and more. Only what a school does not have yet is added — nothing the sales team made is changed or removed.</p>
+        </div>
+        <Button loading={busy} disabled={!list.length} onClick={run}><RefreshCw className="size-4" />Update all {list.length || ''} demo school{list.length === 1 ? '' : 's'}</Button>
+      </div>
+      {err ? <div className="p-4"><ErrorBox error={err} /></div> : null}
+      {q.error ? <div className="p-4"><ErrorBox error={q.error} /></div> : !list.length ? <p className="px-5 py-4 text-sm text-slate-600">No sales demo schools yet. A sales person makes one under <b>My demo school</b>.</p> : (
+        <table className="w-full text-sm"><thead className="bg-slate-50 text-left text-xs text-slate-600"><tr><th className="px-4 py-2">School</th><th className="px-4 py-2">Sales person</th><th className="px-4 py-2">Code</th><th className="px-4 py-2">Children</th><th className="px-4 py-2">Newest content</th></tr></thead>
+          <tbody className="divide-y divide-slate-100">{list.map((sc: any) => { const r = done?.find((x) => x.name === sc.name); return (
+            <tr key={sc.id}><td className="px-4 py-2 font-medium">{sc.name}</td><td className="px-4 py-2">{sc.owner ?? '—'}</td><td className="px-4 py-2 font-mono">{sc.code}</td><td className="px-4 py-2">{sc.children}</td>
+              <td className="px-4 py-2">{r?.error ? <Badge tone="danger">{r.error}</Badge> : r ? <span className="text-xs text-slate-700">{[...(r.books.length ? [`${r.books.length} new book(s)`] : []), ...r.added].join(', ') || 'Already up to date'}</span>
+                : sc.games && sc.children >= 10 ? <Badge tone="PUBLISHED">Up to date</Badge> : <Badge tone="DRAFT">Needs update</Badge>}</td></tr>); })}</tbody></table>)}
+    </Card>
   );
 }
 

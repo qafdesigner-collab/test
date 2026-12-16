@@ -217,6 +217,29 @@ export class SchoolsService {
     return { schoolId: s.id, code, expiresAt: expires, logins: logins.map(({ role, displayName, username, password }) => ({ role, displayName, username, password })) };
   }
 
+  /** Trial licences in a sales person's own demo school for the books that are new since it was made (the same 5 + 1 seats as at the start). */
+  async topUpDemoBooks(schoolId: string) {
+    const [sc] = (await this.q.execute(sql`SELECT id, name, demo_expires_at AS "expiresAt" FROM schools WHERE id = ${schoolId} AND is_demo AND demo_owner_id IS NOT NULL`)).rows as any[];
+    if (!sc) return [];
+    const [ay] = (await this.q.execute(sql`SELECT id FROM academic_years WHERE school_id = ${sc.id} ORDER BY starts_on DESC LIMIT 1`)).rows as any[];
+    if (!ay) return [];
+    const holders = async (role: string, n: number) => ((await this.q.execute(sql`SELECT u.id FROM users u JOIN user_roles r ON r.user_id = u.id
+      WHERE u.school_id = ${sc.id} AND r.role = ${role}::role AND u.status = 'ACTIVE' AND u.designation IS DISTINCT FROM 'Sample child (demo)' AND u.username <> 'teacher2'
+      ORDER BY u.created_at, u.username LIMIT ${n}`)).rows as any[]).map((u) => u.id as string);
+    const teachers = await holders('TEACHER', 1); const students = await holders('STUDENT', 2);
+    const missing = (await this.q.execute(sql`SELECT v.id, p.name FROM product_versions v JOIN products p ON p.id = v.product_id
+      WHERE v.status = 'ACTIVE' AND NOT EXISTS (SELECT 1 FROM license_pools lp WHERE lp.school_id = ${sc.id} AND lp.product_version_id = v.id)
+        AND NOT EXISTS (SELECT 1 FROM license_pools lp JOIN product_versions v2 ON v2.id = lp.product_version_id WHERE lp.school_id = ${sc.id} AND v2.product_id = v.product_id AND lp.valid_until > now())
+      ORDER BY p.name LIMIT 20`)).rows as any[];
+    const validUntil = new Date(Math.max(Date.now() + 864e5, new Date(sc.expiresAt ?? Date.now() + 365 * 864e5).getTime())).toISOString();
+    for (const v of missing)
+      for (const [seatType, quantity, who] of [['STUDENT', 5, students], ['TEACHER', 1, teachers]] as const) {
+        const { poolId } = await this.licensing.createAdjustment({ schoolId: sc.id, academicYearId: ay.id, productVersionId: v.id, seatType, quantity, kind: 'TRIAL', reason: `Sales demo for ${sc.name}`, validUntil });
+        if (who.length) await this.licensing.assign(poolId, who);
+      }
+    return missing.map((v) => v.name as string);
+  }
+
   async convertDemo(id: string) {
     const [s] = await this.q.select().from(schools).where(eq(schools.id, id));
     if (!s) throw new NotFoundException('School not found');

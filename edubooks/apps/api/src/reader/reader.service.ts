@@ -279,6 +279,61 @@ export class ReaderService {
       WHERE ${await this.workScope(classId)} ORDER BY w.created_at DESC LIMIT 300`);
     return rows;
   }
+  /** My classes for Book work, each with how many children sent their book work and homework. */
+  async workClasses() {
+    const admin = this.access.is('SCHOOL_ADMIN');
+    const mine = admin ? [] : await this.access.teacherClassIds();
+    if (!admin && !mine.length) return [];
+    const { rows } = await this.q.execute(sql`WITH c AS (SELECT c.id, c.name, c.section FROM classes c WHERE NOT c.archived
+        AND ${admin ? sql`c.school_id = ${this.db.ctx.schoolId}` : sql`c.id = ANY(${`{${mine.join(',')}}`}::uuid[])`}),
+      kids AS (SELECT e.class_id, e.student_id FROM enrolments e JOIN users u ON u.id = e.student_id AND u.status = 'ACTIVE' WHERE e.class_id IN (SELECT id FROM c)),
+      tasks AS (${this.classTasks(sql`(SELECT id FROM c)`)})
+      SELECT c.id, c.name, c.section,
+        (SELECT count(*)::int FROM kids WHERE kids.class_id = c.id) AS children,
+        (SELECT count(*)::int FROM tasks t WHERE t.class_id = c.id) AS tasks,
+        (SELECT count(*)::int FROM tasks t JOIN kids k ON k.class_id = t.class_id WHERE t.class_id = c.id AND ${this.sentBy(sql`t`, sql`k.student_id`)}) AS sent,
+        (SELECT count(*)::int FROM page_work w JOIN kids k ON k.student_id = w.student_id AND k.class_id = c.id WHERE w.seen_at IS NULL) AS "new"
+      FROM c ORDER BY c.name, c.section`);
+    return rows;
+  }
+  /** The book tasks (teacher's work and games on book pages, and publisher tasks children of the class used) and the homework of classes. */
+  private classTasks(classIds: ReturnType<typeof sql>) {
+    const kinds = sql.raw(`'${ReaderService.WORK_KINDS.join("','")}'`);
+    return sql`SELECT 'BOOK' AS type, h.id, cl.id AS class_id, h.kind, h.title, h.page, h.component_id, h.created_at, NULL::timestamptz AS due_at
+        FROM page_hotspots h JOIN classes cl ON cl.id IN ${classIds}
+        WHERE h.kind IN (${kinds}) AND ((h.school_id = cl.school_id AND (h.class_ids IS NULL OR cl.id = ANY(h.class_ids)))
+          OR (h.school_id IS NULL AND EXISTS (SELECT 1 FROM page_work w JOIN enrolments e ON e.student_id = w.student_id AND e.class_id = cl.id WHERE w.hotspot_id = h.id)))
+      UNION ALL
+      SELECT 'HOMEWORK', a.id, a.class_id, a.kind::text, a.title, a.book_page, a.book_component_id, coalesce(a.published_at, a.created_at), a.due_at
+        FROM assessments a WHERE a.class_id IN ${classIds} AND a.kind = 'HOMEWORK' AND a.status <> 'DRAFT'`;
+  }
+  private sentBy(t: ReturnType<typeof sql>, student: ReturnType<typeof sql>) {
+    return sql`(CASE WHEN ${t}.type = 'BOOK' THEN EXISTS (SELECT 1 FROM page_work w WHERE w.hotspot_id = ${t}.id AND w.student_id = ${student})
+      ELSE EXISTS (SELECT 1 FROM submissions sb WHERE sb.assessment_id = ${t}.id AND sb.student_id = ${student}) END)`;
+  }
+  /** One class: every child and every task — who sent it (with stars, "well done" or "do it again") and who did not yet. */
+  async workClass(classId: string) {
+    const cl = await this.access.assertTeaches(classId);
+    const students = (await this.q.execute(sql`SELECT u.id, u.display_name AS name, u.avatar FROM enrolments e JOIN users u ON u.id = e.student_id
+      WHERE e.class_id = ${classId} AND u.status = 'ACTIVE' ORDER BY u.display_name`)).rows as any[];
+    const tasks = (await this.q.execute(sql`SELECT t.type, t.id, t.kind, t.title, t.page, t.created_at AS "createdAt", t.due_at AS "dueAt", b.title AS book
+      FROM (${this.classTasks(sql`(${classId}::uuid)`)}) t LEFT JOIN book_components c ON c.id = t.component_id LEFT JOIN book_editions e ON e.id = c.edition_id
+      LEFT JOIN book_packages b ON b.id = e.package_id ORDER BY t.created_at DESC LIMIT 60`)).rows as any[];
+    const ids = (type: string) => `{${tasks.filter((t) => t.type === type).map((t) => t.id).join(',')}}`;
+    const kids = `{${students.map((k) => k.id).join(',')}}`;
+    // the newest try of each child for each book task, and the newest homework attempt
+    const works = (await this.q.execute(sql`SELECT DISTINCT ON (w.hotspot_id, w.student_id) w.id, w.hotspot_id AS "taskId", w.student_id AS "studentId", w.kind, w.page, w.stars, w.comment, w.verdict, w.result,
+        w.audio_id AS "audioId", w.image IS NOT NULL AS "hasImage", w.seen_at AS "seenAt", w.created_at AS "createdAt", u.display_name AS student,
+        (SELECT count(*)::int FROM page_work x WHERE x.hotspot_id = w.hotspot_id AND x.student_id = w.student_id) AS try,
+        c.title AS part, b.title AS book, h.title AS element
+      FROM page_work w JOIN users u ON u.id = w.student_id LEFT JOIN book_components c ON c.id = w.component_id LEFT JOIN book_editions e ON e.id = c.edition_id
+      LEFT JOIN book_packages b ON b.id = e.package_id LEFT JOIN page_hotspots h ON h.id = w.hotspot_id
+      WHERE w.hotspot_id = ANY(${ids('BOOK')}::uuid[]) AND w.student_id = ANY(${kids}::uuid[]) ORDER BY w.hotspot_id, w.student_id, w.created_at DESC`)).rows as any[];
+    const subs = (await this.q.execute(sql`SELECT DISTINCT ON (s.assessment_id, s.student_id) s.id, s.assessment_id AS "taskId", s.student_id AS "studentId", s.status, s.score, s.max_score AS "maxScore",
+        s.late, s.created_at AS "createdAt" FROM submissions s
+      WHERE s.assessment_id = ANY(${ids('HOMEWORK')}::uuid[]) AND s.student_id = ANY(${kids}::uuid[]) ORDER BY s.assessment_id, s.student_id, s.attempt DESC, s.created_at DESC`)).rows as any[];
+    return { class: { id: cl.id, name: cl.name, section: cl.section }, students, tasks, works, homework: subs };
+  }
   private async workFor(id: string) {
     const { rows: [w] } = await this.q.execute(sql`SELECT w.* FROM page_work w WHERE w.id = ${id} AND ${await this.workScope()}`) as any;
     if (!w) throw new NotFoundException('Not found');

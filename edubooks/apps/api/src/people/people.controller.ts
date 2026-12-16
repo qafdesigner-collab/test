@@ -21,6 +21,7 @@ import { AVATARS, pictureUrl } from './avatars';
 import { TimelineModule, TimelineService } from '../timeline/timeline.controller';
 import { createDriver } from '../storage/storage.driver';
 import { seedDemoPosts } from '../demo/timeline-demo';
+import { asOwner, fillPersonalDemo, SAMPLE_CHILD } from '../db/demo-school';
 
 const ANY = ['PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'PUBLISHER_SALES', 'SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'PARENT'];
 const PHOTO = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/;
@@ -240,7 +241,7 @@ export class PeopleService {
     const [s] = await this.rows(sql`SELECT id, name, code::text AS code, demo_expires_at AS "expiresAt", status FROM schools WHERE demo_owner_id = ${me}`);
     const logins = s ? (await this.rows(sql`SELECT u.id, u.username::text AS username, u.display_name AS "displayName", u.issued_password AS issued, u.status,
         (SELECT r.role::text FROM user_roles r WHERE r.user_id = u.id LIMIT 1) AS role
-      FROM users u WHERE u.school_id = ${s.id} ORDER BY array_position(ARRAY['SCHOOL_ADMIN','TEACHER','STUDENT','PARENT'], (SELECT r.role::text FROM user_roles r WHERE r.user_id = u.id LIMIT 1)), u.username`))
+      FROM users u WHERE u.school_id = ${s.id} AND u.designation IS DISTINCT FROM ${SAMPLE_CHILD} ORDER BY array_position(ARRAY['SCHOOL_ADMIN','TEACHER','STUDENT','PARENT'], (SELECT r.role::text FROM user_roles r WHERE r.user_id = u.id LIMIT 1)), u.username`))
       .map(({ issued, ...u }) => ({ ...u, password: issued ? unseal(issued) : null })) : [];
     const others = await this.rows(sql`SELECT id, name, code::text AS code, demo_expires_at AS "expiresAt", status FROM schools
       WHERE is_demo AND created_by = ${me} AND demo_owner_id IS NULL ORDER BY created_at DESC LIMIT 50`);
@@ -257,7 +258,24 @@ export class PeopleService {
     for (const [u, a] of [['principal', 'teacher-man-2'], ['teacher', 'teacher-woman'], ['student1', 'girl-hijab'], ['student2', 'boy-2'], ['parent1', 'owl']])
       await this.rows(sql`UPDATE users SET avatar = ${a} WHERE school_id = ${sc.id} AND username = ${u} AND photo_key IS NULL`);
     await this.samplePosts();
+    // the rest of the sample content is added by "update" right after this request is saved (the page calls it)
     return this.myDemo();
+  }
+  /** Adds the newest sample content (a full class, exams, seating, book-page games …) that my demo school does not have yet. */
+  async updateMyDemo() {
+    const [sc] = await this.rows(sql`SELECT id FROM schools WHERE demo_owner_id = ${this.ctx.userId}`);
+    if (!sc) throw new NotFoundException('You have no demo school yet.');
+    const added = await asOwner((x) => fillPersonalDemo(x, sc.id));
+    const [hasPosts] = await this.rows(sql`SELECT 1 FROM timeline_posts WHERE school_id = ${sc.id} LIMIT 1`);
+    if (!hasPosts) { await this.samplePosts(); added.push('news and events'); }
+    await this.audit.log('school.demo.update', 'school', sc.id, added.length ? `Added sample content: ${added.join(', ')}` : 'Sample content already up to date', undefined, undefined, sc.id);
+    return { added, ...(await this.myDemo()) };
+  }
+  /** Trial licences for the books that are new since my demo school was made. */
+  async myDemoBooks() {
+    const [sc] = await this.rows(sql`SELECT id FROM schools WHERE demo_owner_id = ${this.ctx.userId}`);
+    if (!sc) throw new NotFoundException('You have no demo school yet.');
+    return { books: await this.schools.topUpDemoBooks(sc.id) };
   }
   async renewMyDemo() {
     const r = await this.rows(sql`UPDATE schools SET demo_expires_at = now() + interval '365 days', status = 'ACTIVE' WHERE demo_owner_id = ${this.ctx.userId} RETURNING id`);
@@ -327,6 +345,8 @@ export class PeopleController {
 
   @Roles('PUBLISHER_SALES', 'PUBLISHER_ADMIN') @Get('sales/my-demo') myDemo() { return this.svc.myDemo(); }
   @Roles('PUBLISHER_SALES', 'PUBLISHER_ADMIN') @Post('sales/my-demo') createMyDemo() { return this.svc.createMyDemo(); }
+  @Roles('PUBLISHER_SALES', 'PUBLISHER_ADMIN') @Post('sales/my-demo/books') @HttpCode(200) myDemoBooks() { return this.svc.myDemoBooks(); }
+  @Roles('PUBLISHER_SALES', 'PUBLISHER_ADMIN') @Post('sales/my-demo/update') @HttpCode(200) updateMyDemo() { return this.svc.updateMyDemo(); }
   @Roles('PUBLISHER_SALES', 'PUBLISHER_ADMIN') @Post('sales/my-demo/sample-posts') @HttpCode(200) async samplePosts() { await this.svc.samplePosts(); return this.svc.myDemo(); }
   @Roles('PUBLISHER_SALES', 'PUBLISHER_ADMIN') @Post('sales/my-demo/renew') @HttpCode(200) renew() { return this.svc.renewMyDemo(); }
   @Roles('PUBLISHER_SALES', 'PUBLISHER_ADMIN') @Post('sales/my-demo/reset-passwords') @HttpCode(200) resetDemo() { return this.svc.resetMyDemo(); }

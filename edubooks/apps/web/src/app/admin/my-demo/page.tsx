@@ -26,6 +26,18 @@ export default function MyDemoPage() {
     setBusy(name); setErr(null);
     try { qc.setQueryData(['myDemo'], await api.post(path)); toast(ok); } catch (e) { setErr(e); } finally { setBusy(''); }
   };
+  /** Adds the newest sample content (a full class, exams, seating plans, book-page games …) that the demo school does not have yet. */
+  const update = async (made = false) => {
+    setBusy(made ? 'make' : 'update'); setErr(null);
+    try {
+      if (made) qc.setQueryData(['myDemo'], await api.post('/sales/my-demo'));
+      // first the trial licences for new books (saved), then the sample content that uses them
+      const b = await api.post<{ books: string[] }>('/sales/my-demo/books');
+      const r = await api.post<any>('/sales/my-demo/update'); qc.setQueryData(['myDemo'], r);
+      const all = [...(b.books.length ? [`${b.books.length} new book${b.books.length > 1 ? 's' : ''}`] : []), ...(r.added ?? [])];
+      toast(made ? 'Your demo school is ready' : all.length ? `Added: ${all.join(', ')}` : 'Your demo school already has everything');
+    } catch (e) { setErr(e); } finally { setBusy(''); }
+  };
   const open = async (id: string) => {
     setBusy(id); setErr(null);
     try { const r = await api.post<{ home: string }>(`/admin/users/${id}/login-as`); qc.clear(); window.location.assign(r.home); } catch (e) { setErr(e); setBusy(''); }
@@ -39,8 +51,8 @@ export default function MyDemoPage() {
         <Card className="p-8 text-center">
           <div className="text-5xl">🎁</div>
           <h2 className="mt-3 text-xl font-bold text-slate-900">Get your demo school</h2>
-          <p className="mx-auto mt-1 max-w-lg text-sm text-slate-600">One click makes your own demo school with a school admin, a teacher, two students and a parent — in a ready class, with trial licences for the books — valid for a year.</p>
-          <Button className="mt-5" loading={busy === 'make'} onClick={() => act('make', '/sales/my-demo', 'Your demo school is ready')}><Sparkles className="size-4" />Make my demo school</Button>
+          <p className="mx-auto mt-1 max-w-lg text-sm text-slate-600">One click makes your own demo school with a school admin, two teachers, a full class of 20 children and a parent, trial licences for the books and sample work in every part (attendance, exams and results, seating plans, book-page games …) — valid for a year.</p>
+          <Button className="mt-5" loading={busy === 'make'} onClick={() => void update(true)}><Sparkles className="size-4" />Make my demo school</Button>
         </Card>
       ) : <>
         <Card className="flex flex-wrap items-center gap-4 p-5">
@@ -48,6 +60,7 @@ export default function MyDemoPage() {
             <h2 className="text-lg font-bold text-slate-900">{d.school.name}</h2>
             <p className="text-sm text-slate-600">School code <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-bold text-slate-900">{d.school.code}</span> · valid until {fmtDate(d.school.expiresAt)}</p>
           </div>
+          <Button loading={busy === 'update'} onClick={() => void update()} title="Adds what is new in this version: a full class, exams and results, seating plans, puzzle, matching and memory games … Nothing you made is changed."><Sparkles className="size-4" />Add the newest sample content</Button>
           {d.posts === 0 && <Button variant="secondary" loading={busy === 'posts'} onClick={() => act('posts', '/sales/my-demo/sample-posts', 'Sample news added')}>📰 Add sample news</Button>}
           <Button variant="secondary" loading={busy === 'renew'} onClick={() => act('renew', '/sales/my-demo/renew', 'Renewed for a year')}><RefreshCw className="size-4" />Renew for a year</Button>
           <Button variant="secondary" loading={busy === 'reset'} onClick={() => act('reset', '/sales/my-demo/reset-passwords', 'New passwords made')}><KeyRound className="size-4" />New passwords</Button>
@@ -65,7 +78,7 @@ export default function MyDemoPage() {
               </div>
             </Card>); })}
         </div>
-        <p className="text-xs text-slate-500">“Open as …” signs you in as that account for up to 2 hours; a bar at the top takes you back. Use “New passwords” after a customer has tried the accounts.</p>
+        <p className="text-xs text-slate-500">“Open as …” signs you in as that account for up to 2 hours; a bar at the top takes you back. Use “New passwords” after a customer has tried the accounts. After an update of Knowledge Gate, “Add the newest sample content” fills your demo school with what is new; nothing you made yourself is changed. The 17 sample children have no sign-in of their own.</p>
       </>}
       {d.others?.length > 0 && <Card className="overflow-hidden">
         <div className="border-b border-slate-100 px-5 py-3"><h2 className="font-semibold text-slate-900">Demo schools you made for customers</h2></div>

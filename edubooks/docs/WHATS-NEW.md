@@ -1,3 +1,24 @@
+# What's new in Knowledge Gate 1.4.98
+
+## 📚 Book work by class
+**Teacher → Book work** now opens on **🏫 By class**.
+- Each class shows a card with the number of children and tasks, and a bar for how much work has been sent ("34 sent · 46 not yet").
+- **Open a class** to see every child in a row and every task in a column: book tasks (tracing, drawing, reading aloud, puzzle, matching, memory games) and the class's homework. You can see at a glance who sent the work and who did not:
+  - ✅ well done · 📥 new, not looked at yet · ✔ seen · 🔁 do it again, with the stars given;
+  - homework: 📥 Sent or ✅ the score; ⏳ **Not yet**; ❗ **Missing** when the due date has passed.
+- The **Done** column counts each child's work (for example 2/4), and each task shows how many children sent it (15/20).
+- Filter by **book work only** or **homework only**, or tick **Only children with work missing**.
+- Click any sent work to look or listen, give stars, answer "well done" or "do it again" and write a comment. Click homework to open its marking.
+- The old list is still there under **🕒 Newest work**.
+- School admins see all classes of the school.
+
+## 🎁 The newest sample content in every demo school
+- **My demo school** (sales team and super admin): the new button **✨ Add the newest sample content** fills your own demo school with what is new: trial licences for new books, a full class of 20 children with attendance, a subject teacher (Mr. Ali Raza, `teacher2`), the school's own grading scale, term exams with marks, seating plans, puzzle, matching and memory games with children's results in Book work, rewards, lesson plans and more.
+  - Only what your school does not have yet is added. Nothing you made yourself is changed or removed. Pressing it twice adds nothing twice.
+  - The 17 sample children have no sign-in of their own; your sign-ins stay the same.
+- **Super admin → Demo data → Demo schools of the sales team** lists every sales person's demo school, with "Up to date" or "Needs update". **Update all** brings them all up to date in one go.
+- After **Update demo data**, press **Update all demo schools** too.
+
 # What's new in Knowledge Gate 1.4.97
 
 ## 🧩 Puzzle, matching and memory games on the book page

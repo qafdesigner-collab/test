@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, Injectable, Logger, Module, Post } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Injectable, Logger, Module, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Equals, IsArray, IsOptional, IsUUID } from 'class-validator';
 import { Pool } from 'pg';
@@ -10,6 +10,9 @@ import { config } from '../config';
 import { Roles } from '../common/decorators';
 import { createDriver } from '../storage/storage.driver';
 import { demoContent, demoExtras, LIVE_CODES, liveOptions } from '../db/demo-content';
+import { asOwner, fillPersonalDemo } from '../db/demo-school';
+import { SchoolsService } from '../schools/schools.service';
+import { SchoolsModule } from '../schools/schools.module';
 
 class RemoveDto {
   @Equals('REMOVE', { message: 'Type REMOVE to confirm' }) confirm!: string;
@@ -40,9 +43,36 @@ export const DEMO_LOGINS = [
 @Injectable()
 export class DemoService {
   private readonly log = new Logger('Demo');
-  constructor(private readonly db: DbService) {}
+  constructor(private readonly db: DbService, private readonly schools: SchoolsService) {}
   private get ctx() { return this.db.ctx; }
 
+  /** The demo schools of the sales team and the super admins (Admin → My demo school). */
+  async salesSchools() {
+    // read as the owner: the games and children inside these schools are private to each school
+    const P = this.ctx.publisherId;
+    const rows = await asOwner(async (x) => (await x(sql`SELECT s.id, s.name, s.code::text AS code, u.display_name AS owner, s.demo_expires_at AS "expiresAt",
+        (SELECT count(*)::int FROM enrolments e JOIN classes c ON c.id = e.class_id WHERE c.school_id = s.id) AS children,
+        EXISTS (SELECT 1 FROM page_hotspots h WHERE h.school_id = s.id AND h.kind IN ('PUZZLE','MATCH','MEMORY')) AS games
+      FROM schools s LEFT JOIN users u ON u.id = s.demo_owner_id WHERE s.publisher_id = ${P} AND s.is_demo AND s.demo_owner_id IS NOT NULL ORDER BY s.name`)).rows);
+    return rows as any[];
+  }
+  /** Step 1 of updating the sales demo schools: trial licences for the books that are new since each was made. */
+  async salesSchoolBooks() {
+    const out: { name: string; books: string[] }[] = [];
+    for (const sc of await this.salesSchools()) out.push({ name: sc.name, books: await this.schools.topUpDemoBooks(sc.id) });
+    return { schools: out };
+  }
+  /** Step 2: adds the newest sample content to every sales demo school (each in its own step, so one problem does not stop the others). */
+  async updateSalesSchools() {
+    const out: { id: string; name: string; added: string[]; error?: string }[] = [];
+    for (const sc of await this.salesSchools()) {
+      try { out.push({ id: sc.id, name: sc.name, added: await asOwner((x) => fillPersonalDemo(x, sc.id)) }); }
+      catch (e: any) { this.log.error(`Updating ${sc.name} failed: ${e.message}`); out.push({ id: sc.id, name: sc.name, added: [], error: 'Could not be updated' }); }
+    }
+    await this.db.q.execute(sql`INSERT INTO audit_logs (publisher_id, actor_user_id, action, entity_type, summary) VALUES (${this.ctx.publisherId}, ${this.ctx.userId}, 'system.demo.sales',
+      'publisher', ${`Updated the sample content of ${out.length} sales demo school(s)`})`);
+    return { schools: out, list: await this.salesSchools() };
+  }
   async status() {
     const { rows } = await this.db.q.execute(sql`SELECT kind, count(*)::int AS n, min(created_at) AS at FROM demo_records WHERE publisher_id = ${this.ctx.publisherId} GROUP BY kind`);
     const counts = Object.fromEntries((rows as any[]).map((r) => [r.kind, r.n]));
@@ -131,8 +161,11 @@ export class DemoController {
   @Roles('PUBLISHER_ADMIN') @Get() status() { return this.svc.status(); }
   @Roles('PUBLISHER_ADMIN') @Post('load') load() { return this.svc.load(); }
   @Roles('PUBLISHER_ADMIN') @Post('remove') remove(@Body() d: RemoveDto) { return this.svc.remove(d.alsoSchools); }
+  @Roles('PUBLISHER_ADMIN') @Get('sales-schools') sales() { return this.svc.salesSchools(); }
+  @Roles('PUBLISHER_ADMIN') @Post('sales-schools/books') @HttpCode(200) salesBooks() { return this.svc.salesSchoolBooks(); }
+  @Roles('PUBLISHER_ADMIN') @Post('sales-schools/update') @HttpCode(200) updateSales() { return this.svc.updateSalesSchools(); }
   @Roles('PUBLISHER_ADMIN') @Post('update') update(@Body() d: UpdateDto) { return this.svc.update(d.alsoSchools); }
 }
 
-@Module({ controllers: [DemoController], providers: [DemoService] })
+@Module({ imports: [SchoolsModule], controllers: [DemoController], providers: [DemoService] })
 export class DemoModule {}
