@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
@@ -66,7 +66,10 @@ export class ReaderController {
     const w = await this.svc.myWorkImage(id); res.setHeader('Content-Type', w.mime); res.setHeader('Cache-Control', 'private, max-age=86400'); res.end(w.bytes);
   }
   @Roles('SCHOOL_ADMIN', 'TEACHER') @Get('work/classes') workClasses() { return this.svc.workClasses(); }
-  @Roles('SCHOOL_ADMIN', 'TEACHER') @Get('work/classes/:id') workClass(@Param('id', Id()) id: string) { return this.svc.workClass(id); }
+  @Roles('SCHOOL_ADMIN', 'TEACHER') @Get('work/classes/:id') workClass(@Param('id', Id()) id: string, @Query('date') date?: string) {
+    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new BadRequestException('The date must look like 2026-12-16');
+    return this.svc.workClass(id, date || undefined);
+  }
   @Roles('SCHOOL_ADMIN', 'TEACHER') @Get('work') work(@Query('classId') classId?: string) { return this.svc.workList(classId || undefined); }
   @Roles('SCHOOL_ADMIN', 'TEACHER') @Get('work/:id/image') async workImage(@Param('id', Id()) id: string, @Res() res: Response) {
     const w = await this.svc.workImage(id); res.setHeader('Content-Type', w.mime); res.setHeader('Cache-Control', 'private, max-age=3600'); res.end(w.bytes);

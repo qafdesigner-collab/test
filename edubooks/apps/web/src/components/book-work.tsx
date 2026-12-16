@@ -3,7 +3,7 @@ import { FeedbackEditor } from '@/components/classroom';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { Badge, Button, Card, Dialog, EmptyState, ErrorBox, PageLoader, Select, Textarea, cn } from '@/components/ui';
+import { Badge, Button, Card, Dialog, EmptyState, ErrorBox, Input, PageLoader, Select, Textarea, cn } from '@/components/ui';
 import { useToast } from '@/components/ui/toast';
 import { PageHeader } from '@/components/common';
 import { VoicePlayer } from '@/components/voice';
@@ -28,7 +28,7 @@ function GameCardTop({ w, big }: { w: Work; big?: boolean }) {
 type ClassRow = { id: string; name: string; section: string; children: number; tasks: number; sent: number; new: number };
 type Task = { type: 'BOOK' | 'HOMEWORK'; id: string; kind: string; title: string; page: number | null; book: string | null; createdAt: string; dueAt: string | null };
 type Sub = { id: string; taskId: string; studentId: string; status: 'SUBMITTED' | 'GRADED' | 'RETURNED'; score: number | null; maxScore: number; late: boolean; createdAt: string };
-type ClassWork = { class: { id: string; name: string; section: string }; students: { id: string; name: string }[]; tasks: Task[]; works: (Work & { taskId: string; studentId: string })[]; homework: Sub[] };
+type ClassWork = { class: { id: string; name: string; section: string }; date: string | null; dates: { date: string; tasks: number }[]; students: { id: string; name: string }[]; tasks: Task[]; works: (Work & { taskId: string; studentId: string })[]; homework: Sub[] };
 const className = (c: { name: string; section?: string }) => `${c.name}${c.section ? ` ${c.section}` : ''}`;
 
 /** Book work: first the teacher's classes, then one class — every child and every task, who sent it and who did not yet.
@@ -84,7 +84,8 @@ function cellOf(d: ClassWork, t: Task, kid: string) {
 }
 
 function ClassGrid({ classId, onBack }: { classId: string; onBack: () => void }) {
-  const q = useQuery({ queryKey: ['book-work', 'class', classId], queryFn: () => api.get<ClassWork>(`/reader/work/classes/${classId}`) });
+  const [date, setDate] = useState('');
+  const q = useQuery({ queryKey: ['book-work', 'class', classId, date], queryFn: () => api.get<ClassWork>(`/reader/work/classes/${classId}${date ? `?date=${date}` : ''}`), placeholderData: (p) => p });
   const [show, setShow] = useState<'all' | 'BOOK' | 'HOMEWORK'>('all'); const [onlyMissing, setOnlyMissing] = useState(false);
   const [open, setOpen] = useState<Work | null>(null);
   if (q.error) return <ErrorBox error={q.error} />;
@@ -106,7 +107,10 @@ function ClassGrid({ classId, onBack }: { classId: string; onBack: () => void })
           <label className="flex items-center gap-1.5 text-sm text-slate-700"><input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} className="size-4 accent-brand-600" />Only children with work missing</label>
         </div>
       </Card>
-      {!tasks.length ? <EmptyState icon="📋" title="No tasks yet">Add a task on a book page (Open book → ✏️ Add task) or set homework — then you see here who sent it.</EmptyState> : (
+      <DateBar date={date} dates={d.dates ?? []} onPick={setDate} />
+      {!tasks.length ? (date
+        ? <EmptyState icon="📅" title={`No work was given on ${longDay(date)}`}>Choose another day, or one of the days above that has work.</EmptyState>
+        : <EmptyState icon="📋" title="No tasks yet">Add a task on a book page (Open book → ✏️ Add task) or set homework — then you see here who sent it.</EmptyState>) : (
         <div className="overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
           <table className="min-w-full border-separate border-spacing-0 text-sm">
             <thead><tr>
@@ -116,6 +120,7 @@ function ClassGrid({ classId, onBack }: { classId: string; onBack: () => void })
                 <th key={t.id} className="min-w-[112px] max-w-[140px] border-b border-l border-slate-200 bg-slate-50 px-2 py-2 text-left align-top text-xs font-medium text-slate-700" title={t.title}>
                   <div className="flex items-start gap-1"><span className="text-base leading-none">{t.type === 'HOMEWORK' ? '📝' : icon(t.kind)}</span><span className="line-clamp-2 font-bold text-slate-900">{t.title || (t.type === 'HOMEWORK' ? 'Homework' : label(t.kind))}</span></div>
                   <div className="mt-0.5 truncate text-[11px] text-slate-500">{t.type === 'HOMEWORK' ? (t.dueAt ? `Homework · due ${new Date(t.dueAt).toLocaleDateString()}` : 'Homework') : `${label(t.kind)}${t.page ? ` · p.${t.page}` : ''}`}</div>
+                  {!date && <div className="truncate text-[11px] text-slate-400">given {shortDay(t.createdAt)}</div>}
                   <div className={cn('mt-1 inline-block rounded-full px-1.5 text-[11px] font-bold', n === d.students.length ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700')}>{n}/{d.students.length}</div>
                 </th>); })}
             </tr></thead>
@@ -130,6 +135,42 @@ function ClassGrid({ classId, onBack }: { classId: string; onBack: () => void })
       <p className="text-xs text-slate-500">✅ well done · 📥 sent, not looked at yet · ✔ sent and seen · 🔁 asked to do it again · ⏳ not sent yet · ❗ homework past its due date. Click a sent book task to open it; click homework to mark it.</p>
       {open && <WorkDialog w={open} onClose={() => setOpen(null)} />}
     </div>
+  );
+}
+
+/** A day as YYYY-MM-DD in the browser's time zone. */
+const ymd = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+const fromYmd = (v: string) => { const [y, m, dd] = v.split('-').map(Number); return new Date(y, m - 1, dd); };
+const longDay = (v: string) => fromYmd(v).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const shortDay = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+
+/** Pick the day the work was given: any date, the day before or after, or one of the days that have work. */
+function DateBar({ date, dates, onPick }: { date: string; dates: { date: string; tasks: number }[]; onPick: (v: string) => void }) {
+  const today = ymd(new Date());
+  const step = (n: number) => { const x = fromYmd(date || today); x.setDate(x.getDate() + n); onPick(ymd(x)); };
+  return (
+    <Card className="space-y-2 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-bold text-slate-800">📅 Work given on</span>
+        <Button size="sm" variant={date ? 'secondary' : 'primary'} onClick={() => onPick('')}>All days</Button>
+        <Button size="sm" variant={date === today ? 'primary' : 'secondary'} onClick={() => onPick(today)}>Today</Button>
+        <div className="flex items-center gap-1">
+          <Button size="sm" variant="ghost" aria-label="The day before" onClick={() => step(-1)}>‹</Button>
+          <Input type="date" value={date} max={today} onChange={(e) => onPick(e.target.value)} className="h-9 w-40" aria-label="Choose a day" />
+          <Button size="sm" variant="ghost" aria-label="The day after" onClick={() => step(1)} disabled={!date || date >= today}>›</Button>
+        </div>
+        {date && <span className="text-sm text-slate-600">{longDay(date)}</span>}
+      </div>
+      {dates.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-slate-500">Days with work:</span>
+          {dates.slice(0, 10).map((x) => (
+            <button key={x.date} type="button" onClick={() => onPick(x.date)} aria-pressed={date === x.date}
+              className={cn('focus-ring rounded-full px-2.5 py-1 text-xs font-medium ring-1', date === x.date ? 'bg-brand-600 text-white ring-brand-600' : 'bg-white text-slate-700 ring-slate-200 hover:bg-slate-50')}>
+              {fromYmd(x.date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} · {x.tasks}
+            </button>))}
+        </div>)}
+    </Card>
   );
 }
 

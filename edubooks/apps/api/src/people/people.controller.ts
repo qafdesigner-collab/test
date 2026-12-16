@@ -275,7 +275,11 @@ export class PeopleService {
   async myDemoBooks() {
     const [sc] = await this.rows(sql`SELECT id FROM schools WHERE demo_owner_id = ${this.ctx.userId}`);
     if (!sc) throw new NotFoundException('You have no demo school yet.');
-    return { books: await this.schools.topUpDemoBooks(sc.id) };
+    const books = await this.schools.topUpDemoBooks(sc.id);
+    // the news posts first (this request is committed before the update), so the update can add reactions to them
+    const [hasPosts] = await this.rows(sql`SELECT 1 FROM timeline_posts WHERE school_id = ${sc.id} LIMIT 1`);
+    if (!hasPosts) await this.samplePosts();
+    return { books, posts: !hasPosts };
   }
   async renewMyDemo() {
     const r = await this.rows(sql`UPDATE schools SET demo_expires_at = now() + interval '365 days', status = 'ACTIVE' WHERE demo_owner_id = ${this.ctx.userId} RETURNING id`);

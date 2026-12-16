@@ -32,9 +32,9 @@ export default function MyDemoPage() {
     try {
       if (made) qc.setQueryData(['myDemo'], await api.post('/sales/my-demo'));
       // first the trial licences for new books (saved), then the sample content that uses them
-      const b = await api.post<{ books: string[] }>('/sales/my-demo/books');
+      const b = await api.post<{ books: string[]; posts?: boolean }>('/sales/my-demo/books');
       const r = await api.post<any>('/sales/my-demo/update'); qc.setQueryData(['myDemo'], r);
-      const all = [...(b.books.length ? [`${b.books.length} new book${b.books.length > 1 ? 's' : ''}`] : []), ...(r.added ?? [])];
+      const all = [...(b.books.length ? [`${b.books.length} new book${b.books.length > 1 ? 's' : ''}`] : []), ...(b.posts ? ['news and events'] : []), ...(r.added ?? [])];
       toast(made ? 'Your demo school is ready' : all.length ? `Added: ${all.join(', ')}` : 'Your demo school already has everything');
     } catch (e) { setErr(e); } finally { setBusy(''); }
   };

@@ -31,6 +31,11 @@ describe('The newest sample content in the sales team’s demo schools, and Book
     const n = async (t: string) => Number((await o.query(`SELECT count(*) FROM ${t} WHERE school_id = $1`, [S])).rows[0].count);
     const before = { kids: await n('enrolments'), games: await n('page_hotspots'), exams: await n('exams'), seats: await n('seating_plans') };
     expect(before.kids).toBeGreaterThanOrEqual(19); expect(before.games).toBe(3); expect(before.exams).toBe(4); expect(before.seats).toBe(2);
+    // every other part of the LMS has sample data too (only in the sales team's demo schools)
+    expect(r.body.added).toEqual(expect.arrayContaining(['homework given on different days, with children who sent it and who did not', 'the school’s own games with scores and badges',
+      'the school calendar', 'a progress checklist', 'a question bank', 'school mail', 'student groups', 'notifications']));
+    for (const [t, min] of [['calendar_events', 5], ['checklists', 1], ['checklist_marks', 10], ['question_bank', 8], ['game_activities', 3], ['game_attempts', 10], ['student_badges', 10],
+      ['student_groups', 3], ['mail_messages', 3], ['mail_recipients', 3], ['submissions', 10], ['notifications', 3]] as const) expect({ [t]: await n(t) >= min }).toEqual({ [t]: true });
     // a second run adds nothing
     expect((await sales.post('/api/sales/my-demo/update')).body.added).toEqual([]);
     expect({ kids: await n('enrolments'), games: await n('page_hotspots'), exams: await n('exams'), seats: await n('seating_plans') }).toEqual(before);
@@ -67,6 +72,15 @@ describe('The newest sample content in the sales team’s demo schools, and Book
     // a teacher of another school cannot open this class
     const teacher1 = await login(app, 'teacher1', 'Teacher@12345', 'SUN01');
     expect([403, 404]).toContain((await teacher1.get(`/api/reader/work/classes/${classes[0].id}`)).status);
+    // the date filter: work given on one day only — homework and book tasks were given on several days
+    expect(c.dates.length).toBeGreaterThanOrEqual(4);
+    expect(c.tasks.some((x: any) => x.type === 'HOMEWORK')).toBe(true);
+    for (const day of c.dates.slice(0, 4)) {
+      const v = (await teacher.get(`/api/reader/work/classes/${classes[0].id}?date=${day.date}`)).body;
+      expect(v.date).toBe(day.date); expect(v.tasks).toHaveLength(day.tasks); expect(v.students.length).toBe(c.students.length);
+    }
+    expect((await teacher.get(`/api/reader/work/classes/${classes[0].id}?date=2020-01-01`)).body.tasks).toEqual([]);
+    expect((await teacher.get(`/api/reader/work/classes/${classes[0].id}?date=yesterday`)).status).toBe(400);
     // the class view of a normal class also lists its homework
     const kg = (await teacher1.get('/api/reader/work/classes')).body.find((x: any) => x.name.startsWith('KG'));
     expect(kg).toBeTruthy();

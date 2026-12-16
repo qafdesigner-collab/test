@@ -1,3 +1,26 @@
+# What's new in Knowledge Gate 1.4.99
+
+## 📅 Book work: choose a day
+In **Book work → By class**, open a class and choose the day the work was given:
+- **All days**, **Today**, any date in the date box, or the **‹ ›** arrows for the day before or after.
+- **Days with work** shows the days on which book tasks or homework were given, with how many (for example "Sun, Dec 13 · 1"). Click one to see only that work.
+- For the chosen day you see every child and whether they sent each task (✅ 📥 ✔ 🔁), have not sent it yet (⏳) or missed the due date (❗).
+- On "All days", each task shows the day it was given.
+
+## 🎁 Sample data for every part of the LMS in the sales team's demo schools
+**My demo accounts → ✨ Add the newest sample content** (and **Super admin → Demo data → Update all demo schools**) now also fills:
+- **Homework** given on three different days (one past its due date, one due today, one given today), with children who sent it, marks, and children who have not sent it.
+- **The school's own games** given to the class, with children's stars and **badges**.
+- **The school calendar** (parent–teacher meeting, Spelling Bee final, Sports day, Science fair, a class picnic).
+- A **progress checklist** (Language & literacy), marked for the class.
+- The teacher's **question bank** (8 questions).
+- **School mail** between the principal and the teachers.
+- **Student groups** (Lions, Dolphins, Parrots).
+- **Reading progress** and **bookmarks** in the book, and **Ask Owl** questions.
+- **Reactions** on the school news, and the first **notifications**.
+
+This extra sample data goes only into the demo schools of the sales team (and the super admin's own demo school). Real schools are never touched. As before, only what a demo school does not have yet is added.
+
 # What's new in Knowledge Gate 1.4.98
 
 ## 📚 Book work by class

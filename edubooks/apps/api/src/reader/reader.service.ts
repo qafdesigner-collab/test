@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { timezone } from '../common/region';
 import { NotificationsService } from '../notifications/notifications.service';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { qc } from '../db/qualify';
@@ -312,13 +313,18 @@ export class ReaderService {
       ELSE EXISTS (SELECT 1 FROM submissions sb WHERE sb.assessment_id = ${t}.id AND sb.student_id = ${student}) END)`;
   }
   /** One class: every child and every task — who sent it (with stars, "well done" or "do it again") and who did not yet. */
-  async workClass(classId: string) {
+  async workClass(classId: string, date?: string) {
     const cl = await this.access.assertTeaches(classId);
+    const tz = timezone();
+    const day = sql`(t.created_at AT TIME ZONE ${tz})::date`;
+    // the days on which work was given, newest first, for the date filter
+    const dates = (await this.q.execute(sql`SELECT to_char(${day}, 'YYYY-MM-DD') AS date, count(*)::int AS tasks
+      FROM (${this.classTasks(sql`(${classId}::uuid)`)}) t GROUP BY 1 ORDER BY 1 DESC LIMIT 60`)).rows as any[];
     const students = (await this.q.execute(sql`SELECT u.id, u.display_name AS name, u.avatar FROM enrolments e JOIN users u ON u.id = e.student_id
       WHERE e.class_id = ${classId} AND u.status = 'ACTIVE' ORDER BY u.display_name`)).rows as any[];
     const tasks = (await this.q.execute(sql`SELECT t.type, t.id, t.kind, t.title, t.page, t.created_at AS "createdAt", t.due_at AS "dueAt", b.title AS book
       FROM (${this.classTasks(sql`(${classId}::uuid)`)}) t LEFT JOIN book_components c ON c.id = t.component_id LEFT JOIN book_editions e ON e.id = c.edition_id
-      LEFT JOIN book_packages b ON b.id = e.package_id ORDER BY t.created_at DESC LIMIT 60`)).rows as any[];
+      LEFT JOIN book_packages b ON b.id = e.package_id ${date ? sql`WHERE ${day} = ${date}::date` : sql``} ORDER BY t.created_at DESC LIMIT 60`)).rows as any[];
     const ids = (type: string) => `{${tasks.filter((t) => t.type === type).map((t) => t.id).join(',')}}`;
     const kids = `{${students.map((k) => k.id).join(',')}}`;
     // the newest try of each child for each book task, and the newest homework attempt
@@ -332,7 +338,7 @@ export class ReaderService {
     const subs = (await this.q.execute(sql`SELECT DISTINCT ON (s.assessment_id, s.student_id) s.id, s.assessment_id AS "taskId", s.student_id AS "studentId", s.status, s.score, s.max_score AS "maxScore",
         s.late, s.created_at AS "createdAt" FROM submissions s
       WHERE s.assessment_id = ANY(${ids('HOMEWORK')}::uuid[]) AND s.student_id = ANY(${kids}::uuid[]) ORDER BY s.assessment_id, s.student_id, s.attempt DESC, s.created_at DESC`)).rows as any[];
-    return { class: { id: cl.id, name: cl.name, section: cl.section }, students, tasks, works, homework: subs };
+    return { class: { id: cl.id, name: cl.name, section: cl.section }, date: date ?? null, dates, students, tasks, works, homework: subs };
   }
   private async workFor(id: string) {
     const { rows: [w] } = await this.q.execute(sql`SELECT w.* FROM page_work w WHERE w.id = ${id} AND ${await this.workScope()}`) as any;

@@ -14,6 +14,7 @@ import { hashPassword } from '../auth/password';
 import { seal } from '../common/secret-box';
 import { friendlyPassword } from '../common/creds';
 import { addPlanToWeek } from '../classroom/week-sync';
+import { validateContent } from '../games/engines';
 
 type X = (q: ReturnType<typeof sql>) => Promise<{ rows: any[] }>;
 type Box = { x: number; y: number; w: number; h: number };
@@ -32,6 +33,8 @@ export interface SchoolFill {
   removeHint: string;
   /** The Maths teacher's password: fixed in the publisher's demo data, a new one (shown in My demo school) elsewhere. */
   teacher2Password?: string;
+  /** Also sample data for every other part of the LMS (only the demo schools of the sales team and the super admin). */
+  everything?: boolean;
 }
 
 const NAMES = ['Ayesha Khan', 'Bilal Ahmed', 'Chen Wei', 'Dua Fatima', 'Ethan Brown', 'Hamza Ali', 'Ibrahim Yusuf', 'Javeria Malik', 'Kiran Shah', 'Liam Smith',
@@ -194,6 +197,7 @@ export async function fillSchool(x: X, f: SchoolFill): Promise<string[]> {
   }
   // ---- a Maths teacher, the school's grading system, term exams with marks, a term result, seating plans ----
   added.push(...await classroom(x, f, all));
+  if (f.everything) added.push(...await everyFeature(x, f, all, st));
   return added;
 }
 
@@ -262,6 +266,201 @@ async function classroom(x: X, f: SchoolFill, all: { id: string; name: string }[
 
 /** A jigsaw, a matching task and a memory game on one book page, with some children's results. On the sample books
  *  they go on the farm picture (page 4); on another book on page 2 (or the first page). */
+/** Something to look at in every other part of the LMS: homework given on different days, the school's own games,
+ * the calendar, a checklist, the question bank, mail, groups, reading progress, Ask Owl, reactions, badges and notifications. */
+async function everyFeature(x: X, f: SchoolFill, all: { id: string; name: string }[], st: string[]): Promise<string[]> {
+  const { P, S, cls } = f; const T = f.u.teacher; const added: string[] = [];
+  const none = async (q: ReturnType<typeof sql>) => !(await x(q)).rows.length;
+  const kids = all.map((k) => k.id);
+  const b = f.book ?? null;
+
+  // ---- homework given on three different days: one past its due date, one due today, one given today ----
+  if (await none(sql`SELECT 1 FROM assessments WHERE class_id = ${cls} AND kind = 'HOMEWORK' AND title LIKE '%· sample'`)) {
+    type It = [string, string, unknown[], unknown[], number];
+    const sets: { title: string; given: number; due: number; share: number; items: It[] }[] = [
+      { title: 'Letters A to E · sample', given: 6, due: -3, share: 0.8, items: [['MCQ', 'Which letter comes after C?', ['B', 'D', 'E'], [1], 1], ['TRUE_FALSE', 'Egg starts with E.', [], [true], 1],
+        ['FILL_BLANK', 'A is for ___ (a red fruit).', [], ['apple'], 1], ['SHORT', 'Write two words that start with B.', [], [], 2]] },
+      { title: 'Count to 20 · sample', given: 3, due: 0, share: 0.55, items: [['MCQ', 'What comes after 9?', ['8', '10', '11'], [1], 1], ['MCQ', 'How many legs does a hen have? 🐔', ['2', '4', '6'], [0], 1],
+        ['TRUE_FALSE', '15 is more than 12.', [], [true], 1], ['FILL_BLANK', '18, 19, ___', [], ['20'], 1]] },
+      { title: 'My family words · sample', given: 0, due: 4, share: 0.2, items: [['FILL_BLANK', 'My mother’s mother is my ___.', [], ['grandmother'], 1], ['SHORT', 'Write the names of the people in your family.', [], [], 3]] },
+    ];
+    for (const h of sets) {
+      const a = (await x(sql`INSERT INTO assessments (publisher_id, school_id, teacher_id, class_id, edition_id, kind, title, instructions, status, published_at, created_at, due_at, book_component_id, book_page)
+        VALUES (${P}, ${S}, ${T}, ${cls}, ${b?.editionId ?? null}, 'HOMEWORK', ${h.title}, 'Answer every question. Ask a grown-up to help you read.', 'PUBLISHED',
+          now() - make_interval(days => ${h.given}), now() - make_interval(days => ${h.given}), date_trunc('day', now()) + make_interval(days => ${h.due}, hours => 18),
+          ${b?.componentId ?? null}, ${b ? 2 : null}) RETURNING id`)).rows[0];
+      const items: { id: string; type: string; answer: unknown[]; points: number }[] = [];
+      for (const [i, [type, prompt, options, answer, points]] of h.items.entries())
+        items.push({ ...(await x(sql`INSERT INTO assessment_items (publisher_id, school_id, assessment_id, position, type, prompt, options, answer, points)
+          VALUES (${P}, ${S}, ${a.id}, ${i}, ${type}, ${prompt}, ${JSON.stringify(options)}::jsonb, ${JSON.stringify(answer)}::jsonb, ${points}) RETURNING id`)).rows[0], type, answer, points });
+      const max = items.reduce((n, it) => n + it.points, 0);
+      for (const [i, kid] of kids.entries()) {
+        if ((i * 37 % 100) / 100 >= h.share) continue; // this child has not sent it
+        if (h.given === 0 && st.slice(0, 2).includes(kid)) continue; // the demo students still have it to do
+        const wrong = i % 4 === 1;
+        const answers = items.map((it, j) => {
+          const manual = it.type === 'SHORT';
+          const ok = !(wrong && j === 0);
+          return { itemId: it.id, response: manual ? 'ball, bat' : ok ? it.answer[0] : (it.type === 'TRUE_FALSE' ? false : it.type === 'MCQ' ? 2 : 'cat'), correct: manual ? null : ok, awarded: manual ? (h.given > 3 ? it.points : null) : ok ? it.points : 0 };
+        });
+        const graded = h.given > 3 || i % 2 === 0;
+        const score = answers.reduce((n, r) => n + (r.awarded ?? 0), 0);
+        await x(sql`INSERT INTO submissions (publisher_id, school_id, assessment_id, student_id, answers, score, max_score, status, late, feedback, created_at, graded_at, graded_by)
+          VALUES (${P}, ${S}, ${a.id}, ${kid}, ${JSON.stringify(answers)}::jsonb, ${graded ? score : null}, ${max}, ${graded ? 'GRADED' : 'SUBMITTED'}, ${h.due < 0 && i % 7 === 3},
+            ${graded && score === max ? 'Excellent!' : ''}, now() - make_interval(days => ${Math.max(0, h.given - 1)}, hours => ${i % 9}), ${graded ? sql`now() - make_interval(hours => ${2 + i})` : null}, ${graded ? T : null})
+          ON CONFLICT DO NOTHING`);
+      }
+    }
+    added.push('homework given on different days, with children who sent it and who did not');
+  }
+
+  // ---- the school's own games, given to the class, with the children's scores and badges ----
+  if (await none(sql`SELECT 1 FROM game_activities WHERE school_id = ${S} LIMIT 1`)) {
+    const own: [string, string, string, unknown][] = [
+      ['PICTURE_WORD', 'Farm animals', 'Match the picture with its word.', { pairs: [['🐄', 'cow'], ['🐔', 'hen'], ['🐑', 'sheep'], ['🐐', 'goat'], ['🦆', 'duck'], ['🐎', 'horse']].map(([a, c]) => ({ a, b: c })) }],
+      ['COUNTING', 'Count the eggs', 'How many eggs can you see?', { things: ['🥚', '🐣', '🍎'], min: 1, max: 10, rounds: 6 }],
+      ['QUIZ', 'Our class quiz', 'Choose the right answer.', { questions: [{ prompt: 'Which animal gives us milk? 🥛', options: ['Cow', 'Duck', 'Cat'], answer: 0 },
+        { prompt: 'How many days are in a week?', options: ['5', '7', '10'], answer: 1 }, { prompt: 'What colour is the sky on a sunny day?', options: ['Green', 'Blue', 'Red'], answer: 1 }] }],
+    ];
+    for (const [g, [engine, title, instructions, content]] of own.entries()) {
+      const c = validateContent(engine as any, content).content;
+      const act = (await x(sql`INSERT INTO game_activities (publisher_id, school_id, edition_id, engine, title, instructions, difficulty, content, published, created_by, created_at)
+        VALUES (${P}, ${S}, ${b?.editionId ?? null}, ${engine}::game_engine, ${title}, ${instructions}, 1, ${JSON.stringify(c)}::jsonb, true, ${T}, now() - make_interval(days => ${5 - g * 2})) RETURNING id`)).rows[0];
+      const asg = (await x(sql`INSERT INTO game_assignments (publisher_id, school_id, activity_id, class_id, teacher_id, due_at, created_at)
+        VALUES (${P}, ${S}, ${act.id}, ${cls}, ${T}, now() + make_interval(days => ${2 + g}), now() - make_interval(days => ${5 - g * 2})) RETURNING id`)).rows[0];
+      for (const [i, kid] of kids.entries()) {
+        if ((i + g) % 3 === 2) continue;
+        const max = 6; const score = Math.max(2, max - ((i + g) % 4));
+        await x(sql`INSERT INTO game_attempts (publisher_id, school_id, student_id, activity_id, assignment_id, score, max_score, stars, duration_ms, created_at)
+          VALUES (${P}, ${S}, ${kid}, ${act.id}, ${asg.id}, ${score}, ${max}, ${score === max ? 3 : score >= 4 ? 2 : 1}, ${40000 + i * 3000}, now() - make_interval(days => ${Math.max(0, 4 - g * 2)}, hours => ${i % 12}))`);
+      }
+    }
+    for (const [i, kid] of kids.entries())
+      for (const badge of ['FIRST_GAME', ...(i % 2 === 0 ? ['PERFECT'] : []), ...(i % 3 === 0 ? ['HOMEWORK_1'] : []), ...(i < 3 ? ['READER_20'] : [])])
+        await x(sql`INSERT INTO student_badges (publisher_id, school_id, student_id, badge, created_at) VALUES (${P}, ${S}, ${kid}, ${badge}, now() - make_interval(days => ${i % 5})) ON CONFLICT DO NOTHING`);
+    added.push('the school’s own games with scores and badges');
+  }
+
+  // ---- the school calendar ----
+  if (await none(sql`SELECT 1 FROM calendar_events WHERE school_id = ${S} LIMIT 1`)) {
+    // school events only: terms, holidays and exams come from the country calendar
+    const ev: [string, string, number, number, string][] = [
+      ['MEETING', 'Parent–teacher meeting', 3, 3, 'Meet the class teacher from 9 to 12.'], ['EVENT', 'Spelling Bee final', 6, 6, 'In the school hall at 10 o’clock.'],
+      ['SPORTS', 'Sports day', 9, 9, 'Races, games and prizes for everyone. Wear the house colour.'], ['EVENT', 'Science fair', 13, 13, 'Each class shows one experiment. Parents are welcome!'],
+      ['OTHER', 'Class picnic to the farm', -5, -5, 'We met the cows, hens and ducks. See the photos on the timeline.'],
+    ];
+    for (const [kind, title, a, z, d] of ev)
+      await x(sql`INSERT INTO calendar_events (publisher_id, school_id, title, kind, starts_on, ends_on, description, created_by)
+        VALUES (${P}, ${S}, ${title}, ${kind}::calendar_kind, current_date + ${a}::int, current_date + ${z}::int, ${d}, ${f.u.principal})`);
+    added.push('the school calendar');
+  }
+
+  // ---- a progress checklist, marked for the whole class ----
+  if (await none(sql`SELECT 1 FROM checklists WHERE class_id = ${cls} LIMIT 1`)) {
+    const items = [['Listening', 'Listens to a story and answers simple questions'], ['Speaking', 'Speaks in full sentences'], ['Reading', 'Recognises the letters of the alphabet'],
+      ['Reading', 'Knows the sound of each letter'], ['Writing', 'Holds the pencil correctly'], ['Writing', 'Writes own name']].map(([area, label], i) => ({ id: `i${i + 1}`, area, label }));
+    const ck = (await x(sql`INSERT INTO checklists (publisher_id, school_id, class_id, title, term, scale, items, edition_id, created_by)
+      VALUES (${P}, ${S}, ${cls}, 'Language & literacy', 'Term 1', 'THREE', ${JSON.stringify(items)}::jsonb, ${b?.editionId ?? null}, ${T}) RETURNING id`)).rows[0];
+    for (const [i, kid] of kids.entries()) {
+      if (i % 9 === 8) continue; // not marked yet
+      const marks = Object.fromEntries(items.map((it, j) => [it.id, 1 + ((i + j * 2) % 3)]));
+      await x(sql`INSERT INTO checklist_marks (checklist_id, student_id, publisher_id, school_id, marks, comment, updated_by)
+        VALUES (${ck.id}, ${kid}, ${P}, ${S}, ${JSON.stringify(marks)}::jsonb, ${i % 4 === 0 ? 'Growing well — keep reading at home.' : ''}, ${T})`);
+    }
+    added.push('a progress checklist');
+  }
+
+  // ---- the teacher's question bank ----
+  if (await none(sql`SELECT 1 FROM question_bank WHERE school_id = ${S} LIMIT 1`)) {
+    const qs: [string, string, unknown[], unknown[], number][] = [
+      ['MCQ', 'Which animal says moo?', ['Cow', 'Duck', 'Hen'], [0], 1], ['MCQ', 'Which letter does “sun” start with?', ['C', 'S', 'Z'], [1], 1],
+      ['TRUE_FALSE', 'A duck can swim.', [], [true], 1], ['TRUE_FALSE', 'There are 10 days in a week.', [], [false], 2],
+      ['FILL_BLANK', 'A baby sheep is called a ___.', [], ['lamb'], 2], ['SHORT', 'Name three fruits you like.', [], [], 2],
+      ['FILL_BLANK', '2 + 3 = ___', [], ['5'], 1], ['MCQ', 'How many wheels does a bicycle have?', ['2', '3', '4'], [0], 1],
+    ];
+    for (const [type, prompt, options, answer, difficulty] of qs)
+      await x(sql`INSERT INTO question_bank (publisher_id, school_id, owner_id, edition_id, type, prompt, options, answer, difficulty, shared)
+        VALUES (${P}, ${S}, ${T}, ${b?.editionId ?? null}, ${type}::question_type, ${prompt}, ${JSON.stringify(options)}::jsonb, ${JSON.stringify(answer)}::jsonb, ${difficulty}, true)`);
+    added.push('a question bank');
+  }
+
+  // ---- school mail between the principal and the teachers ----
+  if (await none(sql`SELECT 1 FROM mail_messages WHERE school_id = ${S} LIMIT 1`)) {
+    const staff = (await x(sql`SELECT DISTINCT u.id, u.display_name AS name FROM users u JOIN user_roles r ON r.user_id = u.id WHERE u.school_id = ${S} AND r.role IN ('TEACHER', 'SCHOOL_ADMIN')`)).rows as { id: string; name: string }[];
+    const nm = (id: string) => staff.find((u) => u.id === id)?.name ?? '';
+    const send = async (from: string, to: string[], subject: string, body: string, label: string, hoursAgo: number, read: string[], replyTo: string | null = null) => {
+      const m = (await x(sql`INSERT INTO mail_messages (publisher_id, school_id, sender_id, sender_name, subject, body, kind, to_label, reply_to, created_at)
+        VALUES (${P}, ${S}, ${from}, ${nm(from)}, ${subject}, ${body}, 'MAIL', ${label}, ${replyTo}, now() - make_interval(hours => ${hoursAgo})) RETURNING id`)).rows[0];
+      for (const id of to) await x(sql`INSERT INTO mail_recipients (message_id, user_id, publisher_id, school_id, read_at) VALUES (${m.id}, ${id}, ${P}, ${S}, ${read.includes(id) ? sql`now()` : null})`);
+      return m.id as string;
+    };
+    const teachers = staff.filter((u) => u.id !== f.u.principal).map((u) => u.id);
+    const first = await send(f.u.principal, teachers, 'Staff meeting on Friday', 'Dear teachers,\n\nWe meet on Friday at 1 pm in the staff room to plan Sports day. Please bring your class lists.\n\nThank you!', 'All teachers', 30, [T]);
+    await send(T, [f.u.principal], 'Re: Staff meeting on Friday', 'Thank you — I will be there and bring the KG lists.', nm(f.u.principal), 26, [], first);
+    await send(f.u.principal, [T], 'Book work this week', 'Lovely to see so many puzzles and homework sent in Book work this week. Well done!', nm(T), 3, []);
+    added.push('school mail');
+  }
+
+  // ---- groups for group work ----
+  if (await none(sql`SELECT 1 FROM student_groups WHERE class_id = ${cls} LIMIT 1`)) {
+    for (const [g, [name, color, note]] of ([['Lions 🦁', 'amber', 'Reading group A'], ['Dolphins 🐬', 'sky', 'Reading group B'], ['Parrots 🦜', 'emerald', 'Extra phonics practice']] as const).entries()) {
+      const grp = (await x(sql`INSERT INTO student_groups (publisher_id, school_id, class_id, name, color, note, created_by) VALUES (${P}, ${S}, ${cls}, ${name}, ${color}, ${note}, ${T}) RETURNING id`)).rows[0];
+      for (const [i, kid] of kids.entries()) if (i % 3 === g)
+        await x(sql`INSERT INTO student_group_members (group_id, student_id, publisher_id, school_id) VALUES (${grp.id}, ${kid}, ${P}, ${S})`);
+    }
+    added.push('student groups');
+  }
+
+  // ---- reading progress, bookmarks and Ask Owl questions in the book ----
+  if (b && await none(sql`SELECT 1 FROM reader_progress WHERE school_id = ${S} LIMIT 1`)) {
+    for (const [i, kid] of kids.entries()) {
+      if (i % 5 === 4) continue; // has not opened the book yet
+      const max = Math.max(1, Math.min(b.pages, 2 + ((i * 3) % b.pages)));
+      await x(sql`INSERT INTO reader_progress (publisher_id, school_id, user_id, component_id, last_page, max_page, updated_at)
+        VALUES (${P}, ${S}, ${kid}, ${b.componentId}, ${max}, ${max}, now() - make_interval(hours => ${1 + i * 5})) ON CONFLICT DO NOTHING`);
+    }
+    for (const [page, note] of [[Math.min(4, b.pages), 'The farm picture — my favourite!'], [Math.min(2, b.pages), 'Letters to practise']] as const)
+      await x(sql`INSERT INTO bookmarks (publisher_id, school_id, user_id, component_id, page, note) VALUES (${P}, ${S}, ${st[0]}, ${b.componentId}, ${page}, ${note}) ON CONFLICT DO NOTHING`);
+    added.push('reading progress and bookmarks');
+  }
+  if (b && await none(sql`SELECT 1 FROM tutor_messages WHERE school_id = ${S} LIMIT 1`)) {
+    const owl: [string, string, string, number][] = [
+      ['EXPLAIN', '', 'This page shows a farm. You can see a big red barn, a cow, a hen and a duck. The sun is shining. Can you find the duck? 🦆', Math.min(4, b.pages)],
+      ['ASK', 'What does a cow eat?', 'A cow eats grass and hay. It chews for a long time! 🐄', Math.min(4, b.pages)],
+      ['QUIZ', '', 'Quiz: 1) Which animal lays eggs? (hen) 2) What colour is the barn? (red) — Well done, 2 out of 2! ⭐', Math.min(4, b.pages)],
+    ];
+    for (const [i, [mode, q, a, page]] of owl.entries()) for (const kid of st.slice(0, 2))
+      await x(sql`INSERT INTO tutor_messages (publisher_id, school_id, student_id, edition_id, component_id, page, mode, question, answer, sources, created_at)
+        VALUES (${P}, ${S}, ${kid}, ${b.editionId}, ${b.componentId}, ${page}, ${mode}, ${q}, ${a}, ${JSON.stringify([{ page }])}::jsonb, now() - make_interval(hours => ${3 + i * 6}))`);
+    added.push('Ask Owl questions');
+  }
+
+  // ---- reactions on the school timeline ----
+  if (await none(sql`SELECT 1 FROM timeline_likes WHERE school_id = ${S} LIMIT 1`)) {
+    const posts = (await x(sql`SELECT id FROM timeline_posts WHERE school_id = ${S} ORDER BY created_at DESC LIMIT 6`)).rows as { id: string }[];
+    const fans = [...st, ...(f.u.parent ? [f.u.parent] : []), T, ...kids.slice(3, 10)];
+    const em = ['❤️', '👏', '😊', '🎉', '⭐'];
+    for (const [p, post] of posts.entries()) for (const [i, u] of fans.entries()) if ((i + p) % 3 !== 2)
+      await x(sql`INSERT INTO timeline_likes (post_id, user_id, publisher_id, school_id, emoji) VALUES (${post.id}, ${u}, ${P}, ${S}, ${em[(i + p) % em.length]}) ON CONFLICT DO NOTHING`);
+    if (posts.length) added.push('reactions on the timeline');
+  }
+
+  // ---- a few notifications to start with ----
+  if (await none(sql`SELECT 1 FROM notifications WHERE school_id = ${S} LIMIT 1`)) {
+    const n: [string | null | undefined, string, string, string, string][] = [
+      [T, 'BOOK_WORK', 'New work in Book work', 'Children sent puzzles, matching and homework.', '/teacher/book-work'],
+      [T, 'MAIL', 'Mail from the principal', 'Book work this week', '/mail'],
+      [st[0], 'HOMEWORK', 'New homework: My family words', 'Due in 4 days.', '/learn/homework'],
+      [st[0], 'BADGE', 'You earned a badge: Superstar ⭐', 'You got 3 stars in a game.', '/learn/games'],
+      [f.u.parent, 'HOMEWORK', 'Homework marked', 'Letters A to E has been marked.', '/parent'],
+    ];
+    for (const [i, [uid, kind, title, body, link]] of n.entries()) if (uid)
+      await x(sql`INSERT INTO notifications (publisher_id, school_id, user_id, kind, title, body, link, created_at) VALUES (${P}, ${S}, ${uid}, ${kind}, ${title}, ${body}, ${link}, now() - make_interval(hours => ${1 + i * 4}))`);
+    added.push('notifications');
+  }
+  return added;
+}
+
 async function pageGames(x: X, f: SchoolFill, st: string[], everyone: string[]) {
   const { P, S, cls } = f; const T = f.u.teacher; const b = f.book!;
   const page = b.farm ? 4 : Math.min(2, Math.max(1, b.pages));
@@ -281,6 +480,9 @@ async function pageGames(x: X, f: SchoolFill, st: string[], everyone: string[]) 
   for (const [kind, title, bx, data] of games)
     ids[kind] = (await x(sql`INSERT INTO page_hotspots (publisher_id, component_id, page, x, y, w, h, kind, title, data, created_by, school_id, owner_id, class_ids)
       VALUES (${P}, ${b.componentId}, ${page}, ${bx.x}, ${bx.y}, ${bx.w}, ${bx.h}, ${kind}, ${title}, ${JSON.stringify(data)}::jsonb, ${T}, ${S}, ${T}, ${`{${cls}}`}::uuid[]) RETURNING id`)).rows[0].id;
+  // given on different days (puzzle 6 days ago, matching 4, memory 2), so Book work's date filter has several days to show
+  for (const [kind, days] of [['PUZZLE', 6], ['MATCH', 4], ['MEMORY', 2]] as const)
+    await x(sql`UPDATE page_hotspots SET created_at = now() - make_interval(days => ${days}) WHERE id = ${ids[kind]}`);
   const results: [number, string, number, Record<string, unknown>, string | null][] = [
     [0, 'PUZZLE', 3, { done: true, placed: 9, pieces: 9, wrong: 1, seconds: 74 }, 'Well done! You finished the picture.'],
     [1, 'PUZZLE', 2, { done: true, placed: 9, pieces: 9, wrong: 5, seconds: 132 }, null],
@@ -330,7 +532,7 @@ export async function fillPersonalDemo(x: X, schoolId: string): Promise<string[]
   if (!principal || !teacher || !cls) return [];
   return fillSchool(x, {
     P: sc.publisher_id, S: sc.id, cls, u: { principal, teacher, students: students.slice(0, 2), parent: parent ?? null },
-    subj: await subjectIds(x, sc.publisher_id), book: await schoolBook(x, sc.id), removeHint: 'It belongs to this demo school only.',
+    subj: await subjectIds(x, sc.publisher_id), book: await schoolBook(x, sc.id), removeHint: 'It belongs to this demo school only.', everything: true,
   });
 }
 
