@@ -15,15 +15,17 @@ import { TracingPad, cropPage } from '@/components/games/tracing';
 import { ColoringBoard } from '@/components/games/coloring';
 import { hasRole, useMe } from '@/lib/session';
 import { Clip, ReadAloud } from '@/components/voice';
+import { CardFace, GAME_KINDS, MatchGame, MemoryGame, PUZZLE_LEVELS, PUZZLE_SHAPES, PagePicker, PuzzleGame, PuzzlePreview, puzzleCount, resultText, type Box, type GameCard, type GamePair, type GameResult, type PuzzleShape } from '@/components/games/page-games';
 
-export interface Hotspot { id: string; page: number; x: number; y: number; w: number; h: number; kind: Kind; title: string; body: string; url: string | null; gameId: string | null; gameTitle?: string | null; assetId?: string | null; inline?: boolean; mime?: string | null; fileName?: string | null; data?: { paths?: number[][][]; button?: boolean; label?: string; toPage?: number; everyPage?: boolean } | null; byTeacher?: boolean; mine?: boolean; classIds?: string[] | null; teacher?: string | null }
-type Kind = 'NOTE' | 'AUDIO' | 'VIDEO' | 'IMAGE' | 'LINK' | 'GAME' | 'TRACE' | 'DRAW' | 'READ' | 'GOTO';
+export interface Hotspot { id: string; page: number; x: number; y: number; w: number; h: number; kind: Kind; title: string; body: string; url: string | null; gameId: string | null; gameTitle?: string | null; assetId?: string | null; inline?: boolean; mime?: string | null; fileName?: string | null; data?: { paths?: number[][][]; button?: boolean; label?: string; toPage?: number; everyPage?: boolean; shape?: PuzzleShape; level?: number; hint?: boolean; pairs?: GamePair[]; extras?: string[] } | null; byTeacher?: boolean; mine?: boolean; classIds?: string[] | null; teacher?: string | null }
+type Kind = 'NOTE' | 'AUDIO' | 'VIDEO' | 'IMAGE' | 'LINK' | 'GAME' | 'TRACE' | 'DRAW' | 'READ' | 'GOTO' | 'PUZZLE' | 'MATCH' | 'MEMORY';
 /** What a teacher can add for their own classes (no uploads: those stay with the publisher). */
 /** Elements where a student does work on that page: they belong to one page only. */
-const PAGE_WORK: string[] = ['TRACE', 'DRAW', 'READ'];
-const TEACHER_KINDS: Kind[] = ['READ', 'AUDIO', 'DRAW', 'TRACE', 'NOTE'];
+const PAGE_WORK: string[] = ['TRACE', 'DRAW', 'READ', 'PUZZLE', 'MATCH', 'MEMORY'];
+const TEACHER_KINDS: Kind[] = ['READ', 'AUDIO', 'DRAW', 'TRACE', 'NOTE', 'PUZZLE', 'MATCH', 'MEMORY'];
 const KINDS: Record<Kind, { icon: string; label: string }> = {
   NOTE: { icon: '💬', label: 'Note or meaning' }, AUDIO: { icon: '🔊', label: 'Audio / read aloud' }, VIDEO: { icon: '🎬', label: 'Video' }, IMAGE: { icon: '🖼️', label: 'Picture' }, LINK: { icon: '🔗', label: 'Link' }, GAME: { icon: '🎮', label: 'Game' }, TRACE: { icon: '✍️', label: 'Tracing' }, DRAW: { icon: '🖍️', label: 'Drawing area' }, READ: { icon: '🎤', label: 'Read aloud' }, GOTO: { icon: '↪️', label: 'Go to page' },
+  PUZZLE: { icon: '🧩', label: 'Puzzle' }, MATCH: { icon: '↔️', label: 'Matching' }, MEMORY: { icon: '🃏', label: 'Memory game' },
 };
 /** “Go to page” elements ask the reader to open a page of the book (the printed page number). */
 export const GOTO_EVENT = 'kg-goto-page';
@@ -60,7 +62,8 @@ export function HotspotLayer({ componentId, page, editing, kid, games, noFlip }:
   const teacher = hasRole(me.data, 'TEACHER') && !hasRole(me.data, 'PUBLISHER_ADMIN') && !hasRole(me.data, 'PUBLISHER_EDITOR');
   const canEdit = (h: Hotspot) => !teacher || !!h.mine;
   const saved = useQuery({ queryKey: ['my-page-work', componentId], queryFn: () => api.get<SavedWork[]>(`/reader/components/${componentId}/my-work`), enabled: isStudent && !editing, staleTime: 60_000 });
-  const savedFor = (id: string) => (saved.data ?? []).find((w) => w.hotspotId === id && w.hasImage); const [form, setForm] = useState<Partial<Hotspot> | null>(null);
+  const savedFor = (id: string) => (saved.data ?? []).find((w) => w.hotspotId === id && w.hasImage);
+  const gameSaved = (id: string) => (saved.data ?? []).find((w) => w.hotspotId === id && w.result); const [form, setForm] = useState<Partial<Hotspot> | null>(null);
   const [draw, setDraw] = useState<{ x0: number; y0: number; x: number; y: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   // master elements (everyPage) show on every page of the part, in the same place
@@ -100,6 +103,9 @@ export function HotspotLayer({ componentId, page, editing, kid, games, noFlip }:
           <span className={cn('absolute bottom-1 left-1 rounded-full px-2 py-0.5 text-[11px] font-bold shadow', w.verdict === 'OK' ? 'bg-emerald-500 text-white' : w.verdict === 'REDO' ? 'bg-amber-400 text-amber-950' : 'bg-white/90 text-violet-800')}>
             {w.verdict === 'OK' ? '✅ Well done' : w.verdict === 'REDO' ? '🔁 Do it again' : '📤 Sent'}{w.tries > 1 ? ` · ${w.tries}×` : ''}</span>
         </div>); })}
+      {!editing && here.filter((h) => GAME_KINDS.includes(h.kind) && gameSaved(h.id)).map((h) => { const w = gameSaved(h.id)!; return (
+        <span key={`gs-${h.id}`} className={cn('pointer-events-none absolute z-[1] -translate-y-1/2 rounded-full px-2 py-0.5 text-[11px] font-bold shadow', w.verdict === 'OK' ? 'bg-emerald-500 text-white' : w.verdict === 'REDO' ? 'bg-amber-400 text-amber-950' : 'bg-white/95 text-violet-800')}
+          style={{ left: `${h.x * 100}%`, top: `${(h.y + h.h) * 100}%` }}>{w.verdict === 'OK' ? '✅ Well done' : w.verdict === 'REDO' ? '🔁 Do it again' : w.result?.done ? `✅ Done${w.stars ? ` ${'⭐'.repeat(w.stars)}` : ''}` : '📤 Sent'}</span>); })}
       {!editing && here.filter((h) => !h.inline && !h.data?.button).map((h) => (
         <button key={h.id} data-noflip={noFlip ? '' : undefined} onClick={() => activate(h)} aria-label={`${KINDS[h.kind].label}${h.title ? `: ${h.title}` : ''}`} title={h.title || KINDS[h.kind].label}
           className="focus-ring group absolute rounded-lg border-2 border-amber-400/70 bg-amber-300/10 transition hover:bg-amber-300/30 motion-safe:animate-[pulse_2.5s_ease-in-out_3]"
@@ -108,7 +114,8 @@ export function HotspotLayer({ componentId, page, editing, kid, games, noFlip }:
           {h.byTeacher && <span className={cn('absolute -left-2 -top-2 rounded-full bg-violet-600 px-1.5 py-0.5 font-bold text-white shadow', kid ? 'text-xs' : 'text-[10px]')} title={h.teacher ? `From ${h.teacher}` : 'From your teacher'}>👩‍🏫 {h.mine ? 'Mine' : 'Teacher'}</span>}
         </button>))}
       {rect && <div className="pointer-events-none absolute rounded-lg border-2 border-dashed border-sky-600 bg-sky-400/20" style={{ left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.w * 100}%`, height: `${rect.h * 100}%` }} />}
-      {open && (open.kind === 'TRACE' || open.kind === 'DRAW' || open.kind === 'READ' ? <WorkView h={open} onClose={() => setOpen(null)} page={pageCanvas()} />
+      {open && (GAME_KINDS.includes(open.kind) ? <GameView h={open} onClose={() => setOpen(null)} page={pageCanvas()} />
+        : open.kind === 'TRACE' || open.kind === 'DRAW' || open.kind === 'READ' ? <WorkView h={open} onClose={() => setOpen(null)} page={pageCanvas()} />
         : open.kind === 'VIDEO' ? <VideoStage h={open} rect={stage} onClose={() => setOpen(null)} />
           : <HotspotView h={open} kid={kid} onClose={() => setOpen(null)} />)}
       {form && <HotspotForm componentId={componentId} value={form} games={games} page={pageCanvas()} teacher={teacher} onClose={() => setForm(null)} />}
@@ -127,7 +134,7 @@ function blank(w: number, h: number) { const c = document.createElement('canvas'
 function WorkScreen({ onOpenChange, title, children }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; wide?: boolean; children: React.ReactNode }) {
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onOpenChange(false); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onOpenChange]);
   return createPortal(
-    <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={title} {...KEEP_EVENTS}>
+    <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={title} {...KEEP_EVENTS} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') onOpenChange(false); }}>
       <div className="kg-fade-in absolute inset-0 bg-slate-900/60" onClick={() => onOpenChange(false)} />
       <div className="kg-pop-in absolute inset-0 flex flex-col bg-white sm:inset-3 sm:rounded-2xl sm:shadow-2xl" style={{ maxHeight: '100dvh' }}>
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 sm:px-5">
@@ -188,6 +195,76 @@ function WorkView({ h, onClose, page }: { h: Hotspot; onClose: () => void; page?
   );
 }
 
+const GAME_TITLE: Record<string, string> = { PUZZLE: 'Put the picture together', MATCH: 'Match the pairs', MEMORY: 'Find the pairs' };
+/** A puzzle, matching or memory game on a book page, full screen. Children can send how it went to their teacher. */
+function GameView({ h, onClose, page }: { h: Hotspot; onClose: () => void; page?: HTMLCanvasElement | null }) {
+  const me = useMe(); const student = hasRole(me.data, 'STUDENT'); const toast = useToast(); const qc = useQueryClient();
+  const mine = useQuery({ queryKey: ['my-work', h.id], queryFn: () => api.get<{ id: string; stars: number | null; comment: string; verdict: 'OK' | 'REDO' | null; createdAt: string; tries?: number; result?: GameResult | null } | null>(`/reader/hotspots/${h.id}/my-work`), enabled: student });
+  // card pictures and the puzzle picture are cut from the page the child is looking at
+  const pics = useRef(new Map<string, string>());
+  const pic = (b: Box) => { if (!page) return null; const k = `${b.x},${b.y},${b.w},${b.h}`; let u = pics.current.get(k); if (!u) { u = cropPage(page, b).toDataURL('image/jpeg', 0.9); pics.current.set(k, u); } return u; };
+  const [puzzle] = useState(() => { if (h.kind !== 'PUZZLE' || !page) return null; const c = cropPage(page, h); return { url: c.toDataURL('image/jpeg', 0.92), ratio: c.height / c.width }; });
+  const send = async (result: GameResult, stars: number | null) => {
+    if (!student) { toast('Students see “Send to teacher” here — how it went appears on the teacher’s Book work page.'); throw new Error('preview'); }
+    try {
+      await api.post(`/reader/hotspots/${h.id}/work`, { result, ...(stars !== null ? { stars } : {}) }); toast('Sent to your teacher 📤');
+      qc.invalidateQueries({ queryKey: ['my-work', h.id] }); qc.invalidateQueries({ queryKey: ['my-page-work'] }); qc.invalidateQueries({ queryKey: ['my-book-work'] });
+    } catch (e: any) { toast(e.message, 'err'); throw e; }
+  };
+  const last = mine.data; const say = (t: string) => void speakText(t);
+  return (
+    <WorkScreen open onOpenChange={onClose} wide title={`${KINDS[h.kind].icon} ${h.title || GAME_TITLE[h.kind]}`}>
+      {last && <div className={cn('shrink-0 rounded-xl p-2 text-sm max-sm:line-clamp-2', last.verdict === 'OK' ? 'bg-emerald-50 text-emerald-900' : last.verdict === 'REDO' ? 'bg-amber-50 text-amber-900' : 'bg-violet-50 text-violet-900')}>
+        📤 You sent this on {new Date(last.createdAt).toLocaleDateString()}{last.result ? ` (${resultText(h.kind, last.result)})` : ''}.
+        {last.verdict === 'OK' && <b> ✅ Your teacher says: well done!</b>}{last.verdict === 'REDO' && <b> 🔁 Your teacher asks you to do it again.</b>}
+        {last.comment ? <> “{last.comment}”</> : null}</div>}
+      {!student && <p className="shrink-0 rounded-lg bg-sky-50 p-2 text-xs text-sky-900 max-sm:line-clamp-2">👁 You see this as staff. Students also get <b>📤 Send to teacher</b>; how it went (pieces, right answers, moves, time) appears in <b>Teacher → Book work</b>.</p>}
+      {h.kind === 'PUZZLE' ? (puzzle ? <PuzzleGame image={puzzle.url} ratio={puzzle.ratio} shape={h.data?.shape ?? 'SQUARE'} level={h.data?.level ?? 2} hint={h.data?.hint !== false} say={say} onSend={send} />
+        : <p className="text-slate-600">This page is still loading — close and try again.</p>)
+        : h.kind === 'MATCH' ? <MatchGame pairs={h.data?.pairs ?? []} extras={h.data?.extras} pic={pic} say={say} onSend={send} />
+          : <MemoryGame pairs={h.data?.pairs ?? []} pic={pic} say={say} onSend={send} />}
+    </WorkScreen>
+  );
+}
+
+/** The teacher writes the cards: words (an emoji at the start shows as a big picture) and/or a picture cut from the page. */
+function PairsEditor({ kind, pairs, onChange, page }: { kind: 'MATCH' | 'MEMORY'; pairs: GamePair[]; onChange: (p: GamePair[]) => void; page?: HTMLCanvasElement | null }) {
+  const [picking, setPicking] = useState<{ i: number; side: 'a' | 'b' } | null>(null);
+  const thumbs = useRef(new Map<string, string>());
+  const thumb = (b: Box) => { if (!page) return null; const k = `${b.x},${b.y},${b.w},${b.h}`; let u = thumbs.current.get(k); if (!u) { u = cropPage(page, b).toDataURL('image/jpeg', 0.8); thumbs.current.set(k, u); } return u; };
+  const set = (i: number, side: 'a' | 'b', c: GameCard | undefined) => onChange(pairs.map((p, k) => (k === i ? { ...p, [side]: c } : p)));
+  const cell = (i: number, side: 'a' | 'b') => {
+    const c = pairs[i][side] ?? {}; const src = c.p ? thumb(c.p) : null;
+    return (
+      <div className="flex min-w-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-1.5 focus-within:border-brand-500">
+        {c.p && <span className="relative shrink-0">{src ? <img src={src} alt="" className="h-8 w-10 rounded object-contain" /> : '🖼️'}
+          <button type="button" aria-label="Remove the picture" onClick={() => set(i, side, { ...c, p: undefined })} className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full bg-slate-700 text-[10px] text-white">✕</button></span>}
+        <input value={c.t ?? ''} maxLength={60} onChange={(e) => set(i, side, { ...c, t: e.target.value })} aria-label={`${side === 'a' ? 'Left' : 'Right'} card ${i + 1}`}
+          placeholder={side === 'a' ? (kind === 'MATCH' ? 'e.g. 🐄 Cow' : 'e.g. 🐔 Hen') : kind === 'MATCH' ? 'e.g. Calf' : 'Its pair (empty = same card twice)'} className="min-w-0 flex-1 bg-transparent py-1.5 text-sm outline-none" />
+        <button type="button" disabled={!page} title={page ? 'Use a picture from the page' : 'The page is still loading'} onClick={() => setPicking({ i, side })} className="shrink-0 rounded p-1 text-base hover:bg-slate-100 disabled:opacity-40">✂️</button>
+      </div>
+    );
+  };
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-[1fr_auto_1fr_auto] items-center gap-1.5 text-xs font-semibold text-slate-600">
+        <span>{kind === 'MATCH' ? 'Left side' : 'Card'}</span><span /><span>{kind === 'MATCH' ? 'Right side (its right answer)' : 'Its pair'}</span><span />
+        {pairs.map((_, i) => [
+          <div key={`a${i}`}>{cell(i, 'a')}</div>, <span key={`m${i}`} className="px-0.5 text-base text-slate-400">↔</span>, <div key={`b${i}`}>{cell(i, 'b')}</div>,
+          <button key={`x${i}`} type="button" aria-label={`Remove pair ${i + 1}`} disabled={pairs.length <= 2} onClick={() => onChange(pairs.filter((__, k) => k !== i))} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"><X className="size-4" /></button>])}
+      </div>
+      {picking && page && <PagePicker page={page} value={pairs[picking.i][picking.side]?.p} onCancel={() => setPicking(null)} onPick={(b) => { set(picking.i, picking.side, { ...(pairs[picking.i][picking.side] ?? {}), p: b }); setPicking(null); }} />}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="secondary" disabled={pairs.length >= 12} onClick={() => onChange([...pairs, { a: {}, b: {} }])}>＋ Add a pair</Button>
+        <span className="text-xs text-slate-500">{pairs.length} of 12. Tip: start a card with an emoji (🐄 Cow) for a big picture, or tap ✂️ to cut a picture from the page.</span>
+      </div>
+      {pairs.some((p) => p.a.t || p.a.p) && <div className="rounded-lg bg-slate-50 p-2"><p className="mb-1 text-xs font-semibold text-slate-600">How the cards look</p>
+        <div className="flex flex-wrap gap-2">{pairs.slice(0, 6).flatMap((p, i) => [p.a, p.b].filter((c): c is GameCard => !!(c && (c.t || c.p))).map((c, k) => (
+          <span key={`${i}-${k}`} className="flex min-h-[44px] min-w-[90px] max-w-[180px] items-center rounded-xl border-2 border-slate-200 bg-white px-2 py-1"><CardFace c={c} pic={thumb} /></span>)))}</div></div>}
+    </div>
+  );
+}
+
 /** The publisher draws the writing path (the way the pen should go) over this part of the page. */
 function PathDrawer({ page, box, value, onChange }: { page?: HTMLCanvasElement | null; box: { x: number; y: number; w: number; h: number }; value: number[][][]; onChange: (p: number[][][]) => void }) {
   const [bgUrl] = useState(() => (page ? cropPage(page, box).toDataURL('image/png') : null));
@@ -215,7 +292,7 @@ function PathDrawer({ page, box, value, onChange }: { page?: HTMLCanvasElement |
   );
 }
 
-type SavedWork = { id: string; hotspotId: string; page: number; kind: string; verdict: 'OK' | 'REDO' | null; stars: number | null; comment: string; hasImage: boolean; createdAt: string; tries: number };
+type SavedWork = { id: string; hotspotId: string; page: number; kind: string; verdict: 'OK' | 'REDO' | null; stars: number | null; comment: string; hasImage: boolean; createdAt: string; tries: number; result?: GameResult | null };
 const buttonLabel = (h: Hotspot) => h.data?.label || (h.kind === 'VIDEO' ? '▶ Play video' : h.kind === 'AUDIO' ? '🔊 Play sound' : h.kind === 'GOTO' ? `➜ Go to page ${h.data?.toPage ?? ''}` : '🔗 Open link');
 
 /**
@@ -335,6 +412,11 @@ function HotspotForm({ componentId, value, games, page, teacher, onClose }: { co
   const [paths, setPaths] = useState<number[][][]>(value.data?.paths ?? []);
   const [trace, setTrace] = useState<'PRINTED' | 'TEXT' | 'PATH'>(value.data?.paths?.length ? 'PATH' : value.body?.trim() ? 'TEXT' : 'PRINTED');
   const [up, setUp] = useState<string | null>(null); const fileIn = useRef<HTMLInputElement>(null);
+  // page games: the puzzle's shape and size; the cards of a matching or memory game
+  const [shape, setShape] = useState<PuzzleShape>(value.data?.shape ?? 'JIGSAW'); const [level, setLevel] = useState(value.data?.level ?? 2); const [hint, setHint] = useState(value.data?.hint !== false);
+  const [pairs, setPairs] = useState<GamePair[]>(value.data?.pairs?.length ? value.data.pairs.map((p) => ({ a: p.a, b: p.b ?? {} })) : [{ a: {}, b: {} }, { a: {}, b: {} }, { a: {}, b: {} }]);
+  const [extras, setExtras] = useState((value.data?.extras ?? []).join(', '));
+  const [crop] = useState(() => { if (!page || value.x === undefined) return null; const c = cropPage(page, value as Box); return { url: c.toDataURL('image/jpeg', 0.85), ratio: c.height / c.width }; });
   const media = ['VIDEO', 'AUDIO', 'IMAGE'].includes(f.kind);
   const accept = f.kind === 'VIDEO' ? 'video/mp4,video/webm' : f.kind === 'AUDIO' ? 'audio/mpeg,audio/mp4,.mp3,.m4a' : 'image/png,image/jpeg,image/gif,image/webp';
   const sendFile = async (file: File) => {
@@ -359,11 +441,19 @@ function HotspotForm({ componentId, value, games, page, teacher, onClose }: { co
     if (f.kind === 'TRACE' && trace === 'PRINTED') body.body = '';
     if (teacher) body.classIds = classIds;
     if (f.kind === 'TRACE' && trace === 'PATH' && !paths.length) { setBusy(false); setErr(new Error('Draw the writing path first.')); return; }
+    if (f.kind === 'PUZZLE') body.data = { shape, level, hint };
+    if (f.kind === 'MATCH' || f.kind === 'MEMORY') {
+      const card = (c?: GameCard) => { const t = c?.t?.trim(); return t || c?.p ? { ...(t ? { t } : {}), ...(c?.p ? { p: c.p } : {}) } : undefined; };
+      const list = pairs.map((p) => ({ a: card(p.a), b: card(p.b) })).filter((p) => p.a && (p.b || f.kind === 'MEMORY')).map((p) => (p.b ? p : { a: p.a }));
+      if (list.length < 2) { setBusy(false); setErr(new Error(f.kind === 'MATCH' ? 'Write at least 2 pairs: a left card and its right answer.' : 'Add at least 2 cards.')); return; }
+      body.data = { pairs: list, ...(f.kind === 'MATCH' ? { extras: extras.split(',').map((x: string) => x.trim()).filter(Boolean).slice(0, 6) } : {}) };
+      body.body = '';
+    }
     try { f.id ? await api.patch(`/reader/hotspots/${f.id}`, body) : await api.post(`/reader/components/${componentId}/hotspots`, body); done(teacher ? 'Saved — only the chosen classes see it' : 'Hotspot saved'); }
     catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Dialog open onOpenChange={onClose} title={f.id ? 'Edit element' : 'New element on the page'} description={teacher ? `Page ${f.page}. Only the students of the classes you choose see this — not other classes or schools.` : `Page ${f.page}. Readers tap this area of the page, or see it on the page.`}>
+    <Dialog open onOpenChange={onClose} wide={GAME_KINDS.includes(f.kind)} title={f.id ? 'Edit element' : 'New element on the page'} description={teacher ? `Page ${f.page}. Only the students of the classes you choose see this — not other classes or schools.` : `Page ${f.page}. Readers tap this area of the page, or see it on the page.`}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
         {teacher && <fieldset className="rounded-xl border-2 border-violet-200 bg-violet-50 p-3">
           <legend className="px-1 text-sm font-semibold text-violet-900">👩‍🏫 For which classes?</legend>
@@ -376,7 +466,28 @@ function HotspotForm({ componentId, value, games, page, teacher, onClose }: { co
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="What happens">{(teacher ? TEACHER_KINDS : Object.keys(KINDS) as Kind[]).map((k) => (
           <button key={k} type="button" role="radio" aria-checked={f.kind === k} onClick={() => setF({ ...f, kind: k, button: k === 'GOTO' && !f.id ? true : f.button })}
             className={cn('rounded-lg border px-3 py-1.5 text-sm', f.kind === k ? 'border-brand-600 bg-brand-50 font-medium text-brand-800' : 'border-slate-200 hover:bg-slate-50')}>{KINDS[k].icon} {KINDS[k].label}</button>))}</div>
-        <Field label="Title (optional)"><Input maxLength={120} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
+        <Field label={f.kind === 'MATCH' ? 'Question children see' : GAME_KINDS.includes(f.kind) ? 'Title children see (optional)' : 'Title (optional)'}><Input maxLength={120} value={f.title}
+          placeholder={f.kind === 'MATCH' ? 'e.g. Match each animal to its baby' : f.kind === 'PUZZLE' ? 'e.g. Put the farm picture back together' : f.kind === 'MEMORY' ? 'e.g. Find the animal pairs' : undefined} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
+        {f.kind === 'PUZZLE' && <div className="space-y-3">
+          <p className="rounded-lg bg-sky-50 p-2 text-xs text-sky-900">The part of the page inside the box you drew becomes the puzzle. Move or resize the box on the page to change the picture.</p>
+          <div><p className="mb-1.5 text-sm font-medium text-slate-700">Shape of the pieces</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" role="radiogroup" aria-label="Shape of the pieces">{PUZZLE_SHAPES.map((s) => (
+              <button key={s.key} type="button" role="radio" aria-checked={shape === s.key} onClick={() => setShape(s.key)} title={s.hint}
+                className={cn('rounded-xl border-2 p-1.5 text-center text-xs', shape === s.key ? 'border-brand-600 bg-brand-50 font-semibold text-brand-900' : 'border-slate-200 hover:bg-slate-50')}>
+                <PuzzlePreview image={null} ratio={0.75} shape={s.key} level={2} /><span className="mt-1 block">{s.label}</span></button>))}</div></div>
+          <div><p className="mb-1.5 text-sm font-medium text-slate-700">How many pieces</p>
+            <div className="flex flex-wrap gap-2">{PUZZLE_LEVELS.map((l, i) => (
+              <button key={l} type="button" aria-pressed={level === i + 1} onClick={() => setLevel(i + 1)} className={cn('rounded-full border px-3 py-1 text-sm', level === i + 1 ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 hover:bg-slate-50')}>
+                {puzzleCount(shape, i + 1)} · {l.toLowerCase()}</button>))}</div></div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hint} onChange={(e) => setHint(e.target.checked)} />Show the picture faintly on the board as a help</label>
+          <div className="mx-auto max-w-xs"><PuzzlePreview image={crop?.url ?? null} ratio={crop?.ratio ?? 0.75} shape={shape} level={level} /></div>
+        </div>}
+        {(f.kind === 'MATCH' || f.kind === 'MEMORY') && <div className="space-y-3">
+          <p className="rounded-lg bg-sky-50 p-2 text-xs text-sky-900">{f.kind === 'MATCH' ? 'Write the right pairs, one per row. Children see both sides mixed up and join each card on the left to its answer on the right.' : 'Each pair becomes two cards, turned face down and mixed up. Children turn two at a time to find the pairs. Leave “Its pair” empty to use the same card twice.'}
+            {' '}The box you drew on the page is where the {KINDS[f.kind as Kind].icon} button sits.</p>
+          <PairsEditor kind={f.kind} pairs={pairs} onChange={setPairs} page={page} />
+          {f.kind === 'MATCH' && <Field label="Extra wrong answers on the right (optional)" hint="Separate with commas, e.g. Puppy, Kitten. They make it a little harder."><Input maxLength={300} value={extras} onChange={(e) => setExtras(e.target.value)} /></Field>}
+        </div>}
         {!PAGE_WORK.includes(f.kind) && <label className={cn('flex items-start gap-2 rounded-lg border p-3 text-sm', f.everyPage ? 'border-amber-400 bg-amber-50' : 'border-slate-200')}>
           <input type="checkbox" className="mt-0.5" checked={!!f.everyPage} onChange={(e) => setF({ ...f, everyPage: e.target.checked })} />
           <span><b>📌 Master element: show on every page</b><span className="block text-xs text-slate-500">It appears in the same place on every page of this part, for example a “Back to contents” button or a menu link. Change or remove it once and it changes everywhere.</span></span>
@@ -414,7 +525,7 @@ function HotspotForm({ componentId, value, games, page, teacher, onClose }: { co
           <p className="rounded-lg bg-sky-50 p-2 text-xs text-sky-900">Children trace with their finger or mouse and get stars; they can send their work to their teacher (Teacher → Book work).</p></>}
         {f.kind === 'READ' && <p className="rounded-lg bg-sky-50 p-2 text-xs text-sky-900">Draw the box around the words to read on the page (or type them below). Children tap 🎤, read aloud, and send the recording to their teacher (Teacher → Book work), who listens, gives stars and answers “well done” or “do it again”.</p>}
         {f.kind === 'DRAW' && <p className="rounded-lg bg-sky-50 p-2 text-xs text-sky-900">Children draw and colour in this part of the page (what is printed here stays as lines), then send it to their teacher (Teacher → Book work).</p>}
-        {!(f.kind === 'TRACE' && trace !== 'TEXT') && <Field label={f.kind === 'TRACE' ? 'Letters to trace' : f.kind === 'DRAW' ? 'What to draw (optional), e.g. Draw your family' : f.kind === 'READ' ? 'Words to read (optional — leave empty to read what is printed in the box)' : f.kind === 'AUDIO' ? (f.assetId ? 'Words (optional)' : 'Words read aloud') : f.kind === 'NOTE' ? 'Note' : f.kind === 'IMAGE' ? 'Caption (optional)' : 'Text (optional)'}><Textarea rows={3} maxLength={4000} required={(f.kind === 'AUDIO' && !f.assetId) || f.kind === 'NOTE' || f.kind === 'TRACE'} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>}
+        {!(f.kind === 'TRACE' && trace !== 'TEXT') && !GAME_KINDS.includes(f.kind) && <Field label={f.kind === 'TRACE' ? 'Letters to trace' : f.kind === 'DRAW' ? 'What to draw (optional), e.g. Draw your family' : f.kind === 'READ' ? 'Words to read (optional — leave empty to read what is printed in the box)' : f.kind === 'AUDIO' ? (f.assetId ? 'Words (optional)' : 'Words read aloud') : f.kind === 'NOTE' ? 'Note' : f.kind === 'IMAGE' ? 'Caption (optional)' : 'Text (optional)'}><Textarea rows={3} maxLength={4000} required={(f.kind === 'AUDIO' && !f.assetId) || f.kind === 'NOTE' || f.kind === 'TRACE'} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>}
         {err ? <ErrorBox error={err} /> : null}
         <div className="flex gap-2">
           {f.id && <Button type="button" variant="ghost" onClick={async () => { try { await api.del(`/reader/hotspots/${f.id}`); done('Hotspot deleted'); } catch (e) { setErr(e); } }}><Trash2 className="size-4" />Delete</Button>}

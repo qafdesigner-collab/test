@@ -1,3 +1,18 @@
+# What's new in Knowledge Gate 1.4.97
+
+## 🧩 Puzzle, matching and memory games on the book page
+Teachers (and the publisher) can now turn part of a book page into a game: click **✏️ Add task**, drag a box on the page and choose one of the three new kinds.
+- **🧩 Puzzle:** the part of the page inside the box becomes the picture. Children drag the pieces from a tray onto the board; a piece near its place snaps in, a wrong one shakes and goes back. Choose the **shape of the pieces** — squares, jigsaw, triangles, strips or round (slices of a circle) — and **how many pieces** (four sizes, from very easy to hard). You can show the picture faintly on the board as a help.
+- **↔️ Matching:** write the right pairs (for example 🐄 Cow ↔ Calf). Children see both sides mixed up and draw a line from each card on the left to its answer on the right (or tap one, then the other). **Check** turns the lines green or red. Add extra wrong answers to make it harder.
+- **🃏 Memory game:** cards lie face down; children turn two at a time to find the pairs. A pair can be two different cards (word and picture) or the same card twice.
+- **Cards** can be words, an emoji (start the text with one for a big picture) or a **picture cut from the page** with ✂️. Cards can be read aloud.
+- **Stars and results:** each game gives 1 to 3 stars. Children can **send the result to their teacher**; it appears in **Book work** (“Finished · 9 pieces · 1 min 14 s”, “5 of 6 right · 2 checks”, “All 6 pairs found in 9 moves”), where the teacher gives stars, stickers, “well done” or “do it again” and a comment. Games do not count as exam marks.
+- Works with a mouse, a finger on a tablet or phone, and on small screens (the tray moves under the board).
+- **Demo school:** the sample books now have a farm picture on page 4, with a ready-made jigsaw, a matching task (animals and their babies) and a memory game, plus some children's results in Book work. Use **Update demo data** to get them.
+
+## Fixes
+- **Esc** now closes the drawing, tracing, reading and game screens even when a button inside them has the focus.
+
 # What's new in Knowledge Gate 1.4.96
 
 ## 🔄 Update demo data in one click

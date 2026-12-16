@@ -132,8 +132,11 @@ export class ReaderService {
     return want;
   }
   private teacherMode() { return !this.db.ctx.staff && this.access.is('TEACHER'); }
-  /** What a teacher may add for their classes: read aloud, audio (typed words read aloud), drawing area, tracing, note or meaning. */
-  private static TEACHER_KINDS = ['READ', 'AUDIO', 'DRAW', 'TRACE', 'NOTE'];
+  /** What a teacher may add for their classes: read aloud, audio (typed words read aloud), drawing area, tracing, note or meaning, and the page games. */
+  private static TEACHER_KINDS = ['READ', 'AUDIO', 'DRAW', 'TRACE', 'NOTE', 'PUZZLE', 'MATCH', 'MEMORY'];
+  /** Elements where a child does something on that page and can send it to the teacher. */
+  private static WORK_KINDS = ['TRACE', 'DRAW', 'READ', 'PUZZLE', 'MATCH', 'MEMORY'];
+  private static GAME_KINDS = ['PUZZLE', 'MATCH', 'MEMORY'];
   private async hotspotValues(d: { kind?: string; url?: string | null; gameId?: string | null; assetId?: string | null; x?: number; y?: number; w?: number; h?: number }, editionId: string) {
     if (d.x !== undefined && d.w !== undefined && d.x + d.w > 1.0001) throw new BadRequestException('The area goes past the right edge of the page');
     if (d.y !== undefined && d.h !== undefined && d.y + d.h > 1.0001) throw new BadRequestException('The area goes past the bottom of the page');
@@ -160,7 +163,7 @@ export class ReaderService {
   private hotspotData(kind: string, d: any) {
     const out: Record<string, unknown> = this.kindData(kind, d);
     // a “master” element shows on every page of the part (a menu button, a “Back to contents” link…); not page work
-    if (d?.everyPage && !['TRACE', 'DRAW', 'READ'].includes(kind)) out.everyPage = true;
+    if (d?.everyPage && !ReaderService.WORK_KINDS.includes(kind)) out.everyPage = true;
     return out;
   }
   private kindData(kind: string, d: any): Record<string, unknown> {
@@ -171,6 +174,7 @@ export class ReaderService {
       return { toPage: to, ...(d?.button ? { button: true } : {}), ...(typeof d?.label === 'string' && d.label.trim() ? { label: d.label.trim().slice(0, 40) } : {}) };
     }
     // video, audio and links can be shown as one clear button (“▶ Play video”, “🔊 Play sound”, “🔗 Open link”)
+    if (ReaderService.GAME_KINDS.includes(kind)) return gameData(kind, d);
     if (['VIDEO', 'AUDIO', 'LINK'].includes(kind)) return d?.button ? { button: true, ...(typeof d.label === 'string' && d.label.trim() ? { label: d.label.trim().slice(0, 40) } : {}) } : {};
     if (kind !== 'TRACE' || !Array.isArray(d?.paths)) return {};
     const n = (v: unknown) => Math.round(Math.min(1, Math.max(0, Number(v) || 0)) * 10000) / 10000;
@@ -182,7 +186,7 @@ export class ReaderService {
     const c = await this.component(componentId);
     if (outOfRange(c, d.page)) throw new BadRequestException('Page out of range');
     const teacher = this.teacherMode();
-    if (teacher && !ReaderService.TEACHER_KINDS.includes(d.kind)) throw new BadRequestException('Teachers can add read aloud, audio, drawing area, tracing and note or meaning');
+    if (teacher && !ReaderService.TEACHER_KINDS.includes(d.kind)) throw new BadRequestException('Teachers can add read aloud, audio, drawing area, tracing, note or meaning, puzzle, matching and memory game');
     const classIds = teacher ? await this.teacherClasses(d.classIds) : null;
     const v = await this.hotspotValues(d, c.editionId);
     if ((d.kind === 'NOTE' || (d.kind === 'AUDIO' && !v.assetId)) && !d.body?.trim()) throw new BadRequestException(d.kind === 'AUDIO' ? 'Type the words to read aloud, or upload an audio file' : 'Type the note');
@@ -207,12 +211,15 @@ export class ReaderService {
     return { ok: true };
   }
   // ---------- work students send from book pages (tracing, drawing) ----------
-  async sendWork(hotspotId: string, d: { image?: string; audioId?: string; stars?: number }) {
+  async sendWork(hotspotId: string, d: { image?: string; audioId?: string; stars?: number; result?: Record<string, unknown> }) {
     const { rows: [h] } = await this.q.execute(sql`SELECT id, component_id AS "componentId", page, kind FROM page_hotspots h WHERE id = ${hotspotId} AND ${await this.hotspotScope()}`) as any;
-    if (!h || !['TRACE', 'DRAW', 'READ'].includes(h.kind)) throw new NotFoundException('Not found');
+    if (!h || !ReaderService.WORK_KINDS.includes(h.kind)) throw new NotFoundException('Not found');
     await this.component(h.componentId);
-    let image: string | null = null; let audio: string | null = null;
-    if (h.kind === 'READ') {
+    let image: string | null = null; let audio: string | null = null; let result: Record<string, unknown> | null = null;
+    if (ReaderService.GAME_KINDS.includes(h.kind)) {
+      result = gameResult(d.result);
+      if (!result) throw new BadRequestException('Play the game first');
+    } else if (h.kind === 'READ') {
       // the reading must be this student's own recording
       const { rows: [c] } = await this.q.execute(sql`SELECT id FROM audio_clips WHERE id = ${d.audioId ?? '00000000-0000-0000-0000-000000000000'} AND owner_id = ${this.db.ctx.userId} AND kind = 'READING'`) as any;
       if (!c) throw new BadRequestException('Record your reading first');
@@ -221,27 +228,27 @@ export class ReaderService {
       if (!d.image || !/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(d.image) || d.image.length > 1_500_000) throw new BadRequestException('The picture could not be sent — please try again');
       image = d.image;
     }
-    const { rows: [w] } = await this.q.execute(sql`INSERT INTO page_work (publisher_id, school_id, student_id, hotspot_id, component_id, page, kind, image, audio_id, stars)
-      VALUES (${this.db.ctx.publisherId}, ${this.db.ctx.schoolId}, ${this.db.ctx.userId}, ${h.id}, ${h.componentId}, ${h.page}, ${h.kind}, ${image}, ${audio}, ${d.stars ?? null}) RETURNING id, created_at AS "createdAt"`) as any;
+    const { rows: [w] } = await this.q.execute(sql`INSERT INTO page_work (publisher_id, school_id, student_id, hotspot_id, component_id, page, kind, image, audio_id, stars, result)
+      VALUES (${this.db.ctx.publisherId}, ${this.db.ctx.schoolId}, ${this.db.ctx.userId}, ${h.id}, ${h.componentId}, ${h.page}, ${h.kind}, ${image}, ${audio}, ${d.stars ?? null}, ${result ? JSON.stringify(result) : null}::jsonb) RETURNING id, created_at AS "createdAt"`) as any;
     return w;
   }
   /** The student's own last work on this element, with the teacher's comment, and how many times it was sent. */
   async myWork(hotspotId: string) {
-    const { rows } = await this.q.execute(sql`SELECT id, stars, comment, verdict, audio_id AS "audioId", image IS NOT NULL AS "hasImage", created_at AS "createdAt",
+    const { rows } = await this.q.execute(sql`SELECT id, stars, comment, verdict, result, audio_id AS "audioId", image IS NOT NULL AS "hasImage", created_at AS "createdAt",
         (SELECT count(*)::int FROM page_work x WHERE x.hotspot_id = w.hotspot_id AND x.student_id = w.student_id) AS tries
       FROM page_work w WHERE hotspot_id = ${hotspotId} AND student_id = ${this.db.ctx.userId} ORDER BY created_at DESC LIMIT 1`);
     return rows[0] ?? null;
   }
   /** The student's saved work on the pages of one book part: the newest try for each element (shown on the book page). */
   async myPageWork(componentId: string) {
-    const { rows } = await this.q.execute(sql`SELECT DISTINCT ON (w.hotspot_id) w.id, w.hotspot_id AS "hotspotId", w.page, w.kind, w.verdict, w.stars, w.comment, w.image IS NOT NULL AS "hasImage", w.created_at AS "createdAt",
+    const { rows } = await this.q.execute(sql`SELECT DISTINCT ON (w.hotspot_id) w.id, w.hotspot_id AS "hotspotId", w.page, w.kind, w.verdict, w.stars, w.result, w.comment, w.image IS NOT NULL AS "hasImage", w.created_at AS "createdAt",
         (SELECT count(*)::int FROM page_work x WHERE x.hotspot_id = w.hotspot_id AND x.student_id = w.student_id) AS tries
       FROM page_work w WHERE w.component_id = ${componentId} AND w.student_id = ${this.db.ctx.userId} AND w.hotspot_id IS NOT NULL ORDER BY w.hotspot_id, w.created_at DESC`);
     return rows;
   }
   /** Everything the student has sent from their books, newest first, with each try (for "My book work"). */
   async myWorkAll() {
-    const { rows } = await this.q.execute(sql`SELECT w.id, w.hotspot_id AS "hotspotId", w.kind, w.page, w.stars, w.comment, w.verdict, w.audio_id AS "audioId", w.image IS NOT NULL AS "hasImage", w.created_at AS "createdAt",
+    const { rows } = await this.q.execute(sql`SELECT w.id, w.hotspot_id AS "hotspotId", w.kind, w.page, w.stars, w.comment, w.verdict, w.result, w.audio_id AS "audioId", w.image IS NOT NULL AS "hasImage", w.created_at AS "createdAt",
         (SELECT count(*)::int FROM page_work x WHERE x.hotspot_id = w.hotspot_id AND x.student_id = w.student_id AND x.created_at <= w.created_at) AS try,
         c.title AS part, c.id AS "componentId", e.id AS "editionId", b.title AS book, h.title AS element
       FROM page_work w LEFT JOIN book_components c ON c.id = w.component_id LEFT JOIN book_editions e ON e.id = c.edition_id
@@ -264,7 +271,7 @@ export class ReaderService {
   }
   /** Book work sent by students of the teacher's classes (newest first). */
   async workList(classId?: string) {
-    const { rows } = await this.q.execute(sql`SELECT w.id, w.kind, w.page, w.stars, w.comment, w.verdict, w.audio_id AS "audioId", w.image IS NOT NULL AS "hasImage", w.seen_at AS "seenAt", w.created_at AS "createdAt", u.display_name AS student,
+    const { rows } = await this.q.execute(sql`SELECT w.id, w.kind, w.page, w.stars, w.comment, w.verdict, w.result, w.audio_id AS "audioId", w.image IS NOT NULL AS "hasImage", w.seen_at AS "seenAt", w.created_at AS "createdAt", u.display_name AS student,
         (SELECT count(*)::int FROM page_work x WHERE x.hotspot_id = w.hotspot_id AND x.student_id = w.student_id AND x.created_at <= w.created_at) AS try,
         c.title AS part, b.title AS book, h.title AS element
       FROM page_work w JOIN users u ON u.id = w.student_id LEFT JOIN book_components c ON c.id = w.component_id LEFT JOIN book_editions e ON e.id = c.edition_id
@@ -301,7 +308,7 @@ export class ReaderService {
   private async tellStudents(classIds: string[], c: { id: string; editionId: string; title: string }, page: number, kind: string, title?: string) {
     if (!this.notifications) return;
     const { rows } = await this.q.execute(sql`SELECT DISTINCT student_id AS id FROM enrolments WHERE class_id = ANY(${`{${classIds.join(',')}}`}::uuid[])`) as any;
-    const what: Record<string, string> = { READ: '🎤 Read aloud', DRAW: '🖍️ Colour', TRACE: '✏️ Trace', GAME: '🎮 Play', AUDIO: '🔊 Listen', NOTE: '📝 A note', VIDEO: '🎬 Watch', LINK: '🔗 Open' };
+    const what: Record<string, string> = { PUZZLE: '🧩 Puzzle', MATCH: '↔️ Matching', MEMORY: '🃏 Memory game', READ: '🎤 Read aloud', DRAW: '🖍️ Colour', TRACE: '✏️ Trace', GAME: '🎮 Play', AUDIO: '🔊 Listen', NOTE: '📝 A note', VIDEO: '🎬 Watch', LINK: '🔗 Open' };
     await this.notifications.notify(rows, { kind: 'BOOK_TASK', title: `${what[kind] ?? '⭐ New task'} — page ${page} of ${c.title}`.slice(0, 200), body: title?.trim() || 'Your teacher added a task on your book page.',
       link: `/read/${c.editionId}?component=${c.id}&page=${page}` }).catch(() => undefined);
   }
@@ -349,3 +356,41 @@ function outOfRange(c: { pageCount: number | null; bookAssetId: string | null; p
   if (c.bookAssetId && !c.pagesChecked) return false;
   return !!c.pageCount && page > c.pageCount;
 }
+
+// ---------- book-page games: puzzle, matching, memory ----------
+const PUZZLE_SHAPES = ['SQUARE', 'JIGSAW', 'TRIANGLE', 'STRIP', 'ROUND'];
+const frac = (v: unknown) => Math.round(Math.min(1, Math.max(0, Number(v) || 0)) * 10000) / 10000;
+/** One card of a matching or memory game: a few words (an emoji is fine) and/or a picture cut from the book page (a box, 0–1). */
+function gameCard(c: any): { t?: string; p?: { x: number; y: number; w: number; h: number } } | null {
+  const t = typeof c?.t === 'string' ? c.t.trim().slice(0, 60) : '';
+  let p: { x: number; y: number; w: number; h: number } | undefined;
+  if (c?.p && typeof c.p === 'object') {
+    const x = frac(c.p.x), y = frac(c.p.y); const w = Math.min(frac(c.p.w), 1 - x), h = Math.min(frac(c.p.h), 1 - y);
+    if (w >= 0.01 && h >= 0.01) p = { x, y, w, h };
+  }
+  return t || p ? { ...(t ? { t } : {}), ...(p ? { p } : {}) } : null;
+}
+function gameData(kind: string, d: any): Record<string, unknown> {
+  if (kind === 'PUZZLE') {
+    return { shape: PUZZLE_SHAPES.includes(d?.shape) ? d.shape : 'SQUARE', level: Math.min(4, Math.max(1, Math.round(Number(d?.level) || 2))), hint: d?.hint !== false };
+  }
+  const raw = Array.isArray(d?.pairs) ? d.pairs.slice(0, 12) : [];
+  const pairs = raw.map((x: any) => ({ a: gameCard(x?.a), b: gameCard(x?.b) }))
+    .filter((x: any) => x.a && (x.b || kind === 'MEMORY'))
+    .map((x: any) => (x.b ? x : { a: x.a }));
+  if (pairs.length < 2) throw new BadRequestException(kind === 'MATCH' ? 'Write at least 2 pairs (left and right side)' : 'Add at least 2 cards');
+  if (kind === 'MEMORY') return { pairs };
+  const extras = (Array.isArray(d?.extras) ? d.extras : []).map((e: unknown) => String(e ?? '').trim().slice(0, 60)).filter(Boolean).slice(0, 6);
+  return { pairs, ...(extras.length ? { extras } : {}) };
+}
+/** What a child sends from a game: only small whole numbers and whether it was finished. */
+function gameResult(r: any): Record<string, unknown> | null {
+  if (!r || typeof r !== 'object') return null;
+  const out: Record<string, unknown> = { done: !!r.done };
+  for (const k of ['placed', 'pieces', 'right', 'total', 'tries', 'moves', 'pairs', 'wrong', 'seconds']) {
+    const n = Math.round(Number(r[k]));
+    if (Number.isFinite(n) && n >= 0) out[k] = Math.min(n, 100000);
+  }
+  return Object.keys(out).length > 1 ? out : null;
+}
+

@@ -29,12 +29,37 @@ export const liveOptions = (record: DemoOptions['record']): DemoOptions => ({
 });
 
 /** Builds a small valid PDF: one page per entry, each page a list of text lines (placeholder content only). */
-export function samplePdf(lines: string[] | string[][], color = '0.95 0.45 0.2') {
+/** Draws a circle (4 bezier curves) and fills it with the current colour. */
+const circle = (cx: number, cy: number, r: number, ry = r) => {
+  const k = 0.5523 * r, ky = 0.5523 * ry;
+  return `${cx + r} ${cy} m ${cx + r} ${cy + ky} ${cx + k} ${cy + ry} ${cx} ${cy + ry} c ${cx - k} ${cy + ry} ${cx - r} ${cy + ky} ${cx - r} ${cy} c `
+    + `${cx - r} ${cy - ky} ${cx - k} ${cy - ry} ${cx} ${cy - ry} c ${cx + k} ${cy - ry} ${cx + r} ${cy - ky} ${cx + r} ${cy} c f`;
+};
+/** A simple drawn farm picture (sky, sun, barn, tree, fence and a duck) for the sample books, so page puzzles have a real picture. */
+export const FARM_PICTURE = [
+  '0.49 0.83 0.99 rg 30 140 360 330 re f',
+  '1 0.82 0.1 rg', circle(330, 420, 28),
+  '1 1 1 rg', circle(90, 420, 18), circle(112, 428, 22), circle(136, 420, 18), circle(220, 400, 14), circle(238, 406, 18), circle(256, 400, 14),
+  '0.44 0.78 0.3 rg 30 140 360 150 re f', '0.35 0.68 0.24 rg 30 140 360 60 re f',
+  // the barn
+  '0.82 0.2 0.18 rg 60 220 120 100 re f', '0.55 0.12 0.1 rg 50 320 m 120 375 l 190 320 l f',
+  '1 1 1 rg 100 220 40 60 re f', '0.82 0.2 0.18 rg 104 224 32 52 re f', '1 1 1 RG 3 w 104 224 m 136 276 l S 136 224 m 104 276 l S',
+  '1 1 1 rg 75 290 22 18 re f 143 290 22 18 re f',
+  // the tree
+  '0.5 0.32 0.16 rg 300 210 18 80 re f', '0.18 0.55 0.2 rg', circle(309, 310, 42, 48), circle(285, 290, 26), circle(333, 290, 26),
+  // the fence
+  '0.92 0.78 0.55 rg', ...[205, 235, 265].map((x) => `${x} 180 8 60 re f`), '200 222 76 7 re f 200 198 76 7 re f',
+  // the duck and the pond
+  '0.3 0.6 0.95 rg', circle(240, 160, 50, 14),
+  '1 0.92 0.2 rg', circle(232, 176, 20, 12), circle(250, 194, 10), '1 0.55 0 rg 259 196 m 272 192 l 259 188 l f', '0 0 0 rg', circle(252, 197, 2),
+].join('\n');
+
+export function samplePdf(lines: string[] | string[][], color = '0.95 0.45 0.2', art: Record<number, string> = {}) {
   const pages = (Array.isArray(lines[0]) ? lines : [lines]) as string[][];
   const objs: string[] = ['<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>'];
   const kids: number[] = [];
-  for (const pg of pages) {
-    const text = `${color} rg 0 742 420 50 re f 1 1 1 rg ` + pg.map((l, i) => `BT /F1 ${i ? 16 : 22} Tf ${i ? '0.2 0.2 0.3 rg ' : ''}40 ${i ? 680 - i * 34 : 758} Td (${l.replace(/[()\\]/g, '')}) Tj ET`).join('\n');
+  for (const [n, pg] of pages.entries()) {
+    const text = (art[n] ? `q ${art[n]} Q\n` : '') + `${color} rg 0 742 420 50 re f 1 1 1 rg ` + pg.map((l, i) => `BT /F1 ${i ? 16 : 22} Tf ${i ? '0.2 0.2 0.3 rg ' : ''}40 ${i ? 680 - i * 34 : 758} Td (${l.replace(/[()\\]/g, '')}) Tj ET`).join('\n');
     objs.push(`<< /Length ${Buffer.byteLength(text)} >>\nstream\n${text}\nendstream`);
     const contentNo = objs.length;
     objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentNo} 0 R >>`);
@@ -134,7 +159,7 @@ export async function demoContent(db: NodePgDatabase<typeof s>, P: string, admin
       // Placeholder digital pages for Part 1 so the reader can be tried. NOT real textbook content.
       const pagesPdf = samplePdf(Array.from({ length: 26 }, (_, i) => i === 0
         ? [`${p.title} - Student Book Part 1`, 'SAMPLE PLACEHOLDER BOOK', 'Upload the real PDF in the Package Builder.']
-        : [`${p.title} - Part 1`, `Page ${i + 1}`, 'Sample placeholder page', '(not publisher content)']), p.color === '#3b82f6' ? '0.23 0.51 0.96' : p.color === '#10b981' ? '0.06 0.73 0.5' : p.color === '#f59e0b' ? '0.96 0.62 0.04' : '0.94 0.27 0.27');
+        : [`${p.title} - Part 1`, `Page ${i + 1}`, 'Sample placeholder page', '(not publisher content)']), p.color === '#3b82f6' ? '0.23 0.51 0.96' : p.color === '#10b981' ? '0.06 0.73 0.5' : p.color === '#f59e0b' ? '0.96 0.62 0.04' : '0.94 0.27 0.27', { 3: FARM_PICTURE });
       const bookAsset = await putAsset(`${p.title} Part 1 (sample).pdf`, pagesPdf, 'pdf', 'application/pdf');
       await db.update(s.bookComponents).set({ bookAssetId: bookAsset.id, pageCount: 26, pagesChecked: true }).where(sql`id = ${part1.id}`);
       const pdfTmp = path.join(os.tmpdir(), `seed-index-${part1.id}.pdf`); fs.writeFileSync(pdfTmp, pagesPdf);
@@ -342,6 +367,7 @@ export async function demoExtras(db: NodePgDatabase<typeof s>, P: string, admin:
     VALUES (${P}, ${S}, ${u.student2}, 3, 'DRAW', ${png}, 3, 'Beautiful colours!', ${u.teacher1}, now() - interval '2 days') RETURNING id`)).rows[0] as any;
   await x(sql`INSERT INTO work_feedback (publisher_id, school_id, student_id, teacher_id, target_kind, target_id, stickers, note)
     VALUES (${P}, ${S}, ${u.student2}, ${u.teacher1}, 'PAGE_WORK', ${work.id}, '{CREATIVE,SUPER_STAR}'::text[], 'What a lovely drawing!')`);
+  await demoPageGames(x, P, S, u, cls, r.editionByTitle['KG English']);
   await x(sql`INSERT INTO school_rewards (publisher_id, school_id, emoji, title, created_by) VALUES
     (${P}, ${S}, '🍦', 'Ice-cream Friday', ${u.principal}), (${P}, ${S}, '🌳', 'Lesson in the garden', ${u.teacher1}), (${P}, ${S}, '🦁', 'Trip to the zoo', ${u.principal})`);
   await x(sql`INSERT INTO class_goals (publisher_id, school_id, class_id, teacher_id, reward, emoji, target, starts_at)
@@ -456,4 +482,34 @@ async function demoClassroom(x: (q: ReturnType<typeof sql>) => Promise<any>, P: 
   const groups = Object.fromEntries(all.map((k, i) => [`g${(i % 4) + 1}:${Math.floor(i / 4)}`, k.id]));
   await x(sql`INSERT INTO seating_plans (publisher_id, school_id, class_id, owner_id, name, room, items, seats, is_main)
     VALUES (${P}, ${S}, ${cls}, ${t2.id}, 'Maths group work', '{"w":80,"h":65}'::jsonb, ${JSON.stringify([...fixed, ...tables])}::jsonb, ${JSON.stringify(groups)}::jsonb, false)`);
+}
+
+/** Ready-made page games on the farm picture (page 4 of KG English part 1): a jigsaw, a matching task and a memory game, with some children's results. */
+async function demoPageGames(x: (q: ReturnType<typeof sql>) => Promise<any>, P: string, S: string, u: Record<string, string>, cls: string, edition: string | undefined) {
+  if (!edition) return;
+  const comp = ((await x(sql`SELECT id FROM book_components WHERE edition_id = ${edition} ORDER BY sort LIMIT 1`)).rows[0] as any)?.id;
+  if (!comp) return;
+  const pic = { x: 0.07, y: 0.405, w: 0.858, h: 0.418 };
+  const animals: [string, string][] = [['🐄 Cow', 'Calf'], ['🐔 Hen', 'Chick'], ['🐑 Sheep', 'Lamb'], ['🐎 Horse', 'Foal'], ['🦆 Duck', 'Duckling'], ['🐐 Goat', 'Kid']];
+  const games: [string, string, { x: number; y: number; w: number; h: number }, Record<string, unknown>][] = [
+    ['PUZZLE', 'Put the farm picture back together', pic, { shape: 'JIGSAW', level: 2, hint: true }],
+    ['MATCH', 'Match each animal to its baby', { x: 0.07, y: 0.2, w: 0.4, h: 0.08 }, { pairs: animals.map(([a, b]) => ({ a: { t: a }, b: { t: b } })), extras: ['Puppy'] }],
+    ['MEMORY', 'Find the farm pairs', { x: 0.53, y: 0.2, w: 0.4, h: 0.08 }, { pairs: [
+      { a: { t: 'Barn', p: { x: 0.07, y: 0.43, w: 0.38, h: 0.3 } }, b: { t: 'Barn' } }, { a: { t: '☀️ Sun' }, b: { t: 'Sun' } }, { a: { t: '🌳' }, b: { t: 'Tree' } },
+      { a: { t: '🦆' }, b: { t: 'Duck' } }, { a: { t: '🐄' }, b: { t: 'Cow' } }, { a: { t: '☁️' }, b: { t: 'Cloud' } }] }],
+  ];
+  const ids: Record<string, string> = {};
+  for (const [kind, title, b, data] of games)
+    ids[kind] = ((await x(sql`INSERT INTO page_hotspots (publisher_id, component_id, page, x, y, w, h, kind, title, data, created_by, school_id, owner_id, class_ids)
+      VALUES (${P}, ${comp}, 4, ${b.x}, ${b.y}, ${b.w}, ${b.h}, ${kind}, ${title}, ${JSON.stringify(data)}::jsonb, ${u.teacher1}, ${S}, ${u.teacher1}, ${`{${cls}}`}::uuid[]) RETURNING id`)).rows[0] as any).id;
+  const results: [string, string, number, Record<string, unknown>, string | null][] = [
+    ['student1', 'PUZZLE', 3, { done: true, placed: 9, pieces: 9, wrong: 1, seconds: 74 }, 'Well done! You finished the farm.'],
+    ['student2', 'PUZZLE', 2, { done: true, placed: 9, pieces: 9, wrong: 5, seconds: 132 }, null],
+    ['student1', 'MATCH', 3, { done: true, right: 6, total: 6, tries: 1 }, null],
+    ['student3', 'MATCH', 1, { done: false, right: 4, total: 6, tries: 3 }, null],
+    ['student2', 'MEMORY', 3, { done: true, pairs: 6, moves: 9, seconds: 61 }, 'Great memory!'],
+  ];
+  for (const [k, kind, stars, result, comment] of results) if (u[k])
+    await x(sql`INSERT INTO page_work (publisher_id, school_id, student_id, hotspot_id, component_id, page, kind, stars, result, comment, commented_by, created_at)
+      VALUES (${P}, ${S}, ${u[k]}, ${ids[kind]}, ${comp}, 4, ${kind}, ${stars}, ${JSON.stringify(result)}::jsonb, ${comment ?? ''}, ${comment ? u.teacher1 : null}, now() - interval '1 day')`);
 }

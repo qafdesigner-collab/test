@@ -13,7 +13,7 @@ export class HotspotDto {
   @Type(() => Number) @IsInt() @Min(1) @Max(5000) page: number;
   @IsNumber() @Min(0) @Max(1) x: number; @IsNumber() @Min(0) @Max(1) y: number;
   @IsNumber() @Min(0.01) @Max(1) w: number; @IsNumber() @Min(0.01) @Max(1) h: number;
-  @IsIn(['NOTE', 'AUDIO', 'VIDEO', 'LINK', 'GAME', 'IMAGE', 'TRACE', 'DRAW', 'READ', 'GOTO']) kind: 'NOTE' | 'AUDIO' | 'VIDEO' | 'LINK' | 'GAME' | 'IMAGE' | 'TRACE' | 'DRAW' | 'READ' | 'GOTO';
+  @IsIn(['NOTE', 'AUDIO', 'VIDEO', 'LINK', 'GAME', 'IMAGE', 'TRACE', 'DRAW', 'READ', 'GOTO', 'PUZZLE', 'MATCH', 'MEMORY']) kind: 'NOTE' | 'AUDIO' | 'VIDEO' | 'LINK' | 'GAME' | 'IMAGE' | 'TRACE' | 'DRAW' | 'READ' | 'GOTO' | 'PUZZLE' | 'MATCH' | 'MEMORY';
   @IsOptional() @IsString() @MaxLength(120) title?: string;
   @IsOptional() @IsString() @MaxLength(4000) body?: string;
   @IsOptional() @IsString() @MaxLength(500) url?: string | null;
@@ -27,7 +27,11 @@ export class HotspotDto {
   /** teachers: which of their classes / sections the element is for */
   @IsOptional() @IsArray() @ArrayMaxSize(60) @IsUUID('all', { each: true }) classIds?: string[];
 }
-class WorkDto { @IsOptional() @IsString() @MaxLength(1_500_000) image?: string; @IsOptional() @IsUUID() audioId?: string; @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(3) stars?: number; }
+class WorkDto {
+  @IsOptional() @IsString() @MaxLength(1_500_000) image?: string; @IsOptional() @IsUUID() audioId?: string; @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(3) stars?: number;
+  /** puzzle, matching and memory games: how it went (pieces placed, right answers, moves, seconds…) */
+  @IsOptional() @IsObject() result?: Record<string, unknown>;
+}
 class CommentDto { @IsOptional() @IsIn(['OK', 'REDO']) verdict?: 'OK' | 'REDO'; @IsOptional() @IsString() @MaxLength(500) comment?: string; @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(3) stars?: number; }
 class UpdateHotspotDto extends PartialType(HotspotDto) {}
 const Id = () => new ParseUUIDPipe();

@@ -50,7 +50,9 @@ body { @apply bg-slate-50 text-slate-800 antialiased; }
 @keyframes kg-pop-in { from { opacity: 0; transform: scale(.94) } to { opacity: 1; transform: scale(1) } }
 .kg-fade-in { animation: kg-fade-in .2s ease-out both }
 .kg-pop-in { animation: kg-pop-in .22s ease-out both }
-@media (prefers-reduced-motion: reduce) { .kg-fade-in, .kg-pop-in { animation: none } }
+@keyframes kg-shake { 20%, 60% { translate: -7px 0 } 40%, 80% { translate: 7px 0 } }
+.kg-shake { animation: kg-shake .38s ease-in-out }
+@media (prefers-reduced-motion: reduce) { .kg-fade-in, .kg-pop-in, .kg-shake { animation: none } }
 
 /* ---------- flipbook: real paper ----------
    Each page carries its own shading, so it moves with the page while it turns:
