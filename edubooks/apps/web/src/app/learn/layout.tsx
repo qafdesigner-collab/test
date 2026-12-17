@@ -8,6 +8,7 @@ import { hasRole, useMe } from '@/lib/session';
 import { cn, PageLoader } from '@/components/ui';
 import { NotificationBell } from '@/components/notifications';
 import { MyPhoto, WelcomePopup } from '@/components/welcome';
+import { ChatDock } from '@/components/chat-dock';
 import { InstallAppButton } from '@/components/install-app';
 import { BackButton } from '@/components/back-button';
 import { useBranding } from '@/lib/branding';
@@ -69,6 +70,7 @@ function LearnShell({ children }: { children: React.ReactNode }) {
       <OfflineNote />
       <main className="mx-auto max-w-5xl px-4 pt-6 sm:px-6">{children}</main>
       <WelcomePopup />
+      <ChatDock area="STUDENT" lift="lg" />
     </div>
   );
 }

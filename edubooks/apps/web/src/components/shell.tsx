@@ -11,6 +11,7 @@ import { NotificationBell } from '@/components/notifications';
 import { InstallAppButton } from '@/components/install-app';
 import { BackButton } from '@/components/back-button';
 import { MyPhoto, WelcomePopup } from '@/components/welcome';
+import { ChatDock } from '@/components/chat-dock';
 import { useBranding } from '@/lib/branding';
 
 export interface NavItem { href: string; label: string; icon: React.ComponentType<{ className?: string }>; exact?: boolean; color?: string; roles?: string[] }
@@ -74,6 +75,7 @@ export function Shell({ role, roleLabel, nav, children, deny, theme = 'teacher',
         </header>
         <main className="mx-auto max-w-7xl p-4 lg:p-8 lg:pt-4">{children}</main>
         <WelcomePopup />
+        {(role === 'TEACHER' || role === 'SCHOOL_ADMIN') && <ChatDock area={role} />}
       </div>
     </div>
   );

@@ -1,3 +1,20 @@
+# What's new in Knowledge Gate 1.5.4
+
+## 💬 Chat and ✨ Assistant beside every page
+Two round buttons now sit at the bottom corner of every page, for the principal, teachers, parents and students.
+
+**Chat**: private messages inside the school.
+- **Principal / school admin** can message everyone in the school.
+- **Teachers** can message the principal, other teachers, the students of their classes and those students' parents.
+- **Parents** can message the principal and their children's teachers.
+- **Students** can message only their own teachers, and the teacher replies.
+- Text or a **voice note**, unread counts on the button, and a notification when a new message comes.
+- **Groups**: teachers and the principal can make a group (name, emoji, add or remove people, "Only I can write"). In a group only names are shown — no phone numbers or other details.
+- **Block**: anyone can block a person so their messages stop. The school office cannot be blocked.
+- **Report to the principal**: any chat can be reported. The principal's **Safety** tab lists every chat a student is in and every reported chat; the principal can read them but not write in them.
+
+**Assistant**: type what you are looking for in your own words (English, Urdu, Hindi or Roman Urdu — "attendance kahan lagaun?") and it tells you which page to open, with a **Go** button. When the school's AI is switched on it answers with AI; otherwise it answers from the built-in page guide.
+
 # What's new in Knowledge Gate 1.5.3
 
 ## 📅 One whole school year of demo data

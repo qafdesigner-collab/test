@@ -65,7 +65,10 @@ export class AudioService {
     if (c.owner_id === me || this.access.is('SCHOOL_ADMIN')) return true;
     if (c.kind === 'MESSAGE') {
       const [m] = await this.rows(sql`SELECT 1 FROM messages m JOIN conversations v ON v.id = m.conversation_id WHERE m.audio_id = ${c.id} AND (v.parent_id = ${me} OR v.staff_id = ${me})`);
-      return !!m;
+      if (m) return true;
+      // the chat beside every page: anyone still in that chat
+      const [x] = await this.rows(sql`SELECT 1 FROM chat_messages x JOIN chat_members cm ON cm.thread_id = x.thread_id AND cm.user_id = ${me} AND cm.left_at IS NULL WHERE x.audio_id = ${c.id}`);
+      return !!x;
     }
     if (c.kind === 'ENTRY') {
       // a competition entry: everyone in the school who can see the entry can listen (voters must hear it)

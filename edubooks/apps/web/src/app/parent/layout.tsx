@@ -9,6 +9,7 @@ import { hasRole, useMe } from '@/lib/session';
 import { PageLoader } from '@/components/ui';
 import { NotificationBell } from '@/components/notifications';
 import { MyPhoto, WelcomePopup } from '@/components/welcome';
+import { ChatDock } from '@/components/chat-dock';
 import { InstallAppButton } from '@/components/install-app';
 import { BackButton } from '@/components/back-button';
 import { BrandMark } from '@/lib/branding';
@@ -43,6 +44,7 @@ function ParentShell({ children }: { children: React.ReactNode }) {
       <ParentNav path={path} />
       <main className="mx-auto max-w-6xl px-3 py-5 sm:px-4 sm:py-6">{children}</main>
       <WelcomePopup />
+      <ChatDock area="PARENT" lift="md" />
     </div>
   );
 }

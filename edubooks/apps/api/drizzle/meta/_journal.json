@@ -750,6 +750,13 @@
       "when": 1800028800000,
       "tag": "0106_page_games",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1800115200000,
+      "tag": "0107_chat",
+      "breakpoints": true
     }
   ]
 }

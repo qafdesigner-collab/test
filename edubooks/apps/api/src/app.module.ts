@@ -36,6 +36,7 @@ import { ExamsModule } from './exams/exams.controller';
 import { GradingModule } from './grading/grading.controller';
 import { SeatingModule } from './seating/seating.controller';
 import { MessagingModule } from './messaging/messaging.controller';
+import { ChatModule } from './chat/chat.controller';
 import { WhiteboardModule } from './whiteboard/whiteboard.controller';
 import { AudioModule } from './audio/audio.controller';
 import { MailModule } from './mail/mail.controller';
@@ -65,7 +66,7 @@ function sessionOrIp(req: any) {
       { name: 'ip', ttl: 60_000, limit: Number(process.env.RATE_LIMIT_PER_IP_PER_MIN || 5000), getTracker: (req: any) => req.ip },
     ]),
     DbModule, AuditModule, AuthModule, StorageModule, CatalogModule, PublishingModule,
-    CommerceModule, LicensingModule, SchoolsModule, SchoolAdminModule, LmsModule, AiModule, GamesModule, SystemModule, CalendarModule, FlipbookModule, NotificationsModule, ParentsModule, BrandingModule, SalesModule, AttendanceModule, ChecklistsModule, TrainingModule, AnalyticsModule, ExamsModule, GradingModule, SeatingModule, MessagingModule, WhiteboardModule, AudioModule, MailModule, MailAccountsModule, ProgressModule, SchoolBrandModule, DemoModule, CompanyModule, CoversModule, AppsModule, VoiceModule, GroupsModule, PeopleModule, TimelineModule, ClassroomModule,
+    CommerceModule, LicensingModule, SchoolsModule, SchoolAdminModule, LmsModule, AiModule, GamesModule, SystemModule, CalendarModule, FlipbookModule, NotificationsModule, ParentsModule, BrandingModule, SalesModule, AttendanceModule, ChecklistsModule, TrainingModule, AnalyticsModule, ExamsModule, GradingModule, SeatingModule, MessagingModule, ChatModule, WhiteboardModule, AudioModule, MailModule, MailAccountsModule, ProgressModule, SchoolBrandModule, DemoModule, CompanyModule, CoversModule, AppsModule, VoiceModule, GroupsModule, PeopleModule, TimelineModule, ClassroomModule,
   ],
   controllers: [HealthController],
   providers: [
