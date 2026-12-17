@@ -30,12 +30,19 @@ describe('The newest sample content in the sales team’s demo schools, and Book
     const S = d.school.id;
     const n = async (t: string) => Number((await o.query(`SELECT count(*) FROM ${t} WHERE school_id = $1`, [S])).rows[0].count);
     const before = { kids: await n('enrolments'), games: await n('page_hotspots'), exams: await n('exams'), seats: await n('seating_plans') };
-    expect(before.kids).toBeGreaterThanOrEqual(19); expect(before.games).toBe(3); expect(before.exams).toBe(4); expect(before.seats).toBe(2);
+    expect(before.kids).toBeGreaterThanOrEqual(19); expect(before.games).toBe(3); expect(before.exams).toBeGreaterThanOrEqual(20); expect(before.seats).toBe(2);
     // every other part of the LMS has sample data too (only in the sales team's demo schools)
     expect(r.body.added).toEqual(expect.arrayContaining(['homework given on different days, with children who sent it and who did not', 'the school’s own games with scores and badges',
       'the school calendar', 'a progress checklist', 'a question bank', 'school mail', 'student groups', 'notifications']));
     for (const [t, min] of [['calendar_events', 5], ['checklists', 1], ['checklist_marks', 10], ['question_bank', 8], ['game_activities', 3], ['game_attempts', 10], ['student_badges', 10],
       ['student_groups', 3], ['mail_messages', 3], ['mail_recipients', 3], ['submissions', 10], ['notifications', 3]] as const) expect({ [t]: await n(t) >= min }).toEqual({ [t]: true });
+    // a whole school year: attendance on school days through the past year (not at weekends), weekly homework, monthly tests and a term result
+    expect(r.body.added.some((a: string) => a.startsWith('a whole year of history'))).toBe(true);
+    const span = (await o.query(`SELECT min(day) AS a, count(DISTINCT day) AS d, count(*) FILTER (WHERE extract(isodow FROM day) > 5) AS we FROM attendance WHERE school_id = $1`, [S])).rows[0];
+    expect(Date.now() - new Date(span.a).getTime()).toBeGreaterThan(330 * 864e5); expect(Number(span.d)).toBeGreaterThan(150); expect(Number(span.we)).toBe(0);
+    expect(Number((await o.query(`SELECT count(*) FROM assessments WHERE school_id = $1 AND kind = 'HOMEWORK'`, [S])).rows[0].count)).toBeGreaterThan(30);
+    expect((await o.query(`SELECT name FROM grade_formulas WHERE school_id = $1 AND status = 'PUBLISHED'`, [S])).rows.map((x: any) => x.name)).toContain('Term 1 result');
+    expect(Number((await o.query(`SELECT count(*) FROM calendar_events WHERE school_id = $1 AND kind = 'HOLIDAY'`, [S])).rows[0].count)).toBeGreaterThan(1);
     // a second run adds nothing
     expect((await sales.post('/api/sales/my-demo/update')).body.added).toEqual([]);
     expect({ kids: await n('enrolments'), games: await n('page_hotspots'), exams: await n('exams'), seats: await n('seating_plans') }).toEqual(before);

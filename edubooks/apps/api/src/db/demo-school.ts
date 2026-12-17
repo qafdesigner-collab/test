@@ -15,6 +15,7 @@ import { seal } from '../common/secret-box';
 import { friendlyPassword } from '../common/creds';
 import { addPlanToWeek } from '../classroom/week-sync';
 import { validateContent } from '../games/engines';
+import { wholeYear } from './demo-year';
 
 type X = (q: ReturnType<typeof sql>) => Promise<{ rows: any[] }>;
 type Box = { x: number; y: number; w: number; h: number };
@@ -197,7 +198,10 @@ export async function fillSchool(x: X, f: SchoolFill): Promise<string[]> {
   }
   // ---- a Maths teacher, the school's grading system, term exams with marks, a term result, seating plans ----
   added.push(...await classroom(x, f, all));
-  if (f.everything) added.push(...await everyFeature(x, f, all, st));
+  if (f.everything) {
+    added.push(...await everyFeature(x, f, all, st));
+    added.push(...await wholeYear(x, { P, S, cls, u: f.u, kids: all.map((k) => k.id) }));
+  }
   return added;
 }
 

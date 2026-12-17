@@ -1,3 +1,15 @@
+# What's new in Knowledge Gate 1.5.3
+
+## 📅 One whole school year of demo data
+The demo schools of the sales team and the super admin (Admin → My demo school) now have a year of history, so every report and chart has something to show:
+- **Attendance on every school day of the past year.** Weekends and the winter, spring and summer holidays (added to the school calendar) are left out. Some children are away more often than others.
+- **Homework every week** (English and Maths in turn), sent by most children and marked, with scores that get a little better through the year.
+- **A test every month** in English and Maths, the **Term 1 exams** (English, Maths, Urdu) and a published **Term 1 result** (monthly tests 30%, term exam 60%, attendance 10%). Term 2 is in progress.
+- **Games played all year**, reading and login days for the activity charts, and the year's events (first day, parent–teacher meetings, sports week, book fair, art exhibition, a zoo visit) on the calendar, the timeline and in the notices.
+- The demo class's academic year now starts a year ago; its end date stays the same, so the demo keeps working until it expires.
+
+It is added the next time the demo data is updated (My demo school → **Add the newest sample content**), and in every new demo school, once only. What people made themselves is not touched.
+
 # What's new in Knowledge Gate 1.5.2
 
 ## 🎞️ PowerPoint slides look like PowerPoint
