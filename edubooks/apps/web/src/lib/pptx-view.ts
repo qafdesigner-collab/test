@@ -77,7 +77,11 @@ function colorOf(el: Element | null | undefined, c: Ctx, phClr?: string | null):
   else if (k.localName === 'scrgbClr') hex = ['r', 'g', 'b'].map((a) => Math.round(Math.min(1, num(k, a) / 100000) * 255).toString(16).padStart(2, '0')).join('');
   else if (k.localName === 'hslClr') hex = hslToRgb([num(k, 'hue') / 21600000, num(k, 'sat') / 100000, num(k, 'lum') / 100000]).map((x) => Math.round(x).toString(16).padStart(2, '0')).join('');
   else if (k.localName === 'schemeClr') {
-    if (v === 'phClr') { if (!phClr) return null; hex = phClr.replace('#', ''); }
+    if (v === 'phClr') {
+      if (!phClr) return null;
+      const m = /(\d+)\D+(\d+)\D+(\d+)/.exec(phClr); // "rgb(r,g,b)" from colorOf, or "#rrggbb"
+      hex = phClr.startsWith('#') ? phClr.slice(1) : m ? [m[1], m[2], m[3]].map((x) => Number(x).toString(16).padStart(2, '0')).join('') : null;
+    }
     else hex = c.theme.colors[c.clrMap[v] ?? v] ?? c.theme.colors[v] ?? null;
   }
   if (!hex || !/^[0-9a-f]{6}/i.test(hex)) return null;
@@ -120,7 +124,34 @@ async function fillOf(pr: Element | null | undefined, c: Ctx, part: Part, phClr?
 }
 async function pictureUrl(blip: Element | null | undefined, c: Ctx, part: Part) {
   const id = rid(blip, 'embed'); const r = id ? part.rels.get(id) : null;
-  return r?.target ? imageUrl(c.files, r.target, c.urls) : null;
+  const url = r?.target ? await imageUrl(c.files, r.target, c.urls) : null;
+  const change = blip && child(blip, 'clrChange'); const grey = blip && child(blip, 'grayscl');
+  if (!url || (!change && !grey)) return url;
+  const key = `${r!.target}|${change ? colorOf(child(change, 'clrFrom'), c) : ''}|${grey ? 'g' : ''}`;
+  let done = recoloured.get(c.files); if (!done) recoloured.set(c.files, (done = new Map()));
+  if (!done.has(key)) done.set(key, recolour(url, change ?? null, !!grey, c));
+  return done.get(key)!;
+}
+const recoloured = new WeakMap<Files, Map<string, Promise<string>>>();
+async function recolour(url: string, change: Element | null, grey: boolean, c: Ctx): Promise<string> {
+  // PowerPoint's "Set Transparent Color" (one colour of the picture becomes see-through) and "Grayscale"
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+    const g = cv.getContext('2d', { willReadFrequently: true })!; g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, cv.width, cv.height); const px = d.data;
+    const from = change ? colorOf(child(change, 'clrFrom'), c) : null; const m = from && /(\d+),(\d+),(\d+)/.exec(from);
+    const [fr, fg, fb] = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [-999, -999, -999];
+    const tol = 40; // pictures saved as JPEG are never exactly the colour picked
+    for (let k = 0; k < px.length; k += 4) {
+      if (m && Math.abs(px[k] - fr) <= tol && Math.abs(px[k + 1] - fg) <= tol && Math.abs(px[k + 2] - fb) <= tol) px[k + 3] = 0;
+      else if (grey) { const y = 0.299 * px[k] + 0.587 * px[k + 1] + 0.114 * px[k + 2]; px[k] = px[k + 1] = px[k + 2] = y; }
+    }
+    g.putImageData(d, 0, 0);
+    const blob = await new Promise<Blob | null>((ok) => cv.toBlob(ok, 'image/png'));
+    if (!blob) return url;
+    const out = URL.createObjectURL(blob); c.urls.push(out); return out;
+  } catch { return url; }
 }
 /** CSS for an outline: width (in cqw) and colour, or null for no line. */
 function lineOf(spPr: Element | null, style: Element | null, c: Ctx): { w: number; col: string; dash: boolean } | null {
@@ -204,7 +235,13 @@ function autoNum(type: string, n: number) {
 }
 
 /** Text of a shape as HTML. `lists` = list styles from strongest (the shape's own) to weakest (master / defaults). */
-function textHtml(txBody: Element, lists: (Element | null)[], c: Ctx, o: { fontColor?: string | null; scale: number; spacing: number; algn?: string }) {
+function runShadow(rPr: Element | null, c: Ctx, glow?: { r: number; col: string } | null) {
+  const eff = rPr && child(rPr, 'effectLst'); const parts: string[] = [];
+  const sh = shadowOf(eff, c); if (sh) parts.push(sh);
+  const g = glowOf(eff, c) ?? glow; if (g) parts.push(`0 0 ${(g.r / 2).toFixed(3)}cqw ${g.col}`, `0 0 ${g.r.toFixed(3)}cqw ${g.col}`);
+  return parts.length ? `text-shadow:${parts.join(',')}` : '';
+}
+function textHtml(txBody: Element, lists: (Element | null)[], c: Ctx, o: { fontColor?: string | null; cellColor?: string | null; scale: number; spacing: number; algn?: string; nowrap?: boolean; glow?: { r: number; col: string } | null }) {
   const pt = (v: number) => (v / (c.W / 12700)) * 100; // points → cqw
   let html = ''; const counters: number[] = [];
   let pi = -1;
@@ -229,17 +266,17 @@ function textHtml(txBody: Element, lists: (Element | null)[], c: Ctx, o: { fontC
       const sz = (rPr?.getAttribute('sz') ? num(rPr, 'sz') * o.scale : defSz);
       const b = rPr?.getAttribute('b') ?? pickDef(chain, 'b'); const i = rPr?.getAttribute('i') ?? pickDef(chain, 'i');
       const u = rPr?.getAttribute('u') ?? pickDef(chain, 'u'); const strike = rPr?.getAttribute('strike') ?? pickDef(chain, 'strike');
-      const col = colorOf(rPr && child(rPr, 'solidFill'), c) ?? colorOf(pickDefChild(chain, 'solidFill'), c) ?? o.fontColor ?? null;
+      const col = colorOf(rPr && child(rPr, 'solidFill'), c) ?? o.cellColor ?? colorOf(pickDefChild(chain, 'solidFill'), c) ?? o.fontColor ?? null;
       const font = fontName(rPr && child(rPr, 'latin')?.getAttribute('typeface') || null, c) ?? fontName(pickDefChild(chain, 'latin')?.getAttribute('typeface') ?? null, c);
-      const caps = rPr?.getAttribute('cap') ?? pickDef(chain, 'cap'); const base = rPr?.getAttribute('baseline');
+      const caps = rPr?.getAttribute('cap') ?? pickDef(chain, 'cap'); const base = Number(rPr?.getAttribute('baseline') ?? 0);
       const hl = rPr && colorOf(child(rPr, 'highlight'), c);
-      const st = [`font-size:${pt(sz / 100).toFixed(3)}cqw`, b === '1' ? 'font-weight:700' : '', i === '1' ? 'font-style:italic' : '',
+      const st = [`font-size:${pt(sz / 100).toFixed(3)}cqw`, b === '1' ? 'font-weight:700' : b === '0' ? 'font-weight:400' : '', i === '1' ? 'font-style:italic' : i === '0' ? 'font-style:normal' : '',
         u && u !== 'none' ? 'text-decoration:underline' : '', strike && strike !== 'noStrike' ? 'text-decoration:line-through' : '', col ? `color:${col}` : '', fontCss(font),
-        caps === 'all' ? 'text-transform:uppercase' : caps === 'small' ? 'font-variant:small-caps' : '', base ? `vertical-align:${Number(base) > 0 ? 'super' : 'sub'};font-size:${pt(sz / 100 * 0.65).toFixed(3)}cqw` : '',
-        hl ? `background:${hl}` : '', rPr?.getAttribute('spc') ? `letter-spacing:${pt(num(rPr, 'spc') / 100).toFixed(3)}cqw` : ''].filter(Boolean).join(';');
+        caps === 'all' ? 'text-transform:uppercase' : caps === 'small' ? 'font-variant:small-caps' : '', base ? `vertical-align:${base > 0 ? 'super' : 'sub'};font-size:${pt(sz / 100 * 0.65).toFixed(3)}cqw` : '',
+        runShadow(rPr, c, o.glow), hl ? `background:${hl}` : '', rPr?.getAttribute('spc') ? `letter-spacing:${pt(num(rPr, 'spc') / 100).toFixed(3)}cqw` : ''].filter(Boolean).join(';');
       if (!any) { firstSize = sz; firstColor = col; firstFont = font; any = true; }
       const link = rPr && child(rPr, 'hlinkClick');
-      runs += `<span style="${st}">${esc(t).replace(/\t/g, '&emsp;')}</span>`;
+      runs += `<span style="${st}">${esc(t)}</span>`;
       void link;
     }
     // bullet
@@ -264,7 +301,8 @@ function textHtml(txBody: Element, lists: (Element | null)[], c: Ctx, o: { fontC
     }
     const empty = !hasText;
     const rtl = pick(chain, 'rtl') === '1';
-    html += `<p data-p="${pi}" style="margin:0;${rtl ? 'direction:rtl;padding-right' : 'padding-left'}:${(marL / c.W * 100).toFixed(3)}cqw;${bullet ? '' : `text-indent:${(indent / c.W * 100).toFixed(3)}cqw;`}text-align:${({ ctr: 'center', r: rtl ? 'left' : 'right', just: 'justify', dist: 'justify' } as Record<string, string>)[algn] ?? (rtl ? 'right' : 'left')};`
+    const tab = Number(pick(chain, 'defTabSz') ?? 914400) / c.W * 100;
+    html += `<p data-p="${pi}" style="margin:0;white-space:${o.nowrap ? 'pre' : 'pre-wrap'};tab-size:${tab.toFixed(3)}cqw;${rtl ? 'direction:rtl;padding-right' : 'padding-left'}:${(marL / c.W * 100).toFixed(3)}cqw;${bullet ? '' : `text-indent:${(indent / c.W * 100).toFixed(3)}cqw;`}text-align:${({ ctr: 'center', r: rtl ? 'left' : 'right', just: 'justify', dist: 'justify' } as Record<string, string>)[algn] ?? (rtl ? 'right' : 'left')};`
       + `line-height:${lineH.toFixed(3)};margin-top:${space(spcBef).toFixed(3)}cqw;margin-bottom:${space(spcAft).toFixed(3)}cqw;font-size:${pt(firstSize / 100).toFixed(3)}cqw;${fontCss(firstFont)}">`
       + `${bullet}${empty ? '&#8203;' : runs}</p>`;
   }
@@ -331,7 +369,7 @@ async function drawShape(el: Element, c: Ctx, part: Part, layer: string, tx: Tx,
   if (fill === undefined && lay) fill = await fillOf(child(lay, 'spPr'), c, c.layout!);
   if (fill === undefined && mas) fill = await fillOf(child(mas, 'spPr'), c, c.master);
   const fillRef = style && child(style, 'fillRef');
-  if (fill === undefined && fillRef && num(fillRef, 'idx') > 0) fill = colorOf(fillRef, c) ?? undefined;
+  if (fill === undefined && fillRef && num(fillRef, 'idx') > 0) fill = (await themeFill(c, num(fillRef, 'idx'), colorOf(fillRef, c))) ?? colorOf(fillRef, c) ?? undefined;
   const line = el.localName === 'cxnSp' || !(spPr && child(spPr, 'ln') && child(child(spPr, 'ln')!, 'noFill')) ? lineOf(spPr, style, c) : null;
   const geo = spPr && (child(spPr, 'prstGeom') ?? child(spPr, 'custGeom'));
   const prst = geo?.localName === 'prstGeom' ? geo.getAttribute('prst') ?? 'rect' : geo ? 'custom' : 'rect';
@@ -384,13 +422,30 @@ async function drawShape(el: Element, c: Ctx, part: Part, layer: string, tx: Tx,
     text = `<div style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:${anchor === 'ctr' ? 'center' : anchor === 'b' ? 'flex-end' : 'flex-start'};`
       + `padding:${ins('tIns', 45720)}cqw ${ins('rIns', 91440)}cqw ${ins('bIns', 45720)}cqw ${ins('lIns', 91440)}cqw;box-sizing:border-box;${wrap ? 'overflow-wrap:break-word' : 'white-space:nowrap'};`
       + `${vert === 'vert' || vert === 'eaVert' ? 'writing-mode:vertical-rl;' : vert === 'vert270' ? 'writing-mode:vertical-rl;transform:rotate(180deg);' : ''}${fontCss(c.theme.minor)};color:${colorOf(null, c) ?? (c.theme.colors[c.clrMap.tx1 ?? 'dk1'] ? `#${c.theme.colors[c.clrMap.tx1 ?? 'dk1']}` : '#000')}">`
-      + textHtml(txBody!, lists, c, { fontColor, scale, spacing, algn: !ph && style ? 'ctr' : undefined }) + '</div>';
+      + textHtml(txBody!, lists, c, { fontColor, scale, spacing, algn: !ph && style ? 'ctr' : undefined, nowrap: !wrap, glow: !bg ? glowOf(spPr && child(spPr, 'effectLst'), c) : null }) + '</div>';
   }
   if (!shapeHtml && !text) return '';
   // text is not flipped with the shape
   const unflip = flipH || flipV ? `transform:${flipH ? 'scaleX(-1)' : ''} ${flipV ? 'scaleY(-1)' : ''};` : '';
-  return `<div${sid(el, layer)} style="${pos}">${shapeHtml}${text ? (unflip ? text.replace('<div style="', `<div style="${unflip}`) : text) : ''}</div>`;
+  const eff = spPr && child(spPr, 'effectLst'); const sh = bg ? shadowOf(eff, c) : null; const gl = bg ? glowOf(eff, c) : null;
+  const filt = [sh ? `drop-shadow(${sh})` : '', gl ? `drop-shadow(0 0 ${gl.r.toFixed(3)}cqw ${gl.col})` : ''].filter(Boolean).join(' ');
+  return `<div${sid(el, layer)} style="${pos}${filt ? `filter:${filt};` : ''}">${shapeHtml}${text ? (unflip ? text.replace('<div style="', `<div style="${unflip}`) : text) : ''}</div>`;
 }
+
+/** Drop shadow (outerShdw) of an effect list, as CSS drop-shadow / text-shadow parts in cqw. */
+function shadowOf(eff: Element | null | undefined, c: Ctx) {
+  const sh = eff && child(eff, 'outerShdw'); if (!sh) return null;
+  const col = colorOf(sh, c); if (!col) return null;
+  const d = num(sh, 'dist') / c.W * 100, a = num(sh, 'dir') / 60000 * Math.PI / 180, blur = num(sh, 'blurRad') / c.W * 100;
+  return `${(d * Math.cos(a)).toFixed(3)}cqw ${(d * Math.sin(a)).toFixed(3)}cqw ${blur.toFixed(3)}cqw ${col}`;
+}
+/** Glow around a shape or its text */
+function glowOf(eff: Element | null | undefined, c: Ctx) {
+  const g = eff && child(eff, 'glow'); if (!g) return null;
+  const col = colorOf(g, c); if (!col) return null;
+  return { r: num(g, 'rad') / c.W * 100, col };
+}
+const ROUND = new Set(['ellipse', 'flowChartConnector', 'flowChartMagneticTape', 'donut', 'pie', 'chord']);
 
 async function drawPic(el: Element, c: Ctx, part: Part, layer: string, tx: Tx): Promise<string> {
   const ph = phOf(el); if (ph && layer !== 'slide') return '';
@@ -404,10 +459,19 @@ async function drawPic(el: Element, c: Ctx, part: Part, layer: string, tx: Tx): 
   const w = 100 / Math.max(0.01, (100 - l - r) / 100), h = 100 / Math.max(0.01, (100 - t - bo) / 100);
   const geo = spPr && child(spPr, 'prstGeom')?.getAttribute('prst');
   const line = lineOf(spPr, child(el, 'style'), c);
-  const rot = num(xfrm, 'rot') / 60000;
+  // a picture style's 3D camera can tilt the picture a little
+  const cam = spPr && kids(spPr, 'camera')[0]; const camRot = cam ? num(child(cam, 'rot'), 'rev') / 60000 : 0;
+  const rot = num(xfrm, 'rot') / 60000 + (camRot ? (camRot > 180 ? camRot - 360 : camRot) * -1 : 0);
   const media = await mediaHtml(el, c, part, src);
-  return `<div${sid(el, layer)} style="${place(b, c, rot, xfrm?.getAttribute('flipH') === '1', xfrm?.getAttribute('flipV') === '1')}${media ? '' : 'overflow:hidden;'}${geo === 'ellipse' ? 'border-radius:50%;' : geo === 'roundRect' ? 'border-radius:8%;' : ''}${line ? `outline:${line.w.toFixed(3)}cqw solid ${line.col};outline-offset:-${line.w.toFixed(3)}cqw;` : ''}">`
-    + `<img src="${src}" alt="" draggable="false" style="position:absolute;max-width:none;left:${(-l * w / 100).toFixed(3)}%;top:${(-t * h / 100).toFixed(3)}%;width:${w.toFixed(3)}%;height:${h.toFixed(3)}%;object-fit:fill">${media}</div>`;
+  const amt = kids(bf ?? el, 'alphaModFix')[0]; const opacity = amt ? num(amt, 'amt', 100000) / 100000 : 1;
+  const eff = spPr && child(spPr, 'effectLst'); const shadow = shadowOf(eff, c); const glow = glowOf(eff, c);
+  const filter = [shadow ? `drop-shadow(${shadow})` : '', glow ? `drop-shadow(0 0 ${glow.r.toFixed(3)}cqw ${glow.col})` : ''].filter(Boolean).join(' ');
+  const shape = geo && ROUND.has(geo) ? 'border-radius:50%;' : geo === 'roundRect' ? 'border-radius:8%;'
+    : geo && POLY[geo] ? `clip-path:polygon(${POLY[geo].map(([x, y]) => `${x * 100}% ${y * 100}%`).join(',')});` : '';
+  const fill = line && !shape.startsWith('clip') ? `box-shadow:0 0 0 ${(line.w / 2).toFixed(3)}cqw ${line.col};` : '';
+  return `<div${sid(el, layer)} style="${place(b, c, rot, xfrm?.getAttribute('flipH') === '1', xfrm?.getAttribute('flipV') === '1')}${opacity < 1 ? `opacity:${opacity.toFixed(2)};` : ''}${filter ? `filter:${filter};` : ''}">`
+    + `<div style="position:absolute;inset:0;${media ? '' : 'overflow:hidden;'}${shape}${line ? `outline:${(line.w / 2).toFixed(3)}cqw solid ${line.col};outline-offset:-${(line.w / 2).toFixed(3)}cqw;` : ''}${fill}">`
+    + `<img src="${src}" alt="" draggable="false" style="position:absolute;max-width:none;left:${(-l * w / 100).toFixed(3)}%;top:${(-t * h / 100).toFixed(3)}%;width:${w.toFixed(3)}%;height:${h.toFixed(3)}%;object-fit:fill">${media}</div></div>`;
 }
 
 const MEDIA: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg',
@@ -449,29 +513,58 @@ async function drawFrame(el: Element, c: Ctx, part: Part, layer: string, tx: Tx)
   }
   const cols = kids(child(tbl, 'tblGrid') ?? tbl, 'gridCol').map((g) => num(g, 'w'));
   const tw = cols.reduce((a, v) => a + v, 0) || b.w;
-  const tblPr = child(tbl, 'tblPr'); const first = tblPr?.getAttribute('firstRow') === '1'; const band = tblPr?.getAttribute('bandRow') === '1';
-  const acc = c.theme.colors.accent1 ?? '4472C4';
-  const mix = (hex: string, wgt: number) => { const [r, g, bl] = hexToRgb(hex); return `rgb(${Math.round(r * wgt + 255 * (1 - wgt))},${Math.round(g * wgt + 255 * (1 - wgt))},${Math.round(bl * wgt + 255 * (1 - wgt))})`; };
+  const tblPr = child(tbl, 'tblPr'); const flag = (k: string) => tblPr?.getAttribute(k) === '1';
+  const style = await tableStyle(c, child(tblPr, 'tableStyleId')?.textContent?.trim() ?? null);
   const other = styleList(c.master, 'otherStyle');
+  const trs = kids(tbl, 'tr'); const nR = trs.length; const nC = cols.length;
   let rows = ''; let ri = 0;
-  for (const tr of kids(tbl, 'tr')) {
-    let cells = '';
-    const head = first && ri === 0;
-    const dataRow = first ? ri - 1 : ri;
-    let ci = 0;
+  for (const tr of trs) {
+    let cells = ''; let ci = 0;
     for (const tc of Array.from(tr.children).filter((k) => k.localName === 'tc')) {
       if (tc.getAttribute('hMerge') === '1' || tc.getAttribute('vMerge') === '1') { ci++; continue; }
       const tcPr = child(tc, 'tcPr');
-      let fill = await fillOf(tcPr, c, part);
-      if (fill === undefined) fill = head ? `#${acc}` : band ? (dataRow % 2 === 0 ? mix(acc, 0.25) : mix(acc, 0.12)) : undefined;
-      const txb = child(tc, 'txBody');
-      const inner = txb ? textHtml(txb, [child(txb, 'lstStyle'), other], c, { fontColor: head ? '#FFFFFF' : null, scale: 1, spacing: 0 }) : '';
-      const pad = (a: string, d: number) => ((Number(tcPr?.getAttribute(a) ?? d)) / c.W * 100).toFixed(3);
       const span = num(tc, 'gridSpan', 1), rspan = num(tc, 'rowSpan', 1);
-      const brd = (side: string) => { const ln = tcPr && child(tcPr, side); const col = ln && colorOf(child(ln, 'solidFill'), c); return col ? `${Math.max(num(ln, 'w', 12700) / c.W * 100, 0.06).toFixed(3)}cqw solid ${col}` : '0.08cqw solid #fff'; };
+      // the parts of the table style that apply to this cell, weakest first
+      const dataR = ri - (flag('firstRow') ? 1 : 0), dataC = ci - (flag('firstCol') ? 1 : 0);
+      const parts: string[] = ['wholeTbl'];
+      if (flag('bandRow') && dataR >= 0 && !(flag('lastRow') && ri === nR - 1)) parts.push(dataR % 2 === 0 ? 'band1H' : 'band2H');
+      if (flag('bandCol') && dataC >= 0) parts.push(dataC % 2 === 0 ? 'band1V' : 'band2V');
+      if (flag('firstCol') && ci === 0) parts.push('firstCol');
+      if (flag('lastCol') && ci + span >= nC) parts.push('lastCol');
+      if (flag('lastRow') && ri === nR - 1) parts.push('lastRow');
+      if (flag('firstRow') && ri === 0) parts.push('firstRow');
+      const ownFill = await fillOf(tcPr, c, part); let styleFill: string | undefined; let txtCol: string | null = null; let bold = false;
+      const edge: Record<string, string> = {};
+      const bdr = (ln: Element | null | undefined) => {
+        if (!ln) return undefined; if (child(ln, 'noFill')) return 'none';
+        const col = colorOf(child(ln, 'solidFill'), c); if (!col) return undefined;
+        return `${Math.max(num(ln, 'w', 12700) / c.W * 100, 0.06).toFixed(3)}cqw ${ln.getAttribute('cmpd') === 'dbl' ? 'double' : 'solid'} ${col}`;
+      };
+      for (const name of parts) {
+        const st = style?.[name]; if (!st) continue;
+        const ts = child(st, 'tcStyle'); const tx = child(st, 'tcTxStyle');
+        if (tx) { const col = colorOf(tx, c); if (col) txtCol = col; if (tx.getAttribute('b') === 'on') bold = true; }
+        const f = child(ts, 'fill'); const fr = child(ts, 'fillRef');
+        if (f) { const v = await fillOf(f, c, part); if (v !== undefined) styleFill = v; }
+        else if (fr) { const v = (await themeFill(c, num(fr, 'idx'), colorOf(fr, c))) ?? colorOf(fr, c); if (v) styleFill = v; }
+        const tb = child(ts, 'tcBdr');
+        const side = (k: string) => { const e = child(tb, k); return e ? child(e, 'ln') ?? e : null; };
+        const L = bdr(side(ci === 0 || name !== 'wholeTbl' ? 'left' : 'insideV')) ?? (ci > 0 ? bdr(side('insideV')) : undefined);
+        const Rt = bdr(side(ci + span >= nC || name !== 'wholeTbl' ? 'right' : 'insideV')) ?? (ci + span < nC ? bdr(side('insideV')) : undefined);
+        const T = bdr(side(ri === 0 || name !== 'wholeTbl' ? 'top' : 'insideH')) ?? (ri > 0 ? bdr(side('insideH')) : undefined);
+        const B = bdr(side(ri + rspan >= nR || name !== 'wholeTbl' ? 'bottom' : 'insideH')) ?? (ri + rspan < nR ? bdr(side('insideH')) : undefined);
+        if (L) edge.l = L; if (Rt) edge.r = Rt; if (T) edge.t = T; if (B) edge.b = B;
+      }
+      const fill = ownFill ?? styleFill;
+      // borders set on the cell itself win
+      const own = (k: string) => bdr(tcPr && child(tcPr, k));
+      const bL = own('lnL') ?? edge.l ?? 'none', bR = own('lnR') ?? edge.r ?? 'none', bT = own('lnT') ?? edge.t ?? 'none', bB = own('lnB') ?? edge.b ?? 'none';
+      const txb = child(tc, 'txBody');
+      const inner = txb ? textHtml(txb, [child(txb, 'lstStyle'), other], c, { cellColor: txtCol, scale: 1, spacing: 0 }) : '';
+      const pad = (a: string, d: number) => ((Number(tcPr?.getAttribute(a) ?? d)) / c.W * 100).toFixed(3);
       cells += `<td ${span > 1 ? `colspan="${span}"` : ''} ${rspan > 1 ? `rowspan="${rspan}"` : ''} style="width:${((cols[ci] ?? 0) / tw * 100).toFixed(2)}%;${fill && fill !== 'none' ? `background:${fill};` : ''}`
         + `padding:${pad('marT', 45720)}cqw ${pad('marR', 91440)}cqw ${pad('marB', 45720)}cqw ${pad('marL', 91440)}cqw;vertical-align:${({ ctr: 'middle', b: 'bottom' } as Record<string, string>)[tcPr?.getAttribute('anchor') ?? ''] ?? 'top'};`
-        + `border-left:${brd('lnL')};border-right:${brd('lnR')};border-top:${brd('lnT')};border-bottom:${brd('lnB')};${head ? 'font-weight:700;' : ''}">${inner}</td>`;
+        + `border-left:${bL};border-right:${bR};border-top:${bT};border-bottom:${bB};${bold ? 'font-weight:700;' : ''}${txtCol ? `color:${txtCol};` : ''}">${inner}</td>`;
       ci += span;
     }
     rows += `<tr style="height:${(num(tr, 'h') / c.W * 100).toFixed(3)}cqw">${cells}</tr>`; ri++;
@@ -499,6 +592,25 @@ async function background(c: Ctx, parts: Part[]): Promise<string> {
   }
   return '#ffffff';
 }
+/** A fill from the theme's list of fill styles (1–3: shapes, 1001+: backgrounds), in the given colour. */
+const MEDIUM2_ACCENT1_ID = '{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}';
+const MEDIUM2_ACCENT1 = `<a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:tblStyle styleId="{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}" styleName="Medium Style 2 - Accent 1"><a:wholeTbl><a:tcTxStyle><a:fontRef idx="minor"><a:prstClr val="black"/></a:fontRef><a:schemeClr val="dk1"/></a:tcTxStyle><a:tcStyle><a:tcBdr><a:left><a:ln w="12700" cmpd="sng"><a:solidFill><a:schemeClr val="lt1"/></a:solidFill></a:ln></a:left><a:right><a:ln w="12700" cmpd="sng"><a:solidFill><a:schemeClr val="lt1"/></a:solidFill></a:ln></a:right><a:top><a:ln w="12700" cmpd="sng"><a:solidFill><a:schemeClr val="lt1"/></a:solidFill></a:ln></a:top><a:bottom><a:ln w="12700" cmpd="sng"><a:solidFill><a:schemeClr val="lt1"/></a:solidFill></a:ln></a:bottom><a:insideH><a:ln w="12700" cmpd="sng"><a:solidFill><a:schemeClr val="lt1"/></a:solidFill></a:ln></a:insideH><a:insideV><a:ln w="12700" cmpd="sng"><a:solidFill><a:schemeClr val="lt1"/></a:solidFill></a:ln></a:insideV></a:tcBdr><a:fill><a:solidFill><a:schemeClr val="accent1"><a:tint val="20000"/></a:schemeClr></a:solidFill></a:fill></a:tcStyle></a:wholeTbl><a:band1H><a:tcStyle><a:tcBdr/><a:fill><a:solidFill><a:schemeClr val="accent1"><a:tint val="40000"/></a:schemeClr></a:solidFill></a:fill></a:tcStyle></a:band1H><a:band2H><a:tcStyle><a:tcBdr/></a:tcStyle></a:band2H><a:band1V><a:tcStyle><a:tcBdr/><a:fill><a:solidFill><a:schemeClr val="accent1"><a:tint val="40000"/></a:schemeClr></a:solidFill></a:fill></a:tcStyle></a:band1V><a:band2V><a:tcStyle><a:tcBdr/></a:tcStyle></a:band2V><a:lastCol><a:tcTxStyle b="on"><a:fontRef idx="minor"><a:prstClr val="black"/></a:fontRef><a:schemeClr val="lt1"/></a:tcTxStyle><a:tcStyle><a:tcBdr/><a:fill><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></a:fill></a:tcStyle></a:lastCol><a:firstCol><a:tcTxStyle b="on"><a:fontRef idx="minor"><a:prstClr val="black"/></a:fontRef><a:schemeClr val="lt1"/></a:tcTxStyle><a:tcStyle><a:tcBdr/><a:fill><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></a:fill></a:tcStyle></a:firstCol><a:lastRow><a:tcTxStyle b="on"><a:fontRef idx="minor"><a:prstClr val="black"/></a:fontRef><a:schemeClr val="lt1"/></a:tcTxStyle><a:tcStyle><a:tcBdr><a:top><a:ln w="38100" cmpd="sng"><a:solidFill><a:schemeClr val="lt1"/></a:solidFill></a:ln></a:top></a:tcBdr><a:fill><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></a:fill></a:tcStyle></a:lastRow><a:firstRow><a:tcTxStyle b="on"><a:fontRef idx="minor"><a:prstClr val="black"/></a:fontRef><a:schemeClr val="lt1"/></a:tcTxStyle><a:tcStyle><a:tcBdr><a:bottom><a:ln w="38100" cmpd="sng"><a:solidFill><a:schemeClr val="lt1"/></a:solidFill></a:ln></a:bottom></a:tcBdr><a:fill><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></a:fill></a:tcStyle></a:firstRow></a:tblStyle></a:tblStyleLst>`;
+/** A table style (from ppt/tableStyles.xml) as its parts: wholeTbl, band1H, firstRow … */
+async function tableStyle(c: Ctx, id: string | null): Promise<Record<string, Element> | null> {
+  const ts = await load(c.files, 'ppt/tableStyles.xml');
+  const all = ts ? kids(ts.doc, 'tblStyle') : [];
+  let st = id ? all.find((t) => t.getAttribute('styleId') === id) : null;
+  if (!st && id === MEDIUM2_ACCENT1_ID) st = kids(xml(MEDIUM2_ACCENT1), 'tblStyle')[0] ?? null; // PowerPoint's default table style
+  if (!st) return null; // no style: a plain table
+  const out: Record<string, Element> = {}; for (const k of Array.from(st.children)) out[k.localName] = k; return out;
+}
+async function themeFill(c: Ctx, idx: number, col: string | null) {
+  const th = await themePart(c, c.master); if (!th || !col) return undefined;
+  const list = kids(th.doc, idx > 1000 ? 'bgFillStyleLst' : 'fillStyleLst')[0];
+  const style = list?.children[(idx > 1000 ? idx - 1001 : idx - 1)] ?? null; if (!style) return undefined;
+  const wrap = th.doc.createElement('x'); wrap.appendChild(style.cloneNode(true));
+  const f = await fillOf(wrap, c, th, col); return f && f !== 'none' ? f : undefined;
+}
 async function themePart(c: Ctx, p: Part) { const t = relOfType(c.master, 'theme'); void p; return t ? load(c.files, t) : null; }
 
 function readTheme(doc: Document | null): Theme {
@@ -515,7 +627,9 @@ function readTheme(doc: Document | null): Theme {
 }
 
 // ------------------------------------------------------------------ the whole file
-export async function renderPptx(buf: ArrayBuffer) {
+export interface PptxProgress { slides: string[]; show: SlideShow[]; ratio: number; total: number; urls: string[] }
+/** `onProgress` gets the slides drawn so far (first after slide 1), so the show can start before all are ready. */
+export async function renderPptx(buf: ArrayBuffer, onProgress?: (p: PptxProgress) => void) {
   const files = await unzip(buf); const urls: string[] = [];
   const pres = await load(files, 'ppt/presentation.xml'); if (!pres) throw new Error('This is not a PowerPoint (.pptx) file');
   const sz = kids(pres.doc, 'sldSz')[0];
@@ -543,9 +657,10 @@ export async function renderPptx(buf: ArrayBuffer) {
     const trn = kids(slide.doc, 'transition')[0];
     show.push({ steps: readTiming(slide), transition: readTransition(slide), advance: trn?.getAttribute('advTm') ? ms(trn.getAttribute('advTm')) : undefined, noClick: trn?.getAttribute('advClick') === '0' });
     slides.push(`<section class="kg-slide" aria-label="Slide ${slides.length + 1}" style="position:relative;width:100%;aspect-ratio:${W}/${H};background:${bg};container-type:inline-size;overflow:hidden;color:#000;font-family:'${theme.minor}',Calibri,Arial,sans-serif">${body}</section>`);
+    if (onProgress && (slides.length === 1 || slides.length % 6 === 0)) onProgress({ slides: [...slides], show: [...show], ratio: W / H, total: order.length, urls });
   }
   if (!slides.length) throw new Error('No slides were found in this file');
-  return { slides, show, count: slides.length, ratio: W / H, urls, html: slides.join('') };
+  return { slides, show, count: slides.length, total: slides.length, ratio: W / H, urls, html: slides.join('') };
 }
 
 // ------------------------------------------------------------------ animations and transitions

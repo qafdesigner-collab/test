@@ -1,3 +1,15 @@
+# What's new in Knowledge Gate 1.5.2
+
+## 🎞️ PowerPoint slides look like PowerPoint
+Tested with a real 95-slide French unit (.ppsx):
+- **Pictures behind frames show again**: PowerPoint's *Set Transparent Color* (for example a frame picture with a see-through middle) now works, as do *Grayscale* and picture transparency.
+- **Text is the right size**: some text was drawn far too small.
+- **Spaces are kept**: answers lined up with spaces ("a. 10 ans      b. 11 ans …") stay apart, as in PowerPoint.
+- **Picture styles**: tilted photos, round pictures, shadows and glows.
+- **Tables use their real table style** (for example "Light Style 3", "Table Grid") instead of always blue.
+- Boxes coloured by the theme get their soft theme colour instead of a strong one.
+- **Opens much faster**: the first slide shows as soon as it is ready (about 1–2 seconds), and the other slides are prepared while the teacher starts. A big presentation also uses much less memory.
+
 # What's new in Knowledge Gate 1.5.1
 
 ## ✨ PowerPoint effects now play

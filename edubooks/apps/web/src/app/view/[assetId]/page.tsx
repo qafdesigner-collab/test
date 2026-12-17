@@ -132,19 +132,22 @@ function SwfPlayer({ url }: { url: string }) {
 
 /** PowerPoint (.pptx) slides and Word (.docx) documents, drawn inside the platform. */
 function OfficeDoc({ url, kind }: { url: string; kind: 'pptx' | 'docx' }) {
-  const [res, setRes] = useState<{ html: string; slides?: string[]; show?: SlideShow[]; ratio?: number } | null>(null); const [err, setErr] = useState<string | null>(null);
+  const [res, setRes] = useState<{ html: string; slides?: string[]; show?: SlideShow[]; ratio?: number; total?: number; loading?: boolean } | null>(null); const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     let urls: string[] = []; let cancelled = false;
     (async () => {
       const r = await fetch(url, { credentials: 'include' }); if (!r.ok) throw new Error('The file could not be opened');
-      const out = kind === 'pptx' ? await renderPptx(await r.arrayBuffer()) : await renderDocx(await r.arrayBuffer());
-      urls = out.urls; if (!cancelled) setRes(out);
+      // slides appear as soon as the first one is drawn; the rest follow while the teacher starts
+      const out = kind === 'pptx'
+        ? await renderPptx(await r.arrayBuffer(), (p) => { urls = p.urls; if (!cancelled) setRes({ html: '', ...p, loading: true }); })
+        : await renderDocx(await r.arrayBuffer());
+      urls = out.urls; if (!cancelled) setRes({ ...out, loading: false });
     })().catch((e) => !cancelled && setErr(e?.message ?? 'The file could not be shown'));
     return () => { cancelled = true; urls.forEach((u) => URL.revokeObjectURL(u)); };
   }, [url, kind]);
   if (err) return <p className="m-6 rounded-lg bg-white p-4 text-sm text-slate-700">{err}</p>;
   if (!res) return <Spinner className="mx-auto my-10 size-8" />;
-  if (res.slides) return <Slideshow slides={res.slides} show={res.show ?? []} ratio={res.ratio ?? 16 / 9} />;
+  if (res.slides) return <Slideshow slides={res.slides} show={res.show ?? []} ratio={res.ratio ?? 16 / 9} total={res.loading ? Math.max(res.total ?? 0, res.slides.length) : res.slides.length} />;
   return <div className="mx-auto max-w-5xl p-4"><div dangerouslySetInnerHTML={{ __html: res.html }} /></div>;
 }
 
@@ -153,10 +156,10 @@ function OfficeDoc({ url, kind }: { url: string; kind: 'pptx' | 'docx' }) {
  * transitions and the click-by-click animations. Next = arrow keys / space / Page Down / a tap / a swipe / ▶;
  * a click while an animation runs finishes it. Full screen, and "All slides" to jump to any slide.
  */
-function Slideshow({ slides, show, ratio }: { slides: string[]; show: SlideShow[]; ratio: number }) {
-  const n = slides.length;
+function Slideshow({ slides, show, ratio, total }: { slides: string[]; show: SlideShow[]; ratio: number; total: number }) {
+  const n = total;
   const [view, setView] = useState<{ i: number; at: number | 'end'; trans: boolean; nonce: number }>({ i: 0, at: 0, trans: false, nonce: 0 });
-  const i = view.i;
+  const i = view.i; const ready = !!slides[view.i];
   const [grid, setGrid] = useState(false); const [full, setFull] = useState(false); const [stepNow, setStepNow] = useState(0);
   const box = useRef<HTMLDivElement>(null); const stage = useRef<HTMLDivElement>(null); const slideBox = useRef<HTMLDivElement>(null); const [w, setW] = useState(0);
   const step = useRef(0); const anims = useRef<Animation[]>([]); const token = useRef(0); const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -207,7 +210,7 @@ function Slideshow({ slides, show, ratio }: { slides: string[]; show: SlideShow[
     if (tr) { anims.current = [tr]; tr.finished.then(begin, begin); } else begin();
     return () => clearTimeout(timer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, grid, slides]);
+  }, [view, grid, ready]);
 
   // the slide fits the free space, keeping its shape
   useEffect(() => {
@@ -246,7 +249,9 @@ function Slideshow({ slides, show, ratio }: { slides: string[]; show: SlideShow[
             <button onClick={() => setGrid(false)} className={btn} aria-label="Close"><X className="size-5" /></button>
           </div>
           <div className="mx-auto grid max-w-6xl grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-            {slides.map((s, k) => (
+            {Array.from({ length: n }, (_, k) => slides[k]).map((s, k) => !s ? (
+              <div key={k} className="grid aspect-[4/3] place-items-center rounded-lg bg-slate-800 text-xs text-white/60 ring-1 ring-white/20">{k + 1} · loading…</div>
+            ) : (
               <button key={k} onClick={() => { goSlide(k); setGrid(false); }} className={`focus-ring overflow-hidden rounded-lg text-left ring-offset-2 ring-offset-slate-900 ${k === i ? 'ring-4 ring-sky-400' : 'ring-1 ring-white/20 hover:ring-white/60'}`}>
                 <div className="pointer-events-none" dangerouslySetInnerHTML={{ __html: s.replace(/<(video|audio)\b/g, '<$1 preload="none"') }} />
                 <p className="bg-slate-800 px-2 py-1 text-xs text-white/80">{k + 1}</p>
@@ -254,7 +259,7 @@ function Slideshow({ slides, show, ratio }: { slides: string[]; show: SlideShow[
           </div>
         </div>
       ) : (
-        <div ref={stage} className="grid min-h-0 flex-1 place-items-center overflow-hidden"
+        <div ref={stage} className="relative grid min-h-0 flex-1 place-items-center overflow-hidden"
           onPointerDown={(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }}
           onPointerUp={(e) => {
             const s = swipe.current; swipe.current = null; if (!s) return;
@@ -266,6 +271,7 @@ function Slideshow({ slides, show, ratio }: { slides: string[]; show: SlideShow[
             }
           }}>
           <div ref={slideBox} key={`${view.i}-${view.nonce}`} style={{ width: w }} className="overflow-hidden rounded shadow-2xl" role="img" aria-label={`Slide ${i + 1} of ${n}`} />
+          {!ready && <div className="absolute inset-0 grid place-content-center justify-items-center text-white/80"><Spinner className="size-8" /><p className="mt-2 text-sm">Preparing slide {i + 1}…</p></div>}
         </div>
       )}
       <div className="flex shrink-0 items-center justify-center gap-1 border-t border-white/10 bg-slate-950/70 px-2 py-1.5 text-white">

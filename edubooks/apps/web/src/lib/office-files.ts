@@ -45,8 +45,14 @@ export async function rels(files: Map<string, () => Promise<Uint8Array>>, part: 
   for (const r of kids(xml(new TextDecoder().decode(await f())), 'Relationship')) out.set(r.getAttribute('Id')!, path(part, r.getAttribute('Target') ?? ''));
   return out;
 }
-export async function imageUrl(files: Map<string, () => Promise<Uint8Array>>, name: string, urls: string[]) {
-  const f = files.get(name); const ext = name.split('.').pop()!.toLowerCase();
-  if (!f || !MIME[ext]) return null; // e.g. .emf / .wmf drawings cannot be shown in a browser
-  const u = URL.createObjectURL(new Blob([(await f()) as BlobPart], { type: MIME[ext] })); urls.push(u); return u;
+const made = new WeakMap<Files, Map<string, Promise<string | null>>>();
+/** A picture inside the file as a blob: URL — made once per picture, however often it is used. */
+export function imageUrl(files: Files, name: string, urls: string[]) {
+  let m = made.get(files); if (!m) made.set(files, (m = new Map()));
+  if (!m.has(name)) m.set(name, (async () => {
+    const f = files.get(name); const ext = name.split('.').pop()!.toLowerCase();
+    if (!f || !MIME[ext]) return null; // e.g. .emf / .wmf drawings cannot be shown in a browser
+    const u = URL.createObjectURL(new Blob([(await f()) as BlobPart], { type: MIME[ext] })); urls.push(u); return u;
+  })());
+  return m.get(name)!;
 }
