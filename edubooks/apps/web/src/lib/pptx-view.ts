@@ -204,13 +204,15 @@ function autoNum(type: string, n: number) {
 }
 
 /** Text of a shape as HTML. `lists` = list styles from strongest (the shape's own) to weakest (master / defaults). */
-function textHtml(txBody: Element, lists: (Element | null)[], c: Ctx, o: { fontColor?: string | null; scale: number; spacing: number }) {
+function textHtml(txBody: Element, lists: (Element | null)[], c: Ctx, o: { fontColor?: string | null; scale: number; spacing: number; algn?: string }) {
   const pt = (v: number) => (v / (c.W / 12700)) * 100; // points → cqw
   let html = ''; const counters: number[] = [];
+  let pi = -1;
   for (const p of kids(txBody, 'p')) {
+    pi++;
     const pPr = child(p, 'pPr'); const lvl = num(pPr, 'lvl');
     const chain: Lvl[] = [pPr, ...levelChain(lists, lvl)];
-    const algn = pick(chain, 'algn') ?? 'l';
+    const algn = pick(chain.slice(0, 2), 'algn') ?? o.algn ?? pick(chain, 'algn') ?? 'l';
     const marL = Number(pick(chain, 'marL') ?? 0), indent = Number(pick(chain, 'indent') ?? 0);
     const defSz = Number(pickDef(chain, 'sz') ?? 1800) * o.scale;
     const lnPct = pickChild(chain, 'lnSpc'); const spcBef = pickChild(chain, 'spcBef'); const spcAft = pickChild(chain, 'spcAft');
@@ -262,7 +264,7 @@ function textHtml(txBody: Element, lists: (Element | null)[], c: Ctx, o: { fontC
     }
     const empty = !hasText;
     const rtl = pick(chain, 'rtl') === '1';
-    html += `<p style="margin:0;${rtl ? 'direction:rtl;padding-right' : 'padding-left'}:${(marL / c.W * 100).toFixed(3)}cqw;${bullet ? '' : `text-indent:${(indent / c.W * 100).toFixed(3)}cqw;`}text-align:${({ ctr: 'center', r: rtl ? 'left' : 'right', just: 'justify', dist: 'justify' } as Record<string, string>)[algn] ?? (rtl ? 'right' : 'left')};`
+    html += `<p data-p="${pi}" style="margin:0;${rtl ? 'direction:rtl;padding-right' : 'padding-left'}:${(marL / c.W * 100).toFixed(3)}cqw;${bullet ? '' : `text-indent:${(indent / c.W * 100).toFixed(3)}cqw;`}text-align:${({ ctr: 'center', r: rtl ? 'left' : 'right', just: 'justify', dist: 'justify' } as Record<string, string>)[algn] ?? (rtl ? 'right' : 'left')};`
       + `line-height:${lineH.toFixed(3)};margin-top:${space(spcBef).toFixed(3)}cqw;margin-bottom:${space(spcAft).toFixed(3)}cqw;font-size:${pt(firstSize / 100).toFixed(3)}cqw;${fontCss(firstFont)}">`
       + `${bullet}${empty ? '&#8203;' : runs}</p>`;
   }
@@ -283,7 +285,7 @@ function findPh(part: Part | null, ph: Ph, master = false): Element | null {
 const styleList = (master: Part, kind: 'titleStyle' | 'bodyStyle' | 'otherStyle') => kids(master.doc, 'txStyles')[0] ? child(kids(master.doc, 'txStyles')[0], kind) : null;
 
 // ------------------------------------------------------------------ shapes
-async function drawTree(tree: Element, c: Ctx, part: Part, layer: 'master' | 'layout' | 'slide', tx: Tx, defaultText: Element | null): Promise<string> {
+async function drawTree(tree: Element, c: Ctx, part: Part, layer: 'master' | 'layout' | 'slide' | 'diagram', tx: Tx, defaultText: Element | null): Promise<string> {
   let out = '';
   for (let el of Array.from(tree.children)) {
     if (el.localName === 'AlternateContent') { const alt = child(el, 'Fallback') ?? child(el, 'Choice'); el = alt?.firstElementChild ?? el; if (!alt) continue; }
@@ -293,12 +295,20 @@ async function drawTree(tree: Element, c: Ctx, part: Part, layer: 'master' | 'la
       const sub: Tx = b && co && ce && num(ce, 'cx') && num(ce, 'cy')
         ? (k) => { const sx = b.w / num(ce, 'cx'), sy = b.h / num(ce, 'cy'); return tx({ x: b.x + (k.x - num(co, 'x')) * sx, y: b.y + (k.y - num(co, 'y')) * sy, w: k.w * sx, h: k.h * sy }); }
         : tx;
-      out += await drawTree(el, c, part, layer, sub, defaultText);
+      const inner = await drawTree(el, c, part, layer, sub, defaultText);
+      out += layer === 'slide' ? `<div${sid(el, layer)} style="position:absolute;inset:0">${inner}</div>` : inner;
     } else if (el.localName === 'sp' || el.localName === 'cxnSp') out += await drawShape(el, c, part, layer, tx, defaultText);
     else if (el.localName === 'pic') out += await drawPic(el, c, part, layer, tx);
     else if (el.localName === 'graphicFrame') out += await drawFrame(el, c, part, layer, tx);
   }
   return out;
+}
+
+/** ` data-spid="…"` on slide shapes, so animations can find them */
+function sid(el: Element, layer: string) {
+  if (layer !== 'slide') return '';
+  const id = (el.firstElementChild && child(el.firstElementChild, 'cNvPr'))?.getAttribute('id');
+  return id ? ` data-spid="${esc(id)}"` : '';
 }
 
 function place(b: Box, c: Ctx, rot = 0, flipH = false, flipV = false) {
@@ -374,12 +384,12 @@ async function drawShape(el: Element, c: Ctx, part: Part, layer: string, tx: Tx,
     text = `<div style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:${anchor === 'ctr' ? 'center' : anchor === 'b' ? 'flex-end' : 'flex-start'};`
       + `padding:${ins('tIns', 45720)}cqw ${ins('rIns', 91440)}cqw ${ins('bIns', 45720)}cqw ${ins('lIns', 91440)}cqw;box-sizing:border-box;${wrap ? 'overflow-wrap:break-word' : 'white-space:nowrap'};`
       + `${vert === 'vert' || vert === 'eaVert' ? 'writing-mode:vertical-rl;' : vert === 'vert270' ? 'writing-mode:vertical-rl;transform:rotate(180deg);' : ''}${fontCss(c.theme.minor)};color:${colorOf(null, c) ?? (c.theme.colors[c.clrMap.tx1 ?? 'dk1'] ? `#${c.theme.colors[c.clrMap.tx1 ?? 'dk1']}` : '#000')}">`
-      + textHtml(txBody!, lists, c, { fontColor, scale, spacing }) + '</div>';
+      + textHtml(txBody!, lists, c, { fontColor, scale, spacing, algn: !ph && style ? 'ctr' : undefined }) + '</div>';
   }
   if (!shapeHtml && !text) return '';
   // text is not flipped with the shape
   const unflip = flipH || flipV ? `transform:${flipH ? 'scaleX(-1)' : ''} ${flipV ? 'scaleY(-1)' : ''};` : '';
-  return `<div style="${pos}">${shapeHtml}${text ? (unflip ? text.replace('<div style="', `<div style="${unflip}`) : text) : ''}</div>`;
+  return `<div${sid(el, layer)} style="${pos}">${shapeHtml}${text ? (unflip ? text.replace('<div style="', `<div style="${unflip}`) : text) : ''}</div>`;
 }
 
 async function drawPic(el: Element, c: Ctx, part: Part, layer: string, tx: Tx): Promise<string> {
@@ -395,8 +405,30 @@ async function drawPic(el: Element, c: Ctx, part: Part, layer: string, tx: Tx): 
   const geo = spPr && child(spPr, 'prstGeom')?.getAttribute('prst');
   const line = lineOf(spPr, child(el, 'style'), c);
   const rot = num(xfrm, 'rot') / 60000;
-  return `<div style="${place(b, c, rot, xfrm?.getAttribute('flipH') === '1', xfrm?.getAttribute('flipV') === '1')}overflow:hidden;${geo === 'ellipse' ? 'border-radius:50%;' : geo === 'roundRect' ? 'border-radius:8%;' : ''}${line ? `outline:${line.w.toFixed(3)}cqw solid ${line.col};outline-offset:-${line.w.toFixed(3)}cqw;` : ''}">`
-    + `<img src="${src}" alt="" draggable="false" style="position:absolute;max-width:none;left:${(-l * w / 100).toFixed(3)}%;top:${(-t * h / 100).toFixed(3)}%;width:${w.toFixed(3)}%;height:${h.toFixed(3)}%;object-fit:fill"></div>`;
+  const media = await mediaHtml(el, c, part, src);
+  return `<div${sid(el, layer)} style="${place(b, c, rot, xfrm?.getAttribute('flipH') === '1', xfrm?.getAttribute('flipV') === '1')}${media ? '' : 'overflow:hidden;'}${geo === 'ellipse' ? 'border-radius:50%;' : geo === 'roundRect' ? 'border-radius:8%;' : ''}${line ? `outline:${line.w.toFixed(3)}cqw solid ${line.col};outline-offset:-${line.w.toFixed(3)}cqw;` : ''}">`
+    + `<img src="${src}" alt="" draggable="false" style="position:absolute;max-width:none;left:${(-l * w / 100).toFixed(3)}%;top:${(-t * h / 100).toFixed(3)}%;width:${w.toFixed(3)}%;height:${h.toFixed(3)}%;object-fit:fill">${media}</div>`;
+}
+
+const MEDIA: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', aac: 'audio/aac' };
+/** A video or sound placed on the slide: played with the browser's own player on top of its picture. */
+async function mediaHtml(el: Element, c: Ctx, part: Part, poster: string) {
+  const nv = child(child(el, 'nvPicPr'), 'nvPr'); if (!nv) return '';
+  const vf = child(nv, 'videoFile'), af = child(nv, 'audioFile');
+  if (!vf && !af) return '';
+  const ext14 = kids(nv, 'media')[0];
+  const ids = [rid(ext14, 'embed'), rid(vf ?? af, 'link'), rid(vf ?? af, 'embed')].filter(Boolean) as string[];
+  let url: string | null = null;
+  for (const id of ids) {
+    const t = part.rels.get(id)?.target; const ext = t?.split('.').pop()?.toLowerCase() ?? '';
+    const f = t ? c.files.get(t) : null; if (!f || !MEDIA[ext]) continue;
+    url = URL.createObjectURL(new Blob([(await f()) as BlobPart], { type: MEDIA[ext] })); c.urls.push(url); break;
+  }
+  if (!url) return '';
+  return vf
+    ? `<video src="${url}" poster="${poster}" controls playsinline preload="metadata" controlslist="nodownload" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000"></video>`
+    : `<audio src="${url}" controls preload="metadata" controlslist="nodownload" style="position:absolute;left:50%;top:100%;transform:translateX(-50%);width:max(26cqw,100%);height:4cqw;margin-top:0.5cqw"></audio>`;
 }
 
 async function drawFrame(el: Element, c: Ctx, part: Part, layer: string, tx: Tx): Promise<string> {
@@ -409,10 +441,10 @@ async function drawFrame(el: Element, c: Ctx, part: Part, layer: string, tx: Tx)
     if (dm && dId) {
       const dp = await load(c.files, part.rels.get(dId)!.target);
       const t = dp && kids(dp.doc, 'spTree')[0];
-      if (t && dp) { const base = b; return drawTree(t, c, dp, 'slide', (k) => ({ x: base.x + k.x, y: base.y + k.y, w: k.w, h: k.h }), null); }
+      if (t && dp) { const base = b; return `<div${sid(el, layer)} style="position:absolute;inset:0">${await drawTree(t, c, dp, 'diagram', (k) => ({ x: base.x + k.x, y: base.y + k.y, w: k.w, h: k.h }), null)}</div>`; }
     }
     if (kids(el, 'chart').length) // charts are not drawn: a calm placeholder says so
-      return `<div style="${place(b, c)}display:flex;flex-direction:column;align-items:center;justify-content:center;border:0.15cqw dashed rgba(100,116,139,.6);border-radius:0.6cqw;background:rgba(241,245,249,.7);color:#475569;font:600 1.6cqw/1.3 system-ui,sans-serif;text-align:center"><span>📊 Chart</span><span style="font-weight:400;font-size:1.2cqw">shown in PowerPoint</span></div>`;
+      return `<div${sid(el, layer)} style="${place(b, c)}display:flex;flex-direction:column;align-items:center;justify-content:center;border:0.15cqw dashed rgba(100,116,139,.6);border-radius:0.6cqw;background:rgba(241,245,249,.7);color:#475569;font:600 1.6cqw/1.3 system-ui,sans-serif;text-align:center"><span>📊 Chart</span><span style="font-weight:400;font-size:1.2cqw">shown in PowerPoint</span></div>`;
     return '';
   }
   const cols = kids(child(tbl, 'tblGrid') ?? tbl, 'gridCol').map((g) => num(g, 'w'));
@@ -444,7 +476,7 @@ async function drawFrame(el: Element, c: Ctx, part: Part, layer: string, tx: Tx)
     }
     rows += `<tr style="height:${(num(tr, 'h') / c.W * 100).toFixed(3)}cqw">${cells}</tr>`; ri++;
   }
-  return `<div style="${place(b, c)}height:auto"><table style="width:100%;border-collapse:collapse;table-layout:fixed;${fontCss(c.theme.minor)};color:#${c.theme.colors[c.clrMap.tx1 ?? 'dk1'] ?? '000000'}">${rows}</table></div>`;
+  return `<div${sid(el, layer)} style="${place(b, c)}height:auto"><table style="width:100%;border-collapse:collapse;table-layout:fixed;${fontCss(c.theme.minor)};color:#${c.theme.colors[c.clrMap.tx1 ?? 'dk1'] ?? '000000'}">${rows}</table></div>`;
 }
 
 // ------------------------------------------------------------------ backgrounds
@@ -490,7 +522,7 @@ export async function renderPptx(buf: ArrayBuffer) {
   const W = num(sz, 'cx', 12192000), H = num(sz, 'cy', 6858000);
   const defaultText = kids(pres.doc, 'defaultTextStyle')[0] ?? null;
   const order = kids(pres.doc, 'sldId').map((s) => pres.rels.get(rid(s, 'id') ?? '')?.target).filter(Boolean) as string[];
-  const slides: string[] = [];
+  const slides: string[] = []; const show: SlideShow[] = [];
   for (const name of order) {
     const slide = await load(files, name); if (!slide) continue;
     if (kids(slide.doc, 'sld')[0]?.getAttribute('show') === '0') continue; // hidden slide
@@ -508,8 +540,61 @@ export async function renderPptx(buf: ArrayBuffer) {
     if (showMaster(layout) && showMaster(slide)) { const t = kids(master.doc, 'spTree')[0]; if (t) body += await drawTree(t, c, master, 'master', ident, defaultText); }
     if (layout && showMaster(slide)) { const t = kids(layout.doc, 'spTree')[0]; if (t) body += await drawTree(t, c, layout, 'layout', ident, defaultText); }
     const t = kids(slide.doc, 'spTree')[0]; if (t) body += await drawTree(t, c, slide, 'slide', ident, defaultText);
+    const trn = kids(slide.doc, 'transition')[0];
+    show.push({ steps: readTiming(slide), transition: readTransition(slide), advance: trn?.getAttribute('advTm') ? ms(trn.getAttribute('advTm')) : undefined, noClick: trn?.getAttribute('advClick') === '0' });
     slides.push(`<section class="kg-slide" aria-label="Slide ${slides.length + 1}" style="position:relative;width:100%;aspect-ratio:${W}/${H};background:${bg};container-type:inline-size;overflow:hidden;color:#000;font-family:'${theme.minor}',Calibri,Arial,sans-serif">${body}</section>`);
   }
   if (!slides.length) throw new Error('No slides were found in this file');
-  return { slides, count: slides.length, ratio: W / H, urls, html: slides.join('') };
+  return { slides, show, count: slides.length, ratio: W / H, urls, html: slides.join('') };
+}
+
+// ------------------------------------------------------------------ animations and transitions
+/** One animation effect of a shape (or of one paragraph of it). Times in ms from the start of its click. */
+export interface Effect {
+  spid: string; p?: number; cls: 'entr' | 'exit' | 'emph' | 'path'; preset: number; sub: number;
+  filter?: string; start: number; dur: number; path?: string; scale?: number; rot?: number;
+}
+/** What one click does: its effects; `auto` = it starts by itself after the step before (With / After previous). */
+export interface Step { effects: Effect[]; auto: boolean }
+export interface Transition { type: string; dir: string; dur: number }
+export interface SlideShow { steps: Step[]; transition: Transition | null; advance?: number; noClick?: boolean }
+
+const ms = (v: string | null | undefined) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+/** the start delay of a timing node (in its <p:stCondLst><p:cond delay="…">) */
+const delayOf = (cTn: Element | null | undefined) => ms(child(child(cTn, 'stCondLst'), 'cond')?.getAttribute('delay'));
+function readTiming(slide: Part): Step[] {
+  const timing = kids(slide.doc, 'timing')[0]; if (!timing) return [];
+  const main = kids(timing, 'cTn').find((c) => c.getAttribute('nodeType') === 'mainSeq'); if (!main) return [];
+  const steps: Step[] = [];
+  const pars = (cTn: Element | null) => Array.from(child(cTn, 'childTnLst')?.children ?? []).filter((e) => e.localName === 'par');
+  for (const outer of pars(main)) {
+    const effects: Effect[] = []; let auto: boolean | null = null;
+    for (const mid of pars(child(outer, 'cTn'))) {
+      const mc = child(mid, 'cTn'); const md = delayOf(mc);
+      for (const inner of pars(mc)) {
+        const ec = child(inner, 'cTn'); const cls = ec?.getAttribute('presetClass') as Effect['cls'] | null;
+        if (!ec || !cls) continue;
+        if (auto === null) auto = ec.getAttribute('nodeType') !== 'clickEffect';
+        const tgt = kids(ec, 'spTgt')[0]; const spid = tgt?.getAttribute('spid'); if (!spid) continue;
+        let dur = 0;
+        for (const k of kids(ec, 'cTn')) { const d = Number(k.getAttribute('dur')); if (Number.isFinite(d)) dur = Math.max(dur, d + delayOf(k)); }
+        const pr = kids(tgt, 'pRg')[0]; const sc = kids(ec, 'animScale')[0]; const by = sc && child(sc, 'by'); const ro = kids(ec, 'animRot')[0];
+        effects.push({
+          spid, p: pr ? ms(pr.getAttribute('st')) : undefined, cls, preset: ms(ec.getAttribute('presetID')), sub: ms(ec.getAttribute('presetSubtype')),
+          filter: kids(ec, 'animEffect')[0]?.getAttribute('filter') ?? undefined, start: md + delayOf(ec), dur: Math.max(dur, 1),
+          path: kids(ec, 'animMotion')[0]?.getAttribute('path') ?? undefined,
+          scale: by ? ms(by.getAttribute('x')) / 100000 : undefined, rot: ro?.getAttribute('by') ? ms(ro.getAttribute('by')) / 60000 : undefined,
+        });
+      }
+    }
+    if (effects.length) steps.push({ effects, auto: !!auto });
+  }
+  return steps;
+}
+function readTransition(slide: Part): Transition | null {
+  const t = kids(slide.doc, 'transition')[0]; if (!t) return null;
+  const k = t.firstElementChild;
+  const dur = ms(t.getAttribute('p14:dur') ?? t.getAttributeNS('http://schemas.microsoft.com/office/powerpoint/2010/main', 'dur'))
+    || ({ slow: 1000, med: 750, fast: 500 } as Record<string, number>)[t.getAttribute('spd') ?? 'fast'] || 500;
+  return k ? { type: k.localName, dir: k.getAttribute('dir') ?? '', dur } : null;
 }

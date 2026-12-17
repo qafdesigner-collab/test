@@ -1,3 +1,16 @@
+# What's new in Knowledge Gate 1.5.1
+
+## ✨ PowerPoint effects now play
+PowerPoint resources now play with their **animations and transitions**, like in PowerPoint's slide show:
+- **Animations** come one click at a time: entrance effects (appear, fade, fly in, wipe, zoom, split, bounce, wheel …), emphasis (spin, grow, pulse, teeter …), exit effects and motion paths. Effects set to **With previous** or **After previous** start by themselves, with their delays.
+- **Text that comes in line by line** (one bullet per click) works too.
+- **Slide transitions** play when the next slide comes in: fade, push, wipe, cover, split, zoom, flip and more.
+- Slides set to **advance automatically** after some seconds move on by themselves.
+- **Videos and sounds** placed on a slide can be played with their play button.
+
+Click, tap, press → or space for the next effect. A click while an effect is still running finishes it at once. ← goes back one effect.
+Text in drawn shapes (circles, boxes, stars) is now centred, as in PowerPoint.
+
 # What's new in Knowledge Gate 1.5.0
 
 ## 🎞️ PowerPoint files open as a presentation

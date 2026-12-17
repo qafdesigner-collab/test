@@ -1,5 +1,5 @@
 'use client';
-import { Suspense, use, useEffect, useRef, useState } from 'react';
+import { Suspense, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, ChevronLeft, ChevronRight, LayoutGrid, Maximize, Minimize, X } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -7,6 +7,8 @@ import { ErrorBox, PageLoader, Spinner } from '@/components/ui';
 import { ContentGuard } from '@/components/content-guard';
 import { openPdf, type FileLink } from '@/lib/protected-pdf';
 import { renderDocx, renderPptx } from '@/lib/office-view';
+import type { SlideShow } from '@/lib/pptx-view';
+import { playStep, prepare, transitionIn } from '@/lib/pptx-play';
 import { useMe } from '@/lib/session';
 import { Download } from 'lucide-react';
 
@@ -130,7 +132,7 @@ function SwfPlayer({ url }: { url: string }) {
 
 /** PowerPoint (.pptx) slides and Word (.docx) documents, drawn inside the platform. */
 function OfficeDoc({ url, kind }: { url: string; kind: 'pptx' | 'docx' }) {
-  const [res, setRes] = useState<{ html: string; slides?: string[]; ratio?: number } | null>(null); const [err, setErr] = useState<string | null>(null);
+  const [res, setRes] = useState<{ html: string; slides?: string[]; show?: SlideShow[]; ratio?: number } | null>(null); const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     let urls: string[] = []; let cancelled = false;
     (async () => {
@@ -142,19 +144,71 @@ function OfficeDoc({ url, kind }: { url: string; kind: 'pptx' | 'docx' }) {
   }, [url, kind]);
   if (err) return <p className="m-6 rounded-lg bg-white p-4 text-sm text-slate-700">{err}</p>;
   if (!res) return <Spinner className="mx-auto my-10 size-8" />;
-  if (res.slides) return <Slideshow slides={res.slides} ratio={res.ratio ?? 16 / 9} />;
+  if (res.slides) return <Slideshow slides={res.slides} show={res.show ?? []} ratio={res.ratio ?? 16 / 9} />;
   return <div className="mx-auto max-w-5xl p-4"><div dangerouslySetInnerHTML={{ __html: res.html }} /></div>;
 }
 
 /**
- * A presentation: one slide at a time, as big as the screen allows. Arrows / space / Page keys, a tap on the slide
- * (left part = back), a swipe, the buttons below, full screen, and an "All slides" view to jump to any slide.
+ * A presentation, played like PowerPoint: one slide at a time, as big as the screen allows, with the slide
+ * transitions and the click-by-click animations. Next = arrow keys / space / Page Down / a tap / a swipe / ▶;
+ * a click while an animation runs finishes it. Full screen, and "All slides" to jump to any slide.
  */
-function Slideshow({ slides, ratio }: { slides: string[]; ratio: number }) {
+function Slideshow({ slides, show, ratio }: { slides: string[]; show: SlideShow[]; ratio: number }) {
   const n = slides.length;
-  const [i, setI] = useState(0); const [grid, setGrid] = useState(false); const [full, setFull] = useState(false);
-  const box = useRef<HTMLDivElement>(null); const stage = useRef<HTMLDivElement>(null); const [w, setW] = useState(0);
-  const go = (k: number) => setI(Math.max(0, Math.min(n - 1, k)));
+  const [view, setView] = useState<{ i: number; at: number | 'end'; trans: boolean; nonce: number }>({ i: 0, at: 0, trans: false, nonce: 0 });
+  const i = view.i;
+  const [grid, setGrid] = useState(false); const [full, setFull] = useState(false); const [stepNow, setStepNow] = useState(0);
+  const box = useRef<HTMLDivElement>(null); const stage = useRef<HTMLDivElement>(null); const slideBox = useRef<HTMLDivElement>(null); const [w, setW] = useState(0);
+  const step = useRef(0); const anims = useRef<Animation[]>([]); const token = useRef(0); const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const steps = show[i]?.steps ?? [];
+  const goSlide = (k: number, at: number | 'end' = 0, trans = false) => setView((v) => ({ i: Math.max(0, Math.min(n - 1, k)), at, trans, nonce: v.nonce + 1 }));
+
+  function play(k: number) {
+    const sec = slideBox.current?.querySelector<HTMLElement>('.kg-slide'); const st = show[view.i]?.steps ?? [];
+    if (!sec || !st[k]) return;
+    const t = token.current; clearTimeout(timer.current);
+    anims.current = playStep(sec, st[k]); step.current = k + 1; setStepNow(k + 1);
+    Promise.all(anims.current.map((a) => a.finished.catch(() => {}))).then(() => {
+      if (t !== token.current) return;
+      if (st[k + 1]?.auto) play(k + 1); else autoAdvance();
+    });
+  }
+  function autoAdvance() { // "advance after" in PowerPoint's Transitions
+    const adv = show[view.i]?.advance; const t = token.current;
+    if (adv == null || step.current < (show[view.i]?.steps.length ?? 0)) return;
+    clearTimeout(timer.current); timer.current = setTimeout(() => { if (t === token.current) nextRef.current(); }, adv);
+  }
+  function next() {
+    const running = anims.current.filter((a) => a.playState !== 'finished');
+    if (running.length) { running.forEach((a) => { try { a.finish(); } catch { /* not started yet */ } }); return; }
+    if (step.current < steps.length) play(step.current);
+    else if (i < n - 1) goSlide(i + 1, 0, true);
+  }
+  function prev() {
+    if (step.current > 0) goSlide(i, step.current - 1);
+    else if (i > 0) goSlide(i - 1, 'end');
+  }
+  const nextRef = useRef(next); nextRef.current = next;
+
+  // a slide comes in: hide what will come in later, catch up to the step asked for, transition, then the automatic effects
+  useLayoutEffect(() => {
+    if (grid) return;
+    const holder = slideBox.current; if (!holder) return;
+    holder.innerHTML = slides[view.i] ?? ''; // set here, not by React, so React never redraws it over the effects
+    const sec = holder.querySelector<HTMLElement>('.kg-slide'); if (!sec) return;
+    const t = ++token.current; clearTimeout(timer.current); anims.current = [];
+    const st = show[view.i]?.steps ?? [];
+    prepare(sec, st);
+    const upto = view.at === 'end' ? st.length : Math.min(view.at, st.length);
+    for (let k = 0; k < upto; k++) playStep(sec, st[k]).forEach((a) => { try { a.finish(); } catch { /* ignore */ } });
+    step.current = upto; setStepNow(upto);
+    const tr = view.trans ? transitionIn(sec, show[view.i]?.transition ?? null) : null;
+    const begin = () => { if (t !== token.current) return; if (st[upto]?.auto) play(upto); else autoAdvance(); };
+    if (tr) { anims.current = [tr]; tr.finished.then(begin, begin); } else begin();
+    return () => clearTimeout(timer.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, grid, slides]);
+
   // the slide fits the free space, keeping its shape
   useEffect(() => {
     const el = stage.current; if (!el) return;
@@ -163,10 +217,10 @@ function Slideshow({ slides, ratio }: { slides: string[]; ratio: number }) {
   }, [ratio, grid]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest?.('input,textarea,select')) return;
-      if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); setGrid(false); setI((x) => Math.min(n - 1, x + 1)); }
-      else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); setI((x) => Math.max(0, x - 1)); }
-      else if (e.key === 'Home') setI(0); else if (e.key === 'End') setI(n - 1);
+      if ((e.target as HTMLElement)?.closest?.('input,textarea,select,video,audio')) return;
+      if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n'].includes(e.key)) { e.preventDefault(); if (grid) setGrid(false); else next(); }
+      else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'p'].includes(e.key)) { e.preventDefault(); prev(); }
+      else if (e.key === 'Home') goSlide(0); else if (e.key === 'End') goSlide(n - 1, 'end');
       else if (e.key === 'Escape') { setGrid(false); if (full && !document.fullscreenElement) setFull(false); }
       else if (e.key === 'f' || e.key === 'F') toggleFull();
     };
@@ -182,6 +236,7 @@ function Slideshow({ slides, ratio }: { slides: string[]; ratio: number }) {
   }
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const btn = 'focus-ring grid size-10 place-items-center rounded-full text-white hover:bg-white/15 disabled:opacity-30';
+  const atEnd = i === n - 1 && stepNow >= steps.length;
   return (
     <div ref={box} className={`${full ? 'fixed inset-0 z-50' : 'absolute inset-0'} flex select-none flex-col bg-slate-900`}>
       {grid ? (
@@ -192,8 +247,8 @@ function Slideshow({ slides, ratio }: { slides: string[]; ratio: number }) {
           </div>
           <div className="mx-auto grid max-w-6xl grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {slides.map((s, k) => (
-              <button key={k} onClick={() => { setI(k); setGrid(false); }} className={`focus-ring overflow-hidden rounded-lg text-left ring-offset-2 ring-offset-slate-900 ${k === i ? 'ring-4 ring-sky-400' : 'ring-1 ring-white/20 hover:ring-white/60'}`}>
-                <div className="pointer-events-none" dangerouslySetInnerHTML={{ __html: s }} />
+              <button key={k} onClick={() => { goSlide(k); setGrid(false); }} className={`focus-ring overflow-hidden rounded-lg text-left ring-offset-2 ring-offset-slate-900 ${k === i ? 'ring-4 ring-sky-400' : 'ring-1 ring-white/20 hover:ring-white/60'}`}>
+                <div className="pointer-events-none" dangerouslySetInnerHTML={{ __html: s.replace(/<(video|audio)\b/g, '<$1 preload="none"') }} />
                 <p className="bg-slate-800 px-2 py-1 text-xs text-white/80">{k + 1}</p>
               </button>))}
           </div>
@@ -203,25 +258,25 @@ function Slideshow({ slides, ratio }: { slides: string[]; ratio: number }) {
           onPointerDown={(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }}
           onPointerUp={(e) => {
             const s = swipe.current; swipe.current = null; if (!s) return;
+            if ((e.target as HTMLElement).closest('video,audio,a')) return; // the video's own buttons
             const dx = e.clientX - s.x, dy = e.clientY - s.y;
-            if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) { go(i + (dx < 0 ? 1 : -1)); return; }
+            if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) { if (dx < 0) next(); else prev(); return; }
             if (Math.abs(dx) < 8 && Math.abs(dy) < 8 && (e.target as HTMLElement).closest('.kg-slide')) {
-              const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); go(i + (e.clientX - r.left < r.width / 3 ? -1 : 1));
+              const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); if (e.clientX - r.left < r.width / 4) prev(); else next();
             }
           }}>
-          <div key={i} style={{ width: w }} className="kg-slide-in overflow-hidden rounded shadow-2xl" role="img" aria-label={`Slide ${i + 1} of ${n}`} dangerouslySetInnerHTML={{ __html: slides[i] }} />
+          <div ref={slideBox} key={`${view.i}-${view.nonce}`} style={{ width: w }} className="overflow-hidden rounded shadow-2xl" role="img" aria-label={`Slide ${i + 1} of ${n}`} />
         </div>
       )}
       <div className="flex shrink-0 items-center justify-center gap-1 border-t border-white/10 bg-slate-950/70 px-2 py-1.5 text-white">
         <button onClick={() => setGrid((g) => !g)} className={btn} aria-label="All slides" title="All slides"><LayoutGrid className="size-5" /></button>
         <div className="mx-auto flex items-center gap-1">
-          <button onClick={() => go(i - 1)} disabled={i === 0} className={btn} aria-label="Previous slide"><ChevronLeft className="size-6" /></button>
+          <button onClick={prev} disabled={i === 0 && stepNow === 0} className={btn} aria-label="Previous"><ChevronLeft className="size-6" /></button>
           <span className="min-w-16 text-center text-sm tabular-nums" aria-live="polite">{i + 1} / {n}</span>
-          <button onClick={() => go(i + 1)} disabled={i === n - 1} className={btn} aria-label="Next slide"><ChevronRight className="size-6" /></button>
+          <button onClick={next} disabled={atEnd} className={btn} aria-label="Next"><ChevronRight className="size-6" /></button>
         </div>
         <button onClick={toggleFull} className={btn} aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'}>{full ? <Minimize className="size-5" /> : <Maximize className="size-5" />}</button>
       </div>
-      <style>{'.kg-slide-in{animation:kgSlideIn .25s ease-out}@keyframes kgSlideIn{from{opacity:.3}to{opacity:1}}@media (prefers-reduced-motion:reduce){.kg-slide-in{animation:none}}'}</style>
     </div>
   );
 }
