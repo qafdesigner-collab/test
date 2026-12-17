@@ -1,7 +1,7 @@
 'use client';
 import { Suspense, use, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, LayoutGrid, Maximize, Minimize, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { ErrorBox, PageLoader, Spinner } from '@/components/ui';
 import { ContentGuard } from '@/components/content-guard';
@@ -33,7 +33,7 @@ function Viewer({ assetId }: { assetId: string }) {
               : ['mp4', 'webm', 'mov'].includes(ext) ? <div className="grid min-h-full place-items-center p-4"><video src={url} controls controlsList="nodownload" disablePictureInPicture className="max-h-[85vh] max-w-full rounded bg-black" /></div>
               : ext === 'swf' ? <SwfPlayer url={url!} />
               : ['pptx', 'ppsx', 'docx'].includes(ext) ? <OfficeDoc url={url!} kind={ext === 'docx' ? 'docx' : 'pptx'} />
-              : ['ppt', 'pps', 'doc', 'xls', 'xlsx'].includes(ext) ? <p className="m-auto max-w-md p-8 text-center text-slate-700">This is an older Office file (.{ext}) that cannot be shown in a web browser. Please ask the publisher to upload it as {ext.startsWith('x') ? 'PDF' : ext.startsWith('d') ? 'DOCX or PDF' : 'PPTX or PDF'}.</p>
+              : ['ppt', 'pps', 'doc', 'xls', 'xlsx'].includes(ext) ? <p className="m-auto max-w-md p-8 text-center text-slate-700">This is an older Office file (.{ext}) that cannot be shown in a web browser. Please ask the publisher to upload it as {ext.startsWith('x') ? 'PDF' : ext.startsWith('d') ? 'DOCX or PDF' : 'PPTX or PDF'}{ext.startsWith('p') ? ' (in PowerPoint: File → Save As → PowerPoint Presentation .pptx)' : ''}.</p>
               : ['html', 'htm'].includes(ext) ? <iframe src={url} title={title} sandbox="allow-scripts allow-forms" className="absolute inset-0 size-full border-0 bg-white" />
               : <p className="m-auto max-w-md p-8 text-center text-slate-700">This kind of file (.{ext || '?'}) cannot be shown inside the platform. Please ask the publisher for a PDF version.</p>}
           </ContentGuard>)}
@@ -130,7 +130,7 @@ function SwfPlayer({ url }: { url: string }) {
 
 /** PowerPoint (.pptx) slides and Word (.docx) documents, drawn inside the platform. */
 function OfficeDoc({ url, kind }: { url: string; kind: 'pptx' | 'docx' }) {
-  const [res, setRes] = useState<{ html: string; count?: number } | null>(null); const [err, setErr] = useState<string | null>(null);
+  const [res, setRes] = useState<{ html: string; slides?: string[]; ratio?: number } | null>(null); const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     let urls: string[] = []; let cancelled = false;
     (async () => {
@@ -142,10 +142,86 @@ function OfficeDoc({ url, kind }: { url: string; kind: 'pptx' | 'docx' }) {
   }, [url, kind]);
   if (err) return <p className="m-6 rounded-lg bg-white p-4 text-sm text-slate-700">{err}</p>;
   if (!res) return <Spinner className="mx-auto my-10 size-8" />;
+  if (res.slides) return <Slideshow slides={res.slides} ratio={res.ratio ?? 16 / 9} />;
+  return <div className="mx-auto max-w-5xl p-4"><div dangerouslySetInnerHTML={{ __html: res.html }} /></div>;
+}
+
+/**
+ * A presentation: one slide at a time, as big as the screen allows. Arrows / space / Page keys, a tap on the slide
+ * (left part = back), a swipe, the buttons below, full screen, and an "All slides" view to jump to any slide.
+ */
+function Slideshow({ slides, ratio }: { slides: string[]; ratio: number }) {
+  const n = slides.length;
+  const [i, setI] = useState(0); const [grid, setGrid] = useState(false); const [full, setFull] = useState(false);
+  const box = useRef<HTMLDivElement>(null); const stage = useRef<HTMLDivElement>(null); const [w, setW] = useState(0);
+  const go = (k: number) => setI(Math.max(0, Math.min(n - 1, k)));
+  // the slide fits the free space, keeping its shape
+  useEffect(() => {
+    const el = stage.current; if (!el) return;
+    const fit = () => setW(Math.max(0, Math.min(el.clientWidth - 16, (el.clientHeight - 16) * ratio)));
+    fit(); const ro = new ResizeObserver(fit); ro.observe(el); return () => ro.disconnect();
+  }, [ratio, grid]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.closest?.('input,textarea,select')) return;
+      if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); setGrid(false); setI((x) => Math.min(n - 1, x + 1)); }
+      else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); setI((x) => Math.max(0, x - 1)); }
+      else if (e.key === 'Home') setI(0); else if (e.key === 'End') setI(n - 1);
+      else if (e.key === 'Escape') { setGrid(false); if (full && !document.fullscreenElement) setFull(false); }
+      else if (e.key === 'f' || e.key === 'F') toggleFull();
+    };
+    window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
+  });
+  useEffect(() => { const f = () => setFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
+  async function toggleFull() {
+    const el = box.current; if (!el) return;
+    if (document.fullscreenElement) { await document.exitFullscreen().catch(() => {}); return; }
+    if (full) { setFull(false); return; }
+    // iPhone has no full screen for page parts: the slideshow then covers the whole page instead
+    if (el.requestFullscreen) await el.requestFullscreen().catch(() => setFull(true)); else setFull(true);
+  }
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const btn = 'focus-ring grid size-10 place-items-center rounded-full text-white hover:bg-white/15 disabled:opacity-30';
   return (
-    <div className="mx-auto max-w-5xl p-4">
-      {kind === 'pptx' && <p className="mb-3 text-center text-xs text-slate-500">{res.count} slide{res.count === 1 ? '' : 's'} · simplified preview (animations and charts are not shown)</p>}
-      <div dangerouslySetInnerHTML={{ __html: res.html }} />
+    <div ref={box} className={`${full ? 'fixed inset-0 z-50' : 'absolute inset-0'} flex select-none flex-col bg-slate-900`}>
+      {grid ? (
+        <div className="min-h-0 flex-1 overflow-auto p-4">
+          <div className="mx-auto mb-3 flex max-w-6xl items-center justify-between text-white">
+            <p className="font-semibold">All slides <span className="font-normal text-white/60">· {n}</span></p>
+            <button onClick={() => setGrid(false)} className={btn} aria-label="Close"><X className="size-5" /></button>
+          </div>
+          <div className="mx-auto grid max-w-6xl grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            {slides.map((s, k) => (
+              <button key={k} onClick={() => { setI(k); setGrid(false); }} className={`focus-ring overflow-hidden rounded-lg text-left ring-offset-2 ring-offset-slate-900 ${k === i ? 'ring-4 ring-sky-400' : 'ring-1 ring-white/20 hover:ring-white/60'}`}>
+                <div className="pointer-events-none" dangerouslySetInnerHTML={{ __html: s }} />
+                <p className="bg-slate-800 px-2 py-1 text-xs text-white/80">{k + 1}</p>
+              </button>))}
+          </div>
+        </div>
+      ) : (
+        <div ref={stage} className="grid min-h-0 flex-1 place-items-center overflow-hidden"
+          onPointerDown={(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }}
+          onPointerUp={(e) => {
+            const s = swipe.current; swipe.current = null; if (!s) return;
+            const dx = e.clientX - s.x, dy = e.clientY - s.y;
+            if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) { go(i + (dx < 0 ? 1 : -1)); return; }
+            if (Math.abs(dx) < 8 && Math.abs(dy) < 8 && (e.target as HTMLElement).closest('.kg-slide')) {
+              const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); go(i + (e.clientX - r.left < r.width / 3 ? -1 : 1));
+            }
+          }}>
+          <div key={i} style={{ width: w }} className="kg-slide-in overflow-hidden rounded shadow-2xl" role="img" aria-label={`Slide ${i + 1} of ${n}`} dangerouslySetInnerHTML={{ __html: slides[i] }} />
+        </div>
+      )}
+      <div className="flex shrink-0 items-center justify-center gap-1 border-t border-white/10 bg-slate-950/70 px-2 py-1.5 text-white">
+        <button onClick={() => setGrid((g) => !g)} className={btn} aria-label="All slides" title="All slides"><LayoutGrid className="size-5" /></button>
+        <div className="mx-auto flex items-center gap-1">
+          <button onClick={() => go(i - 1)} disabled={i === 0} className={btn} aria-label="Previous slide"><ChevronLeft className="size-6" /></button>
+          <span className="min-w-16 text-center text-sm tabular-nums" aria-live="polite">{i + 1} / {n}</span>
+          <button onClick={() => go(i + 1)} disabled={i === n - 1} className={btn} aria-label="Next slide"><ChevronRight className="size-6" /></button>
+        </div>
+        <button onClick={toggleFull} className={btn} aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'}>{full ? <Minimize className="size-5" /> : <Maximize className="size-5" />}</button>
+      </div>
+      <style>{'.kg-slide-in{animation:kgSlideIn .25s ease-out}@keyframes kgSlideIn{from{opacity:.3}to{opacity:1}}@media (prefers-reduced-motion:reduce){.kg-slide-in{animation:none}}'}</style>
     </div>
   );
 }

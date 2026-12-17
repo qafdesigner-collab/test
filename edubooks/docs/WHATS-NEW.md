@@ -1,3 +1,17 @@
+# What's new in Knowledge Gate 1.5.0
+
+## 🎞️ PowerPoint files open as a presentation
+A PowerPoint resource (**.pptx** or **.ppsx**) now opens like a real slide show, right inside the platform — just like a PDF does:
+- **One slide at a time**, as big as the screen allows, on computers, tablets and phones.
+- Go to the next slide with **▶ / ◀**, the **arrow keys**, **space** or **Page Up / Page Down**, a **tap** on the slide (tap the left part to go back) or a **swipe**. **Home / End** jump to the first or last slide.
+- **⛶ Full screen** for the class board or projector (also the **F** key).
+- **All slides** (the grid button) shows every slide small, so you can jump to any of them.
+
+Slides now look much closer to PowerPoint: the slide design (background pictures, colours and decorations from the slide master and layout), theme fonts and colours, bullets and numbering, titles in their places, rounded and round shapes, arrows and lines, grouped shapes, cropped pictures, tables and right-to-left (Arabic) text.
+Animations, sounds and videos inside slides are not played, and charts show a small "Chart" box.
+
+**Older .ppt files** cannot be shown in a web browser: open the file in PowerPoint, choose **File → Save As → PowerPoint Presentation (.pptx)** and upload the new file.
+
 # What's new in Knowledge Gate 1.4.99
 
 ## 📅 Book work: choose a day
