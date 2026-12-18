@@ -1,3 +1,15 @@
+# What's new in Knowledge Gate 1.5.5
+
+## 🖥️ Update your own Ollama AI from the LMS
+If the AI runs on your own computer or server with Ollama, the super admin can now look after it from **Admin → AI → Own AI server (Ollama)**, without opening that computer:
+- See the **Ollama version** and every **installed model** (size, which one the LMS uses, which one is loaded now).
+- **Update** a model, or **Update all models**, to their newest version. Ollama only downloads the parts that changed; a model that is already the newest says so.
+- **Download a new model** with a progress bar: type any name from ollama.com/library, or pick a suggested one (Qwen 2.5, Gemma 3, Llama, Aya, Mistral). You can leave the page; the download continues on the server, and it can be stopped.
+- **Use this**: switch the LMS to another model in one click (it is tested first).
+- **Delete** models you no longer need (the one in use is protected).
+- When a **newer Ollama program** is out, the page says so and shows how to update it on that computer (Windows/Mac: *Restart to update*; Linux: one command). Your models stay.
+- A warning appears when the LMS is set to a model that is not on the server.
+
 # What's new in Knowledge Gate 1.5.4
 
 ## 💬 Chat and ✨ Assistant beside every page

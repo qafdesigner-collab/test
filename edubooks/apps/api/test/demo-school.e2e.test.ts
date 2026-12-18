@@ -75,7 +75,7 @@ describe('The newest sample content in the sales team’s demo schools, and Book
     const puzzle = c.tasks.find((x: any) => x.kind === 'PUZZLE');
     const sent = c.works.filter((w: any) => w.taskId === puzzle.id);
     expect(sent.length).toBeGreaterThanOrEqual(2); // several children sent the puzzle; the others have not yet
-    expect(sent[0]).toMatchObject({ kind: 'PUZZLE', result: { done: true } });
+    expect(sent.find((w: any) => w.result?.done)).toMatchObject({ kind: 'PUZZLE', result: { done: true } }); // some children did not finish it
     // a teacher of another school cannot open this class
     const teacher1 = await login(app, 'teacher1', 'Teacher@12345', 'SUN01');
     expect([403, 404]).toContain((await teacher1.get(`/api/reader/work/classes/${classes[0].id}`)).status);

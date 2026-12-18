@@ -59,6 +59,7 @@ function ConnectAi() {
       <AiConnectForm presets={d.presets} endpoint="/ai/settings" invalidate={['aiSettings', 'aiStatus', 'aiSchools']}
         saved={{ preset: d.preset, baseUrl: d.baseUrl, model: d.model, hasKey: d.hasKey, keyHint: d.keyHint, connected: d.enabled }} />
       {d.enabled && <BackupAi d={d} />}
+      <OllamaCard d={d} />
       <GuardSettings g={d.guard} />
       <p className="text-xs text-slate-500">Used by the teacher AI assistant and Ask Owl in every school set to “Uses your AI” below. Book text and the teacher’s or student’s question are sent to the chosen service (the platform does not add names or logins).</p>
     </Card>
@@ -344,6 +345,102 @@ function BackupAi({ d }: { d: any }) {
             <AiConnectForm presets={d.presets} endpoint="/ai/settings/backups" invalidate={['aiSettings', 'aiStatus']} saved={null} />
             <div className="mt-2 flex justify-end"><Button size="sm" variant="ghost" onClick={() => setAdding(false)}>Close</Button></div></div>
         : <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>+ Add a backup AI</Button>)}
+    </div>
+  );
+}
+
+const gb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
+
+/** The publisher's own Ollama server: version, installed models, download / update / delete, choose the model in use. */
+function OllamaCard({ d }: { d: any }) {
+  const hasOwn = d.preset === 'ollama' || (d.backups ?? []).some((b: any) => b.preset === 'ollama');
+  const [open, setOpen] = useState(hasOwn); const [url, setUrl] = useState(''); const [typed, setTyped] = useState('');
+  const qc = useQueryClient(); const toast = useToast(); const [name, setName] = useState(''); const [busy, setBusy] = useState('');
+  const q = useQuery({ queryKey: ['ollama', url], enabled: open, retry: false, queryFn: () => api.get<any>(`/ai/ollama${url ? `?url=${encodeURIComponent(url)}` : ''}`),
+    refetchInterval: (x) => (x.state.data?.pulls?.some((p: any) => p.state === 'running' || p.state === 'waiting') ? 1500 : false) });
+  const prev = useRef<Record<string, string>>({});
+  useEffect(() => { // when a download finishes, refresh the model list and say so
+    for (const p of q.data?.pulls ?? []) {
+      const was = prev.current[p.model];
+      if ((was === 'running' || was === 'waiting') && p.state === 'done') toast(p.updated ? `${p.model} ${p.status}` : `${p.model} is already the newest`);
+      if ((was === 'running' || was === 'waiting') && p.state === 'failed') toast(`${p.model}: ${p.error}`, 'err');
+      prev.current[p.model] = p.state;
+    }
+  }, [q.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!open) return <div className="flex justify-end"><Button size="sm" variant="ghost" onClick={() => setOpen(true)}>🖥️ Manage an Ollama server…</Button></div>;
+  const data = q.data; const srv = data?.url ?? url;
+  const act = async (kind: string, body: any, ok?: string) => {
+    setBusy(`${kind}:${body.model ?? ''}`);
+    try { await api.post(`/ai/ollama/${kind}`, { url: srv, ...body }); if (ok) toast(ok); qc.invalidateQueries({ queryKey: ['ollama'] }); if (kind === 'use') { qc.invalidateQueries({ queryKey: ['aiSettings'] }); qc.invalidateQueries({ queryKey: ['aiStatus'] }); } }
+    catch (e: any) { toast(e.message, 'err'); } finally { setBusy(''); }
+  };
+  const del = (m: string) => { if (confirm(`Delete ${m} from the Ollama server? It can be downloaded again later.`)) act('delete', { model: m }, `${m} deleted`); };
+  const active = (data?.pulls ?? []).filter((p: any) => p.state === 'running' || p.state === 'waiting');
+  const recent = (data?.pulls ?? []).filter((p: any) => p.state !== 'running' && p.state !== 'waiting').slice(0, 3);
+  const pulling = (m: string) => active.some((p: any) => p.model === m);
+  return (
+    <div className="space-y-4 rounded-xl border border-violet-200 bg-violet-50/40 p-4 text-sm">
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="min-w-0 flex-1"><h3 className="font-semibold text-slate-900">🖥️ Own AI server (Ollama)</h3>
+          <p className="text-slate-600">Download new models, update them to the newest version and delete old ones — without opening the server computer.</p></div>
+        {data?.reachable === true && <Badge tone="PUBLISHED"><CheckCircle2 className="size-3" />Ollama {data.version}</Badge>}
+        {data?.reachable === false && <Badge tone="danger"><XCircle className="size-3" />Not answering</Badge>}
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        {(data?.servers?.length ?? 0) > 1 && <Field label="Server"><select className="h-10 rounded-lg border border-slate-300 bg-white px-3" value={srv} onChange={(e) => setUrl(e.target.value)}>
+          {data.servers.map((s: any) => <option key={s.url} value={s.url}>{s.label} · {s.url}</option>)}</select></Field>}
+        <div className="min-w-[14rem] flex-1"><Field label="Server address" hint={data?.servers?.length ? 'Saved in “Connect an AI service”' : 'The address of the computer that runs Ollama'}>
+          <Input value={typed || srv} onChange={(e) => setTyped(e.target.value)} placeholder="http://192.168.1.20:11434" /></Field></div>
+        <Button variant="secondary" loading={q.isFetching && !active.length} onClick={() => { if (typed) setUrl(typed); else q.refetch(); }}>Check</Button>
+      </div>
+      {q.error && <p className="rounded-lg bg-red-50 p-3 text-red-700">{(q.error as any).message}</p>}
+      {data?.reachable === false && <p className="rounded-lg bg-red-50 p-3 text-red-700">❌ {data.error}</p>}
+      {data?.updateAvailable && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900">
+          <p className="font-medium">⬆️ A newer Ollama is out: {data.latest} (this server has {data.version}).</p>
+          <p className="mt-1">The Ollama program is updated on that computer: on <b>Windows or Mac</b> click the Ollama icon → <b>Restart to update</b> (or download it again from ollama.com/download); on <b>Linux</b> run this once:</p>
+          <code className="mt-1 block overflow-x-auto rounded bg-white px-2 py-1 font-mono text-xs">curl -fsSL https://ollama.com/install.sh | sh</code>
+          <p className="mt-1 text-xs">Your models stay. The models themselves are updated here, with the buttons below.</p>
+        </div>)}
+      {data?.reachable && !data.updateAvailable && data.latest && <p className="text-xs text-slate-500">✅ Ollama {data.version} is the newest version.</p>}
+      {data?.reachable && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2"><b className="mr-auto text-slate-800">Models on this server ({data.models.length})</b>
+            {data.models.length > 0 && <Button size="sm" variant="secondary" loading={busy === 'update-all:'} onClick={() => act('update-all', {}, 'Checking every model for a newer version…')}>⬆️ Update all models</Button>}</div>
+          {data.main && data.inUse && !data.models.some((m: any) => m.name === data.inUse) && <p className="rounded-lg bg-red-50 p-3 text-red-700">⚠️ The LMS is set to use <b className="font-mono">{data.inUse}</b>, but it is not on this server, so the AI cannot answer. Download it below, or press <b>Use this</b> on a model that is here.</p>}
+          {data.models.length === 0 && <p className="rounded-lg bg-white p-3 text-slate-600">No models yet. Download one below — <b>qwen2.5:7b-instruct</b> is a good start.</p>}
+          <div className="divide-y divide-slate-100 overflow-hidden rounded-lg bg-white ring-1 ring-slate-200">
+            {data.models.map((m: any) => (
+              <div key={m.name} className="flex flex-wrap items-center gap-2 p-3">
+                <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-1.5"><b className="font-mono text-slate-900">{m.name}</b>
+                  {data.inUse === m.name && <Badge tone="PUBLISHED">In use by the LMS</Badge>}{m.loaded && <Badge tone="info">Loaded now</Badge>}</div>
+                  <div className="text-xs text-slate-500">{[gb(m.size), m.params, m.quant, m.family].filter(Boolean).join(' · ')}{m.modifiedAt ? ` · updated ${new Date(m.modifiedAt).toLocaleDateString()}` : ''}</div></div>
+                <Button size="sm" variant="ghost" disabled={pulling(m.name)} loading={busy === `pull:${m.name}`} onClick={() => act('pull', { model: m.name })}>{pulling(m.name) ? 'Updating…' : 'Update'}</Button>
+                {data.main && data.inUse !== m.name && <Button size="sm" variant="secondary" loading={busy === `use:${m.name}`} onClick={() => act('use', { model: m.name }, `The LMS now uses ${m.name}`)}>Use this</Button>}
+                {data.inUse !== m.name && <Button size="sm" variant="ghost" className="text-red-600" loading={busy === `delete:${m.name}`} onClick={() => del(m.name)}>Delete</Button>}
+              </div>))}
+          </div>
+        </div>)}
+      {(active.length > 0 || recent.length > 0) && (
+        <div className="space-y-2">{[...active, ...recent].map((p: any) => (
+          <div key={p.model + p.startedAt} className="rounded-lg bg-white p-3 ring-1 ring-slate-200">
+            <div className="flex flex-wrap items-center gap-2"><b className="font-mono">{p.model}</b>
+              <span className={cn('text-xs', p.state === 'failed' ? 'text-red-600' : p.state === 'done' ? 'text-emerald-700' : 'text-slate-500')}>{p.state === 'failed' ? `❌ ${p.error}` : p.state === 'done' ? `✅ ${p.status}` : p.status}{p.percent != null && p.state === 'running' ? ` · ${p.percent}% of ${gb(p.total)}` : ''}</span>
+              {(p.state === 'running' || p.state === 'waiting') && <Button size="sm" variant="ghost" className="ml-auto" onClick={() => act('cancel', { model: p.model })}>Stop</Button>}</div>
+            {(p.state === 'running' || p.state === 'waiting') && <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-500 transition-all" style={{ width: `${p.percent ?? (p.state === 'running' ? 3 : 0)}%` }} /></div>}
+          </div>))}
+          {active.length > 0 && <p className="text-xs text-slate-500">Big models take a while to download. You can leave this page — it continues on the server.</p>}
+        </div>)}
+      {data?.reachable && (
+        <div className="space-y-2 rounded-lg bg-white p-3 ring-1 ring-slate-200">
+          <b className="text-slate-800">Download a new model</b>
+          <div className="flex flex-wrap gap-2"><Input className="min-w-[12rem] flex-1 font-mono" value={name} onChange={(e) => setName(e.target.value.trim())} placeholder="e.g. qwen2.5:7b-instruct" />
+            <Button disabled={!name} loading={busy === `pull:${name}`} onClick={() => act('pull', { model: name }).then(() => setName(''))}>Download</Button></div>
+          <div className="grid gap-1.5 sm:grid-cols-2">{data.suggestions.filter((s: any) => !data.models.some((m: any) => m.name === s.model)).map((s: any) => (
+            <button key={s.model} type="button" onClick={() => setName(s.model)} className={cn('rounded-lg p-2 text-left ring-1 hover:bg-violet-50', name === s.model ? 'ring-violet-400' : 'ring-slate-200')}>
+              <b className="font-mono text-xs text-slate-900">{s.model}</b> <span className="text-xs text-slate-500">· {s.size}</span><span className="block text-xs text-slate-500">{s.note}</span></button>))}</div>
+          <p className="text-xs text-slate-500">Any model from ollama.com/library can be typed. The computer needs enough free disk space and memory for it.</p>
+        </div>)}
     </div>
   );
 }
