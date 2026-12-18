@@ -18,7 +18,7 @@ At 320 / 375 / 390 / 430 / 768 / 1024 / 1440 / 1920 px, in both English (LTR) an
 | Language switch | Instant, no page reload; `lang`/`dir`, title and meta description update |
 | Language persistence | Saved in localStorage, restored after reload; `?lang=ar` supported |
 | Arabic coverage | No untranslated English UI strings in Arabic mode |
-| Mobile menu | Opens, closes on link click and Esc, traps focus, scrolls to the section |
+| Mobile menu | Opens as a full-screen panel (also after scrolling), closes on link click and Esc, traps focus, scrolls to the section |
 | Sticky Order CTA (< 1024 px) | Slim floating button (44 px). Hidden at the top, hidden while scrolling down, shown when scrolling up past the hero, hidden over the footer |
 | Config-driven content | Verified: Deliveroo URL, mailto, wa.me link, social icons, partner going live, contact cards and partners rendered from config |
 | Reduced motion | Animations, ticker, steam and reveals disabled under `prefers-reduced-motion` |

@@ -225,6 +225,12 @@ html[lang="ar"] .nav-link { font-size: 2rem; font-weight: 700; }
 .nav-link:hover, .nav-link.is-active { color: var(--gold); }
 .nav-order-mobile { width: 100%; min-height: 56px; }
 body.menu-open { overflow: hidden; }
+/* A backdrop-filter on the header would make it the containing block of the fixed
+   menu panel, squeezing the panel to the header's height. Use a solid header while open. */
+body.menu-open .site-header {
+  background: var(--charcoal); backdrop-filter: none; -webkit-backdrop-filter: none; transition: none;
+}
+body.menu-open .sticky-cta { visibility: hidden; opacity: 0; pointer-events: none; }
 
 /* ---------- Hero ---------- */
 .hero {
