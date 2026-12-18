@@ -152,6 +152,14 @@ export class StoriesService {
     return { ok: true };
   }
 
+  /** Several stories at once (for example drafts from a zip imported twice). */
+  async removeMany(ids: string[]) {
+    const list = [...new Set(ids)];
+    const gone = await this.rows(sql`DELETE FROM stories WHERE id = ANY(${uuidArr(list)}) RETURNING id, title`);
+    if (gone.length) await this.audit.log('stories.delete', 'story', gone[0].id, `Deleted ${gone.length} stories: ${gone.slice(0, 10).map((g: any) => `“${g.title}”`).join(', ')}${gone.length > 10 ? ' …' : ''}`);
+    return { deleted: gone.length };
+  }
+
   async addFile(id: string, file: UploadedTemp, d: { title?: string; main?: boolean; audience?: 'ALL' | 'TEACHER' }) {
     try {
       const s = await this.story(id);
@@ -246,7 +254,7 @@ export class StoriesService {
       if (extOf(zip.originalname) !== 'zip') throw new BadRequestException('Choose a .zip file (the CD folder, zipped).');
       const allow = (n: string) => !!FILE_TYPES[extOf(n)] || /\.csv$/i.test(n);
       const { files } = await safeUnzip(zip.path, dir, { maxFiles: 20000, maxBytes: 8 * 1024 ** 3, allow });
-      const found = findStories(dir, files.map((f) => f.path));
+      const found = findStories(dir, files.map((f) => f.path), zip.originalname);
       if (!found.stories.length) throw new BadRequestException(`No story SWF files were found in the zip${found.skipped.length ? ` (${found.skipped.length} SWF files looked like menus or buttons)` : ''}.`);
       const created: { id: string; title: string; file: string; resources: number; needs: string[] }[] = [];
       const colors = ['#fef3c7', '#dbeafe', '#dcfce7', '#fce7f3', '#e0e7ff', '#ffedd5', '#ccfbf1', '#f3e8ff'];

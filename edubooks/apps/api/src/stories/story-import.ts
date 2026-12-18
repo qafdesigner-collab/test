@@ -51,7 +51,7 @@ export function parseCsv(text: string): string[][] {
  * Finds the stories in an unpacked CD. `files` are paths relative to `root` (with "/").
  * With a stories.csv (file, title, language, level, summary, tags) only the SWFs listed there are stories.
  */
-export function findStories(root: string, files: string[]): { stories: FoundStory[]; skipped: Skipped[] } {
+export function findStories(root: string, files: string[], zipName = ''): { stories: FoundStory[]; skipped: Skipped[] } {
   const swfs = files.filter((f) => ext(f) === 'swf');
   const byFolder = new Map<string, string[]>();
   for (const f of files) { const d = path.posix.dirname(f); byFolder.set(d, [...(byFolder.get(d) ?? []), f]); }
@@ -87,10 +87,26 @@ export function findStories(root: string, files: string[]): { stories: FoundStor
     const resources = same.filter((s) => s !== cover && ext(s) !== 'swf' && !/\.csv$/i.test(s));
     const top = f.includes('/') ? f.split('/')[0] : '';
     const generic = /^(story|movie|video|swf|\d+)$/i.test(base(f).replace(/[\s_\-]+/g, ''));
-    const title = (m?.title || (generic && folder !== '.' ? `${prettyTitle(path.posix.basename(folder))} ${prettyTitle(path.posix.basename(f))}` : prettyTitle(path.posix.basename(f)))).slice(0, 160);
+    const named = folder !== '.' ? path.posix.basename(folder) : zipName.replace(/\.zip$/i, '');
+    const title = (m?.title || (generic && named ? (folder === '.' || !/^\d+$/.test(base(f).replace(/[\s_\-]+/g, '')) ? prettyTitle(named) : `${prettyTitle(named)} ${prettyTitle(path.posix.basename(f))}`) : prettyTitle(path.posix.basename(f)))).slice(0, 160);
     stories.push({ file: f, title: title.length >= 2 ? title : `Story ${title}`, folder, top, resources, cover, needs: needs.filter((n) => !same.includes(n)),
       language: m?.language || undefined, level: m?.level || undefined, summary: m?.summary || undefined,
       tags: m?.tags ? m.tags.split(/[|,]/).map((t) => t.trim()).filter(Boolean) : undefined });
+  }
+  // A folder (or the whole zip) with just one story: everything else in it belongs to that story, whatever the names
+  // (a story zip with its worksheets, audio and pictures). A picture called cover / front / title becomes the cover.
+  const claimed = new Set(stories.flatMap((s) => [s.file, ...s.resources, ...(s.cover ? [s.cover] : [])]));
+  const inside = (dir: string, f: string) => dir === '.' || f.startsWith(`${dir}/`);
+  for (const s of stories) {
+    if (stories.some((o) => o !== s && inside(s.folder, o.file))) continue;
+    const mine = files.filter((f) => inside(s.folder, f) && !claimed.has(f) && ext(f) !== 'swf' && !/\.csv$/i.test(f));
+    if (!s.cover) {
+      const c = mine.find((f) => IMG.includes(ext(f)) && /^(cover|front|title|folder|thumb(nail)?|poster)\b/i.test(base(f)));
+      if (c) { s.cover = c; mine.splice(mine.indexOf(c), 1); }
+    }
+    s.resources.push(...mine.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
+    mine.forEach((f) => claimed.add(f));
+    s.needs = s.needs.filter((n) => !mine.includes(n) && n !== s.cover);
   }
   stories.sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true }));
   return { stories, skipped };

@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Module, OnModuleInit, Param, ParseUUIDPi
 import { ApiTags } from '@nestjs/swagger';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsHexColor, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsHexColor, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Response } from 'express';
 import { ManualTx, PUBLISHER_STAFF, Roles } from '../common/decorators';
 import { DbService } from '../db/db.service';
@@ -35,6 +35,7 @@ class ImportDto {
   @IsOptional() @IsString() @MaxLength(60) level?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(6) @IsString({ each: true }) @MaxLength(40, { each: true }) tags?: string[];
 }
+class IdsDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @IsUUID('all', { each: true }) ids!: string[]; }
 class CoverDto { @IsOptional() @Matches(/^[a-f0-9]{32}$/) uploadId?: string | null; }
 class GameDto { @IsUUID() gameId!: string; }
 class ResourceDto {
@@ -66,6 +67,7 @@ export class StoriesController {
   @Roles(...PUBLISHER_STAFF) @Get('publishing/stories/:id') get(@Param('id', Id()) id: string) { return this.svc.get(id); }
   @Roles(...PUBLISHER_STAFF) @Post('publishing/stories') create(@Body() d: StoryDto) { return this.svc.create(d); }
   @Roles(...PUBLISHER_STAFF) @Patch('publishing/stories/:id') update(@Param('id', Id()) id: string, @Body() d: StoryDto) { return this.svc.update(id, d); }
+  @Roles(...PUBLISHER_STAFF) @Post('publishing/stories-delete') removeMany(@Body() d: IdsDto) { return this.svc.removeMany(d.ids); }
   @Roles(...PUBLISHER_STAFF) @Delete('publishing/stories/:id') remove(@Param('id', Id()) id: string) { return this.svc.remove(id); }
   @Roles(...PUBLISHER_STAFF) @Put('publishing/stories/:id/access') access(@Param('id', Id()) id: string, @Body() d: AccessDto) { return this.svc.setAccess(id, d); }
   /** A file for the story (sent in pieces first, see /uploads): the story itself or an extra resource. */

@@ -142,6 +142,22 @@ describe('Story library', () => {
     const r2 = (await admin.post('/api/publishing/stories-import').send({ uploadId: await upload(admin, 'cd2.zip', zip2) }).expect(201)).body;
     expect(r2.created.map((c: any) => c.title)).toEqual(['The Duck, and the Rain']);
     expect(r2.skipped).toEqual([{ file: 'a.swf', reason: 'not in stories.csv' }]);
-    for (const c of [...r.created, ...r2.created]) await admin.delete(`/api/publishing/stories/${c.id}`).expect(200);
+
+    // one story per zip: every other file in it is a resource (whatever its name); a "cover" picture is the cover;
+    // a story SWF with a generic name takes the zip's name
+    const zip3 = makeZip({ 'story.swf': fws('x', 9100), 'Worksheet 1.pdf': '%PDF-1.4 x', 'audio/track01.mp3': Buffer.concat([Buffer.from('ID3'), Buffer.alloc(50)]), 'Cover.png': png, 'page2.png': png });
+    const r3 = (await admin.post('/api/publishing/stories-import').send({ uploadId: await upload(admin, '05_The_Thirsty_Crow.zip', zip3) }).expect(201)).body;
+    expect(r3.created).toHaveLength(1);
+    expect(r3.created[0]).toMatchObject({ title: 'The Thirsty Crow', resources: 3 });
+    const s3 = (await admin.get(`/api/publishing/stories/${r3.created[0].id}`).expect(200)).body;
+    expect(s3.coverAssetId).toBeTruthy();
+    expect(s3.resourcesList.map((x: any) => x.ext).sort()).toEqual(['mp3', 'pdf', 'png', 'swf']);
+
+    // the imported drafts are deleted together; a school cannot do it
+    const ids = [...r.created, ...r2.created, ...r3.created].map((c: any) => c.id);
+    const principal = await login(app, 'principal', 'School@12345', 'SUN01');
+    await principal.post('/api/publishing/stories-delete').send({ ids }).expect(403);
+    expect((await admin.post('/api/publishing/stories-delete').send({ ids }).expect(201)).body).toEqual({ deleted: ids.length });
+    await admin.get(`/api/publishing/stories/${ids[0]}`).expect(404);
   });
 });

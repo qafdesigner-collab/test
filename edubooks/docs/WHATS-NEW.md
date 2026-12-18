@@ -1,3 +1,14 @@
+# What's new in Knowledge Gate 1.5.11
+
+## 📦 Story zips: one story with its resources per zip, many zips at once
+- **Choose many zips together.** Story Library → Upload many (zip) now takes any number of zip files (Ctrl+A in the file window). They are uploaded and imported one after the other, with one report at the end. A zip that fails is listed and the others still go in.
+- **A zip with one story keeps all its files.** When a zip (or a folder) holds one story SWF, every other file in it becomes that story's resource, whatever its name: worksheets, audio, pictures, sub-folders. A picture called `cover` (or front, title, poster) becomes the cover.
+- **Better titles.** A story SWF with a plain name (`story.swf`, `movie.swf`) takes the name of its folder, or of the zip.
+- **Delete many stories at once.** Tick the box on story cards (it shows when you point at a card), or use **Select all**, then **Delete selected**. A confirmation lists the stories first. With **Drafts only** in the new status filter, clearing extra drafts from a zip imported twice takes two clicks.
+- **Story zip helper for Windows.** In the upload window, download `make-story-zips.ps1` and run:
+  `powershell -ExecutionPolicy Bypass -File "$HOME\Downloads\make-story-zips.ps1" -Source "E:\Readers\CD"`
+  It looks through the CD folder and all folders inside it, copies every story zip and zips every loose story folder (leaving out CD player programs). Everything goes into one `story-zips` folder on the Desktop, ready to choose all at once. Running it again skips what is already there. Nothing in the CD folder is changed.
+
 # What's new in Knowledge Gate 1.5.10
 
 ## 📦 Upload a whole story CD at once
