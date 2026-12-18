@@ -197,7 +197,7 @@ export class StoriesService {
       const ext = extOf(file.originalname);
       if (d.main && !MAIN_EXTS.includes(ext)) throw new BadRequestException('The story itself must be a video (MP4), SWF, PDF, PowerPoint, audio or HTML file.');
       const { asset } = await this.assets.ingest(file);
-      if (d.main) await this.q.execute(sql`UPDATE story_resources SET is_main = false WHERE story_id = ${id}`);
+      if (d.main) await this.retireMain(id);
       const title = (d.title?.trim() || file.originalname.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')).slice(0, 160);
       const [r] = await this.rows(sql`INSERT INTO story_resources (publisher_id, story_id, title, asset_id, is_main, audience, sort)
         VALUES (${this.ctx.publisherId}, ${id}, ${d.main ? 'Story' : title}, ${asset.id}, ${!!d.main}, ${d.main ? 'ALL' : d.audience ?? 'ALL'},
@@ -206,6 +206,90 @@ export class StoriesService {
       await this.audit.log('stories.file', 'story', id, `Added ${d.main ? 'the story file' : 'a resource'} “${asset.originalName}” to “${s.title}”`);
       return { id: r.id, assetId: asset.id, kind: FILE_TYPES[ext]?.resourceType };
     } finally { fs.promises.rm(file.path, { force: true }).catch(() => undefined); }
+  }
+  /** Before a new story file: an app / CD package that was the story is removed; any other story file stays as a resource. */
+  private async retireMain(id: string) {
+    const old = (await this.rows<{ id: string }>(sql`SELECT package_id AS id FROM story_resources WHERE story_id = ${id} AND is_main AND package_id IS NOT NULL`)).map((r) => r.id);
+    if (old.length) {
+      const files = await this.flip.packageFiles(old);
+      await this.q.execute(sql`DELETE FROM story_resources WHERE story_id = ${id} AND package_id = ANY(${uuidArr(old)})`);
+      await this.q.execute(sql`DELETE FROM flipbooks WHERE id = ANY(${uuidArr(old)})`);
+      this.flip.dropFiles(files);
+    }
+    // the old story file stays as a resource, named after its file
+    await this.q.execute(sql`UPDATE story_resources r SET is_main = false,
+        title = COALESCE(NULLIF(left(trim(regexp_replace(regexp_replace(a.original_name, '\\.[^.]+$', ''), '[_-]+', ' ', 'g')), 160), ''), r.title)
+      FROM digital_assets a WHERE r.story_id = ${id} AND r.is_main AND a.id = r.asset_id`);
+    await this.q.execute(sql`UPDATE story_resources SET is_main = false WHERE story_id = ${id}`);
+  }
+
+  /**
+   * A zip for one story.
+   * - As the story: an app (AIR) folder, or a story in parts (several SWF pages, also in unit folders) becomes one
+   *   story played page by page; a zip with a single story file (SWF, MP4, PDF, slides…) uses that file.
+   *   The other files a reader or teacher can open (worksheets, slides, audio…) become its resources.
+   * - As resources: every file in it becomes a resource.
+   */
+  async addZip(id: string, zip: UploadedTemp, d: { main?: boolean; audience?: 'ALL' | 'TEACHER' }) {
+    const dir = path.join(appTmp('story-import'), randomBytes(8).toString('hex'));
+    try {
+      const s = await this.story(id);
+      const allow = (n: string) => !!FILE_TYPES[extOf(n)] || !!FLIP_MIME[extOf(n)];
+      const { files } = await safeUnzip(zip.path, dir, { maxFiles: 20000, maxBytes: 8 * 1024 ** 3, allow });
+      const paths = files.map((f) => f.path).filter((f) => !/(^|\/)(__MACOSX|\.)/.test(f) && !/(^|\/)thumbs\.db$/i.test(f));
+      const abs = (rel: string, root = '.') => path.join(dir, ...(root === '.' ? [] : root.split('/')), ...rel.split('/'));
+      const size = (rel: string, root = '.') => fs.statSync(abs(rel, root)).size;
+      const copy = (rel: string) => { const p = abs(rel); const tmp = `${p}.${randomBytes(4).toString('hex')}`; fs.copyFileSync(p, tmp); return { path: tmp, originalname: path.posix.basename(rel), size: fs.statSync(tmp).size }; };
+      const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+      const named = (rel: string) => rel.replace(/\.[^./]+$/, '').split('/').map((x) => x.replace(/[_-]+/g, ' ').trim()).filter(Boolean).join(' · ').slice(0, 160);
+      const DOCS = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'ppsx', 'xls', 'xlsx', 'mp3', 'm4a', 'wav'];
+      const IMGS = ['jpg', 'jpeg', 'png', 'webp'];
+      const addAll = async (list: string[], audience?: 'ALL' | 'TEACHER') => { for (const f of list) await this.addFile(id, copy(f), { title: named(f), audience }); };
+      const coverFrom = async (rel: string | null | undefined) => { if (rel && !s.coverAssetId) await this.setCover(id, copy(rel)).catch(() => undefined); };
+      const pictureCover = paths.find((f) => IMGS.includes(extOf(f)) && /^(cover|front|title|folder|thumb(nail)?|poster)\b/i.test(path.posix.basename(f)));
+
+      if (!d.main) {
+        const list = paths.filter((f) => !!FILE_TYPES[extOf(f)] && size(f) > 0).sort(cmp);
+        if (!list.length) throw new BadRequestException('No files that the platform can show were found in the zip.');
+        if (list.length > 300) throw new BadRequestException(`The zip has ${list.length} files: add up to 300 resources at a time.`);
+        await addAll(list, d.audience);
+        await this.audit.log('stories.file', 'story', id, `Added ${list.length} resources from “${zip.originalname}” to “${s.title}”`);
+        return { resources: list.length };
+      }
+
+      const app = findStories(dir, paths, zip.originalname).stories.find((st) => st.pkg);
+      const pages = app ? [] : storyPages(paths.map((f) => ({ path: f, size: size(f) })));
+      if (app || pages.length >= 2) {
+        // played page by page: an app (its own first screen left out), or the parts of a story (Unit 1/Part 1.swf …)
+        const root = app?.pkg?.root ?? '.';
+        const keep = (app ? app.pkg!.files.filter((f) => f !== app.pkg!.shell) : paths.filter((f) => !!FLIP_MIME[extOf(f)])).map((f) => ({ path: f, size: size(f, root) }));
+        const entry = app ? app.pkg!.entry : pages[0].path;
+        const n = storyPages(keep).length;
+        await this.retireMain(id);
+        const pid = await this.flip.storeStoryPackage(id, this.ctx.publisherId!, root === '.' ? dir : path.join(dir, ...root.split('/')), keep, entry, zip.originalname);
+        await this.q.execute(sql`INSERT INTO story_resources (publisher_id, story_id, title, package_id, is_main, audience, sort)
+          VALUES (${this.ctx.publisherId}, ${id}, 'Story', ${pid}, true, 'ALL', 0)`);
+        const extra = app ? [] : paths.filter((f) => DOCS.includes(extOf(f))).sort(cmp);
+        await addAll(extra);
+        await coverFrom(app?.cover ?? pictureCover);
+        await this.q.execute(sql`UPDATE stories SET updated_at = now() WHERE id = ${id}`);
+        await this.audit.log('stories.file', 'story', id, `Added the story “${zip.originalname}” (${n} pages) to “${s.title}”`);
+        return { pages: n, resources: extra.length };
+      }
+      // one story file in the zip: that file is the story, the rest are its resources
+      const rank = ['swf', 'mp4', 'webm', 'pptx', 'ppsx', 'pdf', 'html', 'htm', 'mp3', 'm4a'];
+      const mains = paths.filter((f) => rank.includes(extOf(f)) && size(f) > 0 && !(extOf(f) === 'swf' && size(f) < 1024))
+        .sort((a, b) => rank.indexOf(extOf(a)) - rank.indexOf(extOf(b)) || size(b) - size(a));
+      if (!mains.length) throw new BadRequestException('No story was found in the zip. It needs the story pages or parts (SWF files), or one MP4 video, PDF or slides.');
+      await this.addFile(id, copy(mains[0]), { main: true });
+      const extra = paths.filter((f) => f !== mains[0] && f !== pictureCover && !!FILE_TYPES[extOf(f)] && extOf(f) !== 'swf' && !['html', 'htm', 'js', 'css', 'xml', 'json', 'txt'].includes(extOf(f)) && size(f) > 0).sort(cmp);
+      await addAll(extra.slice(0, 300));
+      await coverFrom(pictureCover);
+      return { pages: 0, resources: Math.min(extra.length, 300) };
+    } finally {
+      fs.promises.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      fs.promises.rm(zip.path, { force: true }).catch(() => undefined);
+    }
   }
   async addGame(id: string, gameId: string) {
     await this.story(id);

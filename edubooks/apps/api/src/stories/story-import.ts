@@ -159,19 +159,27 @@ function airApps(root: string, files: string[]) {
  */
 export function storyPages(files: { path: string; size: number }[], shell: string | null = null) {
   const swfs = files.filter((f) => ext(f.path) === 'swf' && f.path !== shell && f.size >= 1024);
+  const num = /^(p(?:age)?)?[_\s-]?(\d+)(?:[_\s-](\d+))?$/;
+  // a plain number beside a "p" page of the same number is that page's activity (8 next to p8); alone it is a page
+  const pNums = new Set(swfs.map((f) => [path.posix.dirname(f.path), base(f.path).match(num)] as const).filter(([, m]) => m?.[1]).map(([d, m]) => `${d}|${Number(m![2])}`));
+  const dirOf = (p: string) => path.posix.dirname(p);
+  const folders = new Set(swfs.map((f) => dirOf(f.path)));
+  // pages in several folders (Unit 1/…, Unit 2/…): each unit in turn, its name before the page's
+  const many = folders.size > 1;
   const info = (p: string) => {
-    const b = base(p);
-    if (/^(logo|intro|opening|start|title)\b/.test(b)) return { g: 0, n: 0, k: 0, act: 0, label: 'Start' };
-    if (/^(end|the_?end|credits|finish)\b/.test(b)) return { g: 4, n: 0, k: 0, act: 0, label: 'The end' };
-    if (/work_?book|exercises?|activities|practice/.test(b)) return { g: 3, n: 0, k: 0, act: 0, label: prettyTitle(path.posix.basename(p)) };
-    const m = b.match(/^(p(?:age)?)?[_\s-]?(\d+)(?:[_\s-](\d+))?$/);
+    const b = base(p); const unit = many && dirOf(p) !== '.' ? `${prettyTitle(path.posix.basename(dirOf(p)))} · ` : '';
+    if (/^(logo|intro|opening|start|title)\b/.test(b)) return { e: -1, g: 0, n: 0, k: 0, act: 0, label: 'Start' };
+    if (/^(end|the_?end|credits|finish)\b/.test(b)) return { e: 1, g: 4, n: 0, k: 0, act: 0, label: 'The end' };
+    if (/work_?book|exercises?|activities|practice/.test(b)) return { e: 0, g: 3, n: 0, k: 0, act: 0, label: unit + prettyTitle(path.posix.basename(p)) };
+    const m = b.match(num);
     if (m) {
-      const n = Number(m[2]); const k = m[3] ? Number(m[3]) : 0; const act = m[1] ? 0 : 1;
-      return { g: 1, n, k, act, label: `Page ${n}${k ? ` · part ${k}` : ''}${act ? ' · activity' : ''}` };
+      const n = Number(m[2]); const k = m[3] ? Number(m[3]) : 0; const act = !m[1] && pNums.has(`${dirOf(p)}|${n}`) ? 1 : 0;
+      return { e: 0, g: 1, n, k, act, label: `${unit}Page ${n}${k ? ` · part ${k}` : ''}${act ? ' · activity' : ''}` };
     }
-    return { g: 2, n: 0, k: 0, act: 0, label: prettyTitle(path.posix.basename(p)) };
+    return { e: 0, g: 2, n: 0, k: 0, act: 0, label: unit + prettyTitle(path.posix.basename(p)) };
   };
-  return swfs.map((f) => ({ path: f.path, ...info(f.path) }))
-    .sort((a, b) => a.g - b.g || a.n - b.n || a.act - b.act || a.k - b.k || a.path.localeCompare(b.path, undefined, { numeric: true }))
+  const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+  return swfs.map((f) => ({ path: f.path, dir: dirOf(f.path), ...info(f.path) }))
+    .sort((a, b) => a.e - b.e || (many ? cmp(a.dir, b.dir) : 0) || a.g - b.g || a.n - b.n || a.act - b.act || a.k - b.k || cmp(a.path, b.path))
     .map(({ path: p, label }) => ({ path: p, label }));
 }

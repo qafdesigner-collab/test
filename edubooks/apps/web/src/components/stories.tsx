@@ -42,7 +42,8 @@ export function kindOf(r: { ext?: string | null; gameId?: string | null }) {
   if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(e)) return 'IMAGE';
   return 'FILE';
 }
-export const viewHref = (r: { assetId: string; title: string; ext: string }, embed = false) => `/view/${r.assetId}?${new URLSearchParams({ t: r.title, e: r.ext, ...(embed ? { embed: '1' } : {}) })}`;
+/** A story's files open view-only: no Download button, even for the publisher's staff (nd = no download). */
+export const viewHref = (r: { assetId: string; title: string; ext: string }, embed = false) => `/view/${r.assetId}?${new URLSearchParams({ t: r.title, e: r.ext, nd: '1', ...(embed ? { embed: '1' } : {}) })}`;
 
 /**
  * Opens one story: the story itself (a video plays here; an SWF, PDF or slides open in the built-in viewer)

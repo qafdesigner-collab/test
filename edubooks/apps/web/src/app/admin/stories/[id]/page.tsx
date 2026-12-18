@@ -10,7 +10,7 @@ import { Badge, Button, Card, Confirm, ErrorBox, Field, Input, PageLoader, Selec
 import { useToast } from '@/components/ui/toast';
 import { COLORS, EMOJIS, KIND, LANGUAGES, StoryCover, kindOf, viewHref } from '@/components/stories';
 
-const MAIN_ACCEPT = '.mp4,.webm,.swf,.pdf,.pptx,.ppsx,.mp3,.m4a,.html,.htm';
+const MAIN_ACCEPT = '.zip,.mp4,.webm,.swf,.pdf,.pptx,.ppsx,.mp3,.m4a,.html,.htm';
 
 export default function StoryEditor({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -98,13 +98,18 @@ function Resources({ s, onSaved }: { s: any; onSaved: (s: any) => void }) {
   const mainInput = useRef<HTMLInputElement>(null); const moreInput = useRef<HTMLInputElement>(null);
   const games = useQuery({ queryKey: ['libGames', '', ''], queryFn: () => api.get<any[]>('/publishing/games') });
   const send = async (files: File[], main: boolean) => {
+    const zipped: { pages?: number; resources?: number }[] = [];
     try {
       for (const f of files) {
         setUp({ name: f.name, pct: 0 });
         const uploadId = await uploadBig(f, (p) => setUp({ name: f.name, pct: p.pct }));
-        await api.post(`/publishing/stories/${s.id}/files`, { uploadId, main });
+        const r = await api.post<{ pages?: number; resources?: number }>(`/publishing/stories/${s.id}/files`, { uploadId, main });
+        if (/\.zip$/i.test(f.name)) zipped.push(r);
       }
-      onSaved(await api.get(`/publishing/stories/${s.id}`)); toast(main ? 'Story file added' : `${files.length} resource${files.length === 1 ? '' : 's'} added`);
+      onSaved(await api.get(`/publishing/stories/${s.id}`));
+      const pages = zipped.reduce((n, r) => n + (r.pages ?? 0), 0); const res = zipped.reduce((n, r) => n + (r.resources ?? 0), 0) + files.length - zipped.length;
+      toast(main ? (pages ? `Story added: ${pages} pages, read page by page${res ? ` · ${res} resource${res === 1 ? '' : 's'}` : ''}` : `Story file added${res ? ` · ${res} resource${res === 1 ? '' : 's'}` : ''}`)
+        : `${res} resource${res === 1 ? '' : 's'} added`);
     } catch (e: any) { toast(e.message, 'err'); } finally { setUp(null); }
   };
   const patch = async (rid: string, d: any) => { try { onSaved(await api.patch(`/publishing/story-resources/${rid}`, d)); } catch (e: any) { toast(e.message, 'err'); } };
@@ -118,7 +123,7 @@ function Resources({ s, onSaved }: { s: any; onSaved: (s: any) => void }) {
   return (
     <Card className="space-y-3 p-4">
       <h2 className="font-semibold text-slate-900">Story and resources</h2>
-      {!list.some((r) => r.isMain) && <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Add the story itself first: an MP4 video (best: opens fast everywhere), an SWF, a PDF book or slides.</div>}
+      {!list.some((r) => r.isMain) && <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Add the story itself first: an MP4 video (best: opens fast everywhere), an SWF, a PDF book or slides — or a zip of a story in parts (units / parts as SWF files) or an app (.app) folder.</div>}
       <ul className="space-y-2">
         {list.map((r, i) => { const k = KIND[kindOf(r)]; const Icon = k.icon; return (
           <li key={r.id} className={cn('flex items-center gap-2 rounded-lg border p-2', r.isMain ? 'border-emerald-300 bg-emerald-50/50' : 'border-slate-200')}>
@@ -146,9 +151,9 @@ function Resources({ s, onSaved }: { s: any; onSaved: (s: any) => void }) {
       <input ref={moreInput} type="file" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) send(f, false); }} />
       <div className="grid gap-2 sm:grid-cols-2">
         <button disabled={!!up} onClick={() => mainInput.current?.click()} className="focus-ring rounded-xl border-2 border-dashed border-brand-300 bg-brand-50/50 p-3 text-center text-sm text-brand-800 hover:bg-brand-50 disabled:opacity-50">
-          <Upload className="mx-auto mb-1 size-5" /><b>{list.some((r) => r.isMain) ? 'Replace the story' : 'Upload the story'}</b><br /><span className="text-xs">MP4 video, SWF, PDF, slides</span></button>
+          <Upload className="mx-auto mb-1 size-5" /><b>{list.some((r) => r.isMain) ? 'Replace the story' : 'Upload the story'}</b><br /><span className="text-xs">MP4 video, SWF, PDF, slides, or a zip (story in parts / app)</span></button>
         <button disabled={!!up} onClick={() => moreInput.current?.click()} className="focus-ring rounded-xl border-2 border-dashed border-slate-300 p-3 text-center text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50">
-          <Upload className="mx-auto mb-1 size-5" /><b>Add resources</b><br /><span className="text-xs">worksheets, audio, pictures, slides… (several at once)</span></button>
+          <Upload className="mx-auto mb-1 size-5" /><b>Add resources</b><br /><span className="text-xs">worksheets, audio, pictures, slides… (several at once, or a zip)</span></button>
       </div>
       {usable.length > 0 && <Select value="" onChange={async (e) => { if (e.target.value) onSaved(await api.post(`/publishing/stories/${s.id}/games`, { gameId: e.target.value })); }} aria-label="Add a game">
         <option value="">🎮 Add a game from the Game library…</option>{usable.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}</Select>}

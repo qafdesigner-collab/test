@@ -1,3 +1,16 @@
+# What's new in Knowledge Gate 1.5.13
+
+## 📦 A zip for one story: stories in units and parts
+- **Upload the story as a zip.** In a story's page, **Upload the story** now also takes a `.zip`:
+  - **A story in parts** (several SWF files, also in unit folders such as `Unit 1/Part 1.swf`, `Unit 2/Part 1.swf`) becomes **one story read page by page** with Back and Next, unit by unit and part by part ("Unit 1 · Part 2"). The worksheets, slides and audio in the zip become its resources, and a picture called `cover` becomes the cover.
+  - **An app folder** (`.app`) works the same way as with Upload many (zip).
+  - **A zip with one story file** (an SWF, MP4, PDF or slides) uses that file as the story, and the other files become its resources.
+- **Add resources as a zip.** **Add resources** also takes a zip: every file in it becomes a resource, named after its folder and file ("Unit 1 · Worksheet").
+- Replacing a story with a new zip removes the old pages. A replaced story file stays as a resource, named after its file.
+
+## 🔒 No Download button on stories
+Story files (the story itself and its resources) open view-only. The **Download** button no longer appears, not even for the publisher's team.
+
 # What's new in Knowledge Gate 1.5.12
 
 ## 📱 Story apps: a CD made into an app stays one story

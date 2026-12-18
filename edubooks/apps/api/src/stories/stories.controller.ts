@@ -75,7 +75,9 @@ export class StoriesController {
   @Roles(...PUBLISHER_STAFF) @ManualTx() @Post('publishing/stories/:id/files')
   addFile(@Param('id', Id()) id: string, @Body() d: FileDto, @Req() req: any) {
     const f = this.chunks.take(req.ctx.userId, d.uploadId);
-    return this.db.withContext(req.ctx, () => this.svc.addFile(id, f, d)).finally(() => f.done());
+    // a zip: the story in parts / an app, or many resources at once
+    const zip = /\.zip$/i.test(f.originalname);
+    return this.db.withContext<unknown>(req.ctx, () => (zip ? this.svc.addZip(id, f, d) : this.svc.addFile(id, f, d))).finally(() => f.done());
   }
   /** A whole story CD (zipped folder, sent in pieces first): every story SWF becomes a draft story. */
   @Roles(...PUBLISHER_STAFF) @ManualTx() @Post('publishing/stories-import')

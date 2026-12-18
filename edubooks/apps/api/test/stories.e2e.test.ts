@@ -200,4 +200,44 @@ describe('Story library', () => {
     expect((await owner.query('SELECT count(*)::int AS n FROM flipbooks WHERE story_id = $1', [s.id])).rows[0].n).toBe(0);
     await owner.end();
   });
+  it('takes a zip for one story: a story in parts (units) is read page by page; a zip of resources adds them all', async () => {
+    const admin = await login(app, 'admin', 'Admin@12345');
+    const fws = (text: string, n = 3000) => Buffer.concat([Buffer.from('FWS'), Buffer.from([10, 30, 0, 0, 0]), Buffer.from(text), Buffer.alloc(n)]);
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
+    const s = (await admin.post('/api/publishing/stories').send({ title: 'The Camel and the Well' }).expect(201)).body;
+    // first an ordinary story file, then the zip replaces it (the old file stays as a resource)
+    await admin.post(`/api/publishing/stories/${s.id}/files`).send({ uploadId: await upload(admin, 'camel.mp4', mp4(3)), main: true }).expect(201);
+    const zip = makeZip({
+      'Unit 2/Part 1.swf': fws('u2p1'), 'Unit 1/Part 2.swf': fws('u1p2'), 'Unit 1/Part 1.swf': fws('u1p1'), 'Unit 10/Part 1.swf': fws('u10p1'),
+      'Unit 1/sounds.xml': '<x/>', 'Worksheet Unit 1.pdf': '%PDF-1.4 x', 'cover.png': png,
+    });
+    const r = (await admin.post(`/api/publishing/stories/${s.id}/files`).send({ uploadId: await upload(admin, 'Camel parts.zip', zip), main: true }).expect(201)).body;
+    expect(r).toEqual({ pages: 4, resources: 1 });
+    let st = (await admin.get(`/api/publishing/stories/${s.id}`).expect(200)).body;
+    expect(st.mainExt).toBe('app');
+    expect(st.coverAssetId).toBeTruthy();
+    expect(st.resourcesList.map((x: any) => [x.title, x.isMain])).toEqual([['Story', true], ['camel', false], ['Worksheet Unit 1', false]]);
+    const main = st.resourcesList[0];
+    const play = (await admin.get(`/api/story-resources/${main.id}/play`).expect(200)).body;
+    expect(play.pages.map((p: any) => p.label)).toEqual(['Unit 1 · Part 1', 'Unit 1 · Part 2', 'Unit 2 · Part 1', 'Unit 10 · Part 1']);
+    // a new zip replaces the parts: the old package is removed, not left behind
+    const zip2 = makeZip({ 'a/1.swf': fws('one'), 'a/2.swf': fws('two') });
+    expect((await admin.post(`/api/publishing/stories/${s.id}/files`).send({ uploadId: await upload(admin, 'again.zip', zip2), main: true }).expect(201)).body).toEqual({ pages: 2, resources: 0 });
+    const owner = ownerPool();
+    expect((await owner.query('SELECT count(*)::int AS n FROM flipbooks WHERE story_id = $1', [s.id])).rows[0].n).toBe(1);
+    st = (await admin.get(`/api/publishing/stories/${s.id}`).expect(200)).body;
+    const play2 = (await admin.get(`/api/story-resources/${st.resourcesList[0].id}/play`).expect(200)).body;
+    expect(play2.pages.map((p: any) => p.label)).toEqual(['Page 1', 'Page 2']);
+    // a zip as resources: every file in it
+    const zip3 = makeZip({ 'Unit 1/Worksheet.pdf': '%PDF-1.4 y', 'Unit 1/song.mp3': Buffer.concat([Buffer.from('ID3'), Buffer.alloc(50)]), 'picture.png': png });
+    expect((await admin.post(`/api/publishing/stories/${s.id}/files`).send({ uploadId: await upload(admin, 'extras.zip', zip3), audience: 'TEACHER' }).expect(201)).body).toEqual({ resources: 3 });
+    st = (await admin.get(`/api/publishing/stories/${s.id}`).expect(200)).body;
+    expect(st.resourcesList.filter((x: any) => x.audience === 'TEACHER').map((x: any) => x.title)).toEqual(['picture', 'Unit 1 · song', 'Unit 1 · Worksheet']);
+    // a zip with no story in it says so
+    const bad = await admin.post(`/api/publishing/stories/${s.id}/files`).send({ uploadId: await upload(admin, 'notes.zip', makeZip({ 'notes.txt': 'hello' })), main: true }).expect(400);
+    expect(bad.body.message).toMatch(/No story was found/);
+    await admin.delete(`/api/publishing/stories/${s.id}`).expect(200);
+    expect((await owner.query('SELECT count(*)::int AS n FROM flipbooks WHERE story_id = $1', [s.id])).rows[0].n).toBe(0);
+    await owner.end();
+  });
 });
