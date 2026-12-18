@@ -1,5 +1,6 @@
 'use client';
-import { Compass, ArrowLeftRight, School, GraduationCap, KeyRound, LayoutDashboard, Users, CalendarDays, HeartHandshake, UserCheck, Clock, Award, LineChart, FileText, MessagesSquare, Bird, Building, Mail , ListChecks, Sparkles, BarChart3, Newspaper, Trophy, Landmark, Medal, Calculator, Armchair } from 'lucide-react';
+import { Compass, ArrowLeftRight, School, GraduationCap, KeyRound, LayoutDashboard, Users, CalendarDays, HeartHandshake, UserCheck, Clock, Award, LineChart, FileText, MessagesSquare, Bird, Building, Mail , ListChecks, Sparkles, BarChart3, Newspaper, Trophy, Landmark, Medal, Calculator, Armchair, FileSignature } from 'lucide-react';
+import { AgreementGate } from '@/components/agreement';
 import { Shell } from '@/components/shell';
 
 const NAV = [
@@ -30,8 +31,9 @@ const NAV = [
   { href: '/school/licences', label: 'Book licences', icon: KeyRound },
   { href: '/school/transfers', label: 'Transfer requests', icon: ArrowLeftRight },
   { href: '/school/publisher', label: 'Our publisher', icon: Building },
+  { href: '/school/agreement', label: 'Agreement', icon: FileSignature },
 ];
 
 export default function SchoolLayout({ children }: { children: React.ReactNode }) {
-  return <Shell role="SCHOOL_ADMIN" roleLabel="School admin" nav={NAV} theme="school" deny="This area is for school administrators.">{children}</Shell>;
+  return <Shell role="SCHOOL_ADMIN" roleLabel="School admin" nav={NAV} theme="school" deny="This area is for school administrators."><AgreementGate>{children}</AgreementGate></Shell>;
 }

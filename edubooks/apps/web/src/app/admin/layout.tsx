@@ -1,5 +1,5 @@
 'use client';
-import { BookMarked, BookOpen, Trophy, LayoutDashboard, Library, Tags, ScrollText, Package, Building2, KeyRound, Sparkles, Receipt, Gamepad2, RefreshCw, DatabaseBackup, CalendarDays, MessageCircle, Palette, TrendingUp, GraduationCap, LineChart, FlaskConical, Building, Users, Mail, AtSign, UserCog, Presentation } from 'lucide-react';
+import { BookMarked, BookOpen, Trophy, LayoutDashboard, Library, Tags, ScrollText, Package, Building2, KeyRound, Sparkles, Receipt, Gamepad2, RefreshCw, DatabaseBackup, CalendarDays, MessageCircle, Palette, TrendingUp, GraduationCap, LineChart, FlaskConical, Building, Users, Mail, AtSign, UserCog, Presentation, FileSignature } from 'lucide-react';
 import { Shell } from '@/components/shell';
 
 const A = 'PUBLISHER_ADMIN', E = 'PUBLISHER_EDITOR', S = 'PUBLISHER_SALES';
@@ -28,6 +28,7 @@ const NAV = [
   { href: '/admin/messages', label: 'Messages', icon: MessageCircle, roles: [A] },
   { href: '/admin/email', label: 'Email settings', icon: AtSign, roles: [A] },
   { href: '/admin/company', label: 'Company & Currency', icon: Building, roles: [A] },
+  { href: '/admin/agreement', label: 'School agreement', icon: FileSignature, roles: [A] },
   { href: '/admin/branding', label: 'Branding', icon: Palette, roles: [A] },
   { href: '/admin/demo', label: 'Demo data', icon: FlaskConical, roles: [A] },
   { href: '/admin/updates', label: 'Updates', icon: RefreshCw, roles: [A] },

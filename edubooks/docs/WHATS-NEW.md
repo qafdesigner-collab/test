@@ -1,3 +1,14 @@
+# What's new in Knowledge Gate 1.5.7
+
+## 📜 School agreement under UAE law
+Each school's administrator now reads and accepts a **School Service Agreement** before using the school area, so the company and the school both know the rules and the company is protected.
+- **Written for the UAE and for this platform:** personal data (PDPL, Federal Decree-Law 45/2021), child protection (Wadeema's Law 3/2016), the cybercrime law (34/2021), copyright (38/2021), electronic signatures (46/2021), VAT, AI features, chat rules, fees, liability limit, ending the service and deleting data, and which emirate's law and courts apply.
+- **Signing:** the school admin ticks four confirmations (read and accepted, authorised to sign, parents' consent for student data, will supervise students), types their name and job title, and presses **I accept**.
+- **Kept as evidence:** the exact text, its SHA-256 fingerprint, the name, title, account, date and time and internet address are stored and can never be changed or deleted by the app. A **signed copy** can be printed or saved as PDF.
+- **Super admin → School agreement:** choose the emirate and the courts (the emirate's courts, DIFC or ADGM), add your own terms, switch the requirement on or off, and see which schools have signed (with a CSV). A change to the text makes a new version that every school accepts again.
+- Your company's legal name, trade licence number, address and e-mail are taken from **Company & Currency**. Demo schools never have to sign.
+- ⚖️ The agreement is a template: have it checked by a lawyer licensed in the UAE before relying on it.
+
 # What's new in Knowledge Gate 1.5.6
 
 ## 🖥️ Clearer model list for your own Ollama server
