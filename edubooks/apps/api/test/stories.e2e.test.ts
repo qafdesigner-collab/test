@@ -1,7 +1,26 @@
 /* Story library: the publisher uploads a story with resources and gives it to a school; the school turns it on
    for a grade; the teacher assigns it; the student watches it; files open only for those who may see the story. */
 import { INestApplication } from '@nestjs/common';
+import * as zlib from 'zlib';
 import { createApp, login, ownerPool } from './helpers';
+
+/** Minimal zip writer (stored, no compression) for test fixtures. */
+function makeZip(files: Record<string, string | Buffer>) {
+  const parts: Buffer[] = []; const central: Buffer[] = []; let offset = 0;
+  for (const [name, content] of Object.entries(files)) {
+    const data = Buffer.isBuffer(content) ? content : Buffer.from(content);
+    const nameBuf = Buffer.from(name); const crc = (zlib as any).crc32(data) >>> 0;
+    const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(nameBuf.length, 26);
+    const cen = Buffer.alloc(46); cen.writeUInt32LE(0x02014b50, 0); cen.writeUInt16LE(20, 4); cen.writeUInt16LE(20, 6); cen.writeUInt32LE(crc, 16);
+    cen.writeUInt32LE(data.length, 20); cen.writeUInt32LE(data.length, 24); cen.writeUInt16LE(nameBuf.length, 28); cen.writeUInt32LE(offset, 42);
+    parts.push(local, nameBuf, data); central.push(cen, nameBuf); offset += 30 + nameBuf.length + data.length;
+  }
+  const cd = Buffer.concat(central); const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(Object.keys(files).length, 8); end.writeUInt16LE(Object.keys(files).length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, cd, end]);
+}
+
 
 let app: INestApplication;
 beforeAll(async () => { app = await createApp(); });
@@ -90,5 +109,39 @@ describe('Story library', () => {
     // schools cannot change the library
     await principal.post('/api/publishing/stories').send({ title: 'Nope' }).expect(403);
     await admin.delete(`/api/publishing/stories/${s.id}`).expect(200);
+  });
+
+  it('imports a whole story CD from one zip: stories, their resources and covers; menus and buttons are left out', async () => {
+    const admin = await login(app, 'admin', 'Admin@12345');
+    const fws = (text: string, n = 9000) => Buffer.concat([Buffer.from('FWS'), Buffer.from([10, 30, 0, 0, 0]), Buffer.from(text), Buffer.alloc(n)]);
+    const cws = (text: string) => { const body = Buffer.concat([Buffer.from(text), Buffer.alloc(9000, 7)]); return Buffer.concat([Buffer.from('CWS'), Buffer.from([10, 0, 0, 0, 0]), zlib.deflateSync(body)]); };
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
+    const zip = makeZip({
+      'Readers CD 1/menu.swf': fws('loadMovie lion_story.swf camel.swf'),
+      'Readers CD 1/lion_story.swf': cws('the lion plays lion_music.mp3'),
+      'Readers CD 1/lion_story.mp3': Buffer.concat([Buffer.from('ID3'), Buffer.alloc(200)]),
+      'Readers CD 1/lion_story.png': png,
+      'Readers CD 1/lion_music.mp3': Buffer.concat([Buffer.from('ID3'), Buffer.alloc(100, 1)]),
+      'Readers CD 1/camel.swf': fws('camel', 9001),
+      'Readers CD 1/btn.swf': fws('x', 10),
+      'Readers CD 1/autorun.exe': 'MZ....',
+    });
+    const id = await upload(admin, 'Readers CD 1.zip', zip);
+    const r = (await admin.post('/api/publishing/stories-import').send({ uploadId: id, language: 'French', level: 'Niveau 1' }).expect(201)).body;
+    expect(r.created.map((c: any) => c.title).sort()).toEqual(['Camel', 'Lion story']);
+    expect(r.skipped.map((s: any) => s.file).sort()).toEqual(['Readers CD 1/btn.swf', 'Readers CD 1/menu.swf']);
+    const lion = r.created.find((c: any) => c.title === 'Lion story');
+    expect(lion.resources).toBe(1); expect(lion.needs).toEqual(['Readers CD 1/lion_music.mp3']);
+    const s = (await admin.get(`/api/publishing/stories/${lion.id}`).expect(200)).body;
+    expect(s).toMatchObject({ language: 'French', level: 'Niveau 1', published: false, tags: ['Readers CD 1'] });
+    expect(s.coverUrl).toBeTruthy();
+    expect(s.resourcesList.map((x: any) => [x.ext, x.isMain])).toEqual([['swf', true], ['mp3', false]]);
+
+    // with a stories.csv only the listed SWFs are stories, with the titles given there
+    const zip2 = makeZip({ 'stories.csv': 'file,title,level\nb.swf,"The Duck, and the Rain",L2\n', 'a.swf': fws('a', 9002), 'b.swf': fws('b', 9003) });
+    const r2 = (await admin.post('/api/publishing/stories-import').send({ uploadId: await upload(admin, 'cd2.zip', zip2) }).expect(201)).body;
+    expect(r2.created.map((c: any) => c.title)).toEqual(['The Duck, and the Rain']);
+    expect(r2.skipped).toEqual([{ file: 'a.swf', reason: 'not in stories.csv' }]);
+    for (const c of [...r.created, ...r2.created]) await admin.delete(`/api/publishing/stories/${c.id}`).expect(200);
   });
 });

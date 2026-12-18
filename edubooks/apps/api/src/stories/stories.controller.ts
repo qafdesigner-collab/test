@@ -29,6 +29,12 @@ class FileDto {
   @IsOptional() @IsBoolean() main?: boolean;
   @IsOptional() @IsIn(['ALL', 'TEACHER']) audience?: 'ALL' | 'TEACHER';
 }
+class ImportDto {
+  @Matches(/^[a-f0-9]{32}$/) uploadId!: string;
+  @IsOptional() @IsString() @MaxLength(40) language?: string;
+  @IsOptional() @IsString() @MaxLength(60) level?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(6) @IsString({ each: true }) @MaxLength(40, { each: true }) tags?: string[];
+}
 class CoverDto { @IsOptional() @Matches(/^[a-f0-9]{32}$/) uploadId?: string | null; }
 class GameDto { @IsUUID() gameId!: string; }
 class ResourceDto {
@@ -67,6 +73,12 @@ export class StoriesController {
   addFile(@Param('id', Id()) id: string, @Body() d: FileDto, @Req() req: any) {
     const f = this.chunks.take(req.ctx.userId, d.uploadId);
     return this.db.withContext(req.ctx, () => this.svc.addFile(id, f, d)).finally(() => f.done());
+  }
+  /** A whole story CD (zipped folder, sent in pieces first): every story SWF becomes a draft story. */
+  @Roles(...PUBLISHER_STAFF) @ManualTx() @Post('publishing/stories-import')
+  importZip(@Body() d: ImportDto, @Req() req: any) {
+    const f = this.chunks.take(req.ctx.userId, d.uploadId);
+    return this.db.withContext(req.ctx, () => this.svc.importZip(f, d)).finally(() => f.done());
   }
   @Roles(...PUBLISHER_STAFF) @ManualTx() @Put('publishing/stories/:id/cover')
   cover(@Param('id', Id()) id: string, @Body() d: CoverDto, @Req() req: any) {

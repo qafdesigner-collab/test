@@ -1,3 +1,17 @@
+# What's new in Knowledge Gate 1.5.10
+
+## 📦 Upload a whole story CD at once
+Story Library → **Upload many (zip)** turns a zipped story CD (or any folder of SWF stories) into draft stories in one step.
+
+- **Every story SWF becomes a story.** The CD's menu (a SWF that opens other SWFs) and small buttons or loaders are skipped, and the report says why.
+- **Its files come with it.** Files with the same name next to a story (an MP3, a PDF worksheet) become its resources; a same-name picture becomes its cover.
+- **Titles from file names.** `03_Duck_and_the_rain.swf` becomes "Duck and the rain"; the top folder name (for example "Readers CD 1") becomes a tag, so each CD stays together.
+- **Exact titles, if you want them.** Put a `stories.csv` in the zip with the columns `file,title,language,level,summary,tags`. Then only the files listed there are imported.
+- **Checked before anyone sees it.** Imported stories are drafts. Open each one, check the title and cover, then publish it and choose the schools and grades.
+- If a story SWF loads other files from the CD (music, a second SWF), the report warns you so you can check that it plays.
+
+**How to zip a CD on Windows:** copy only the stories (for example `robocopy E:\Readers\CD C:\stories-swf *.swf *.mp3 *.pdf *.jpg *.png /S`), then right-click the folder → Send to → Compressed (zipped) folder. Zips up to 2 GB upload in pieces and continue if the connection drops.
+
 # What's new in Knowledge Gate 1.5.9
 
 ## 📚 Story library

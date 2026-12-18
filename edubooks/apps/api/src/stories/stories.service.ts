@@ -7,6 +7,11 @@ import { AccessService } from '../lms/access.service';
 import { AssetsService, UploadedTemp } from '../storage/assets.service';
 import { shrinkCover } from '../covers/covers.controller';
 import { extOf, FILE_TYPES } from '../storage/file-types';
+import * as path from 'path';
+import { randomBytes } from 'crypto';
+import { appTmp } from '../common/tmp';
+import { safeUnzip } from '../flipbook/safe-unzip';
+import { findStories } from './story-import';
 
 export interface StoryInput {
   title?: string; summary?: string; language?: string; level?: string; tags?: string[]; emoji?: string; color?: string;
@@ -228,6 +233,38 @@ export class StoriesService {
     }
     await this.audit.log('stories.access', 'story', id, `“${s.title}”: ${d.allSchools ? 'given to all schools' : `given to ${seen.size} school(s)`}`);
     return this.get(id);
+  }
+
+  /**
+   * A whole story CD at once (a zip of its folders): every story SWF becomes a draft story, with the files of the
+   * same name beside it as its resources (audio, PDF…) and a picture of the same name as its cover.
+   * A stories.csv in the zip (file, title, language, level, summary, tags) names the stories exactly.
+   */
+  async importZip(zip: UploadedTemp, d: { language?: string; level?: string; tags?: string[] }) {
+    const dir = path.join(appTmp('story-import'), randomBytes(8).toString('hex'));
+    try {
+      if (extOf(zip.originalname) !== 'zip') throw new BadRequestException('Choose a .zip file (the CD folder, zipped).');
+      const allow = (n: string) => !!FILE_TYPES[extOf(n)] || /\.csv$/i.test(n);
+      const { files } = await safeUnzip(zip.path, dir, { maxFiles: 20000, maxBytes: 8 * 1024 ** 3, allow });
+      const found = findStories(dir, files.map((f) => f.path));
+      if (!found.stories.length) throw new BadRequestException(`No story SWF files were found in the zip${found.skipped.length ? ` (${found.skipped.length} SWF files looked like menus or buttons)` : ''}.`);
+      const created: { id: string; title: string; file: string; resources: number; needs: string[] }[] = [];
+      const colors = ['#fef3c7', '#dbeafe', '#dcfce7', '#fce7f3', '#e0e7ff', '#ffedd5', '#ccfbf1', '#f3e8ff'];
+      const copy = (rel: string) => { const p = path.join(dir, ...rel.split('/')); const tmp = `${p}.${randomBytes(4).toString('hex')}`; fs.copyFileSync(p, tmp); return { path: tmp, originalname: path.posix.basename(rel), size: fs.statSync(tmp).size }; };
+      for (const [i, st] of found.stories.entries()) {
+        const tags = [...new Set([...(d.tags ?? []), ...(st.tags ?? []), ...(st.top ? [st.top.replace(/[_-]+/g, ' ').trim()] : [])])];
+        const s = await this.create({ title: st.title, language: st.language ?? d.language ?? 'English', level: st.level ?? d.level ?? '', summary: st.summary ?? '', tags, color: colors[i % colors.length], emoji: '📖' });
+        await this.addFile(s.id, copy(st.file), { main: true });
+        for (const r of st.resources) await this.addFile(s.id, copy(r), {});
+        if (st.cover) await this.setCover(s.id, copy(st.cover)).catch(() => undefined);
+        created.push({ id: s.id, title: st.title, file: st.file, resources: st.resources.length, needs: st.needs });
+      }
+      await this.audit.log('stories.import', 'story', created[0].id, `Imported ${created.length} stories from “${zip.originalname}”`);
+      return { created, skipped: found.skipped };
+    } finally {
+      fs.promises.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      fs.promises.rm(zip.path, { force: true }).catch(() => undefined);
+    }
   }
 
   // ===================== school admin =====================
