@@ -121,6 +121,12 @@
     });
   }
 
+  // UAE numbers (971 + 9 digits) are shown as "+971 56 897 3788"; others as "+<digits>"
+  function formatPhone(d) {
+    var m = /^971(\d{2})(\d{3})(\d{4})$/.exec(d);
+    return m ? "+971 " + m[1] + " " + m[2] + " " + m[3] : "+" + d;
+  }
+
   function renderContact() {
     var wrap = $("#contactCards");
     if (!wrap) return;
@@ -134,7 +140,7 @@
       wrap.appendChild(el("a", { class: "contact-card", href: "mailto:" + email }, [
         icon("i-mail", "contact-icon"),
         el("span", { class: "contact-label", "data-i18n": "contact.email" }),
-        el("span", { class: "contact-value", text: email })
+        el("span", { class: "contact-value", dir: "ltr", text: email })
       ]));
     } else {
       wrap.appendChild(pendingCard("i-mail", "contact.email"));
@@ -146,7 +152,7 @@
       wrap.appendChild(el("a", { class: "contact-card", href: "https://wa.me/" + wa + msg, target: "_blank", rel: "noopener" }, [
         icon("i-chat", "contact-icon"),
         el("span", { class: "contact-label", "data-i18n": "contact.whatsapp" }),
-        el("span", { class: "contact-value", text: "+" + wa }),
+        el("span", { class: "contact-value", dir: "ltr", text: formatPhone(wa) }),
         el("span", { class: "contact-sub", "data-i18n": "contact.whatsappSub" })
       ]));
     } else {

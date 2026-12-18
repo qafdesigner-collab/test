@@ -17,8 +17,8 @@ Everything below is required before public launch. Each item names the file or s
 
 - [ ] **Official Deliveroo restaurant URL** → `config.js › deliverooUrl`
       (until then, Order buttons open deliveroo.ae)
-- [ ] **Official email address** → `config.js › contact.email`
-- [ ] **Official Dubai WhatsApp / customer-care number** → `config.js › contact.whatsapp`
+- [x] **Official email address:** hello@yamachiki.ae (website 1, `config.js › contact.email`)
+- [x] **Official Dubai WhatsApp / customer-care number:** +971 56 897 3788 (website 1, `config.js › contact.whatsapp`)
 - [ ] Talabat / Careem / Noon / Keeta listing URLs when each goes live → `config.js › partners`
 - [ ] Social media URLs (Instagram, TikTok, Facebook, X), if any → `config.js › social`
 - [ ] **Official domain** → `config.js › domain`, `robots.txt`, `sitemap.xml`, canonical + OG tags in `index.html`

@@ -62,6 +62,8 @@
       "addressCountry": "AE"
     },
     "areaServed": { "@type": "City", "name": "Dubai" },
+    "telephone": "+971568973788",
+    "email": "hello@yamachiki.ae",
     "founder": { "@type": "Person", "name": "Yama-san" }
   }
   </script>
@@ -370,17 +372,18 @@
         </div>
         <h3 class="contact-reach" data-reveal data-i18n="contact.reach">Reach Us Directly</h3>
         <div class="contact-cards" id="contactCards" data-reveal>
-          <!-- Rendered from assets/js/config.js (email / WhatsApp). Status cards shown until details are supplied. -->
-          <div class="contact-card is-pending">
+          <!-- Rendered from assets/js/config.js (email / WhatsApp); this markup is the no-JavaScript fallback. -->
+          <a class="contact-card" href="mailto:hello@yamachiki.ae">
             <svg class="contact-icon" aria-hidden="true"><use href="#i-mail"/></svg>
             <span class="contact-label" data-i18n="contact.email">Email Us</span>
-            <span class="contact-value" data-i18n="contact.pending">Details coming soon</span>
-          </div>
-          <div class="contact-card is-pending">
+            <span class="contact-value" dir="ltr">hello@yamachiki.ae</span>
+          </a>
+          <a class="contact-card" href="https://wa.me/971568973788?text=Hello%20YamaChiki!" target="_blank" rel="noopener">
             <svg class="contact-icon" aria-hidden="true"><use href="#i-chat"/></svg>
             <span class="contact-label" data-i18n="contact.whatsapp">Chat on WhatsApp</span>
-            <span class="contact-value" data-i18n="contact.pending">Details coming soon</span>
-          </div>
+            <span class="contact-value" dir="ltr">+971 56 897 3788</span>
+            <span class="contact-sub" data-i18n="contact.whatsappSub">WhatsApp / Customer Care</span>
+          </a>
         </div>
       </div>
     </section>

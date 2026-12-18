@@ -37,11 +37,11 @@ window.YC_CONFIG = {
   ],
 
   contact: {
-    /* TODO(client): official email, e.g. "hello@example.ae" */
-    email: "",
-    /* TODO(client): official Dubai WhatsApp number in international format,
-       digits only, no "+" or spaces, e.g. "9715XXXXXXXX" */
-    whatsapp: "",
+    /* Official email */
+    email: "hello@yamachiki.ae",
+    /* Official Dubai WhatsApp / customer-care number, international format
+       (digits only, no "+" or spaces). Shown on the site as +971 56 897 3788. */
+    whatsapp: "971568973788",
     /* Optional pre-filled WhatsApp message */
     whatsappMessage: "Hello YamaChiki!"
   },
