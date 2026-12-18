@@ -55,4 +55,32 @@ describe('School service agreement (UAE)', () => {
     // school admins cannot change the settings
     await principal.put('/api/agreement/settings').send({ required: false }).expect(403);
   });
+
+  it('the super admin can edit the whole text; schools see it with their own details', async () => {
+    const principal = await login(app, 'principal', 'School@12345', 'SUN01');
+    const admin = await login(app, 'admin', 'Admin@12345');
+    let st = (await admin.get('/api/agreement/settings').expect(200)).body;
+    expect(st.edited).toBe(false);
+    expect(st.editable[0].paragraphs[0]).toMatch(/\{\{school\}\}/);
+    const custom = [
+      { title: '1. Parties', paragraphs: ['This agreement is between us and {{school}}, of {{schoolAddress}}.', 'Notices go to {{schoolEmail}}.'] },
+      { title: '2. Law', paragraphs: ['The laws of the Emirate of {{emirate}} apply.'] },
+    ];
+    const before = st.version;
+    st = (await admin.put('/api/agreement/settings').send({ custom, required: true }).expect(200)).body;
+    expect(st.edited).toBe(true); expect(st.version).not.toBe(before);
+    const a = (await principal.get('/api/agreement').expect(200)).body;
+    expect(a.sections.map((x: any) => x.title)).toEqual(['1. Parties', '2. Law']);
+    expect(a.sections[0].paragraphs[0]).toMatch(/^This agreement is between us and Sunrise Grammar School/);
+    expect(a.sections[0].paragraphs[0]).not.toMatch(/\{\{/);
+    expect(a.sections[1].paragraphs[0]).toMatch(/Emirate of Abu Dhabi/); // set in the first test
+    expect(a.signed).toBe(false);
+    const ok = (await principal.post('/api/agreement/accept').send({ signerName: 'Sara Ahmed', signerTitle: 'Principal', version: a.version, confirm: [true, true, true, true] }).expect(201)).body;
+    expect((await principal.get(`/api/agreement/records/${ok.id}`).expect(200)).body.body).toMatch(/This agreement is between us and Sunrise Grammar School/);
+    // an empty text is refused; reset goes back to the standard text as a new version
+    await admin.put('/api/agreement/settings').send({ custom: [{ title: '1. Empty', paragraphs: ['  '] }] }).expect(400);
+    st = (await admin.put('/api/agreement/settings').send({ reset: true }).expect(200)).body;
+    expect(st.edited).toBe(false); expect(st.sections.length).toBeGreaterThanOrEqual(20);
+    expect((await principal.get('/api/agreement').expect(200)).body.signed).toBe(false);
+  });
 });

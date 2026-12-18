@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { api, downloadCsv } from '@/lib/api';
 import { Badge, Button, Card, Dialog, Field, Input, PageLoader, cn } from '@/components/ui';
 import { useToast } from '@/components/ui/toast';
@@ -47,7 +47,7 @@ export default function AdminAgreement() {
         <div className="grid gap-3 md:grid-cols-2">
           <Field label="Emirate (governing law and courts)"><select className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm" value={f.emirate} onChange={(e) => setF({ ...f, emirate: e.target.value })}>
             {d.emirates.map((x: string) => <option key={x}>{x}</option>)}</select></Field>
-          <Field label="Disputes are decided by"><select className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm" value={f.courts} onChange={(e) => setF({ ...f, courts: e.target.value })}>
+          <Field label="Disputes are decided by" hint={d.edited ? 'You edited the text: change the courts in clause 19 of the text below' : undefined}><select disabled={d.edited} className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm" value={f.courts} onChange={(e) => setF({ ...f, courts: e.target.value })}>
             {Object.entries(COURTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
         </div>
         <Field label="Additional terms (optional)" hint="Added as clause 21. Leave an empty line between paragraphs.">
@@ -55,6 +55,7 @@ export default function AdminAgreement() {
         {textChange && <p className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900">Saving these changes makes version <b>{d.version.replace(/\d+$/, (n: string) => String(Number(n) + 1))}</b>; every school will be asked to accept it again.</p>}
         <div className="flex justify-end"><Button loading={busy} onClick={save}>Save</Button></div>
       </Card>
+      <TextEditor d={d} />
       <Card className="space-y-3 p-5">
         <div className="flex flex-wrap items-center gap-2"><h2 className="mr-auto font-semibold text-slate-900">Schools</h2><Button size="sm" variant="ghost" onClick={csv}>Download CSV</Button></div>
         <div className="flex flex-wrap gap-1.5">{['ALL', 'SIGNED', 'PENDING', 'OLD', 'DEMO'].map((k) => (
@@ -72,5 +73,59 @@ export default function AdminAgreement() {
         <div className="max-h-[70vh] overflow-y-auto pr-1"><AgreementDoc title={d.title} version={d.version} sections={d.sections} /></div>
       </Dialog>
     </div>
+  );
+}
+
+type Sec = { title: string; body: string };
+const toForm = (x: any[]): Sec[] => x.map((v) => ({ title: v.title, body: v.paragraphs.join('\n\n') }));
+
+/** Edit the whole agreement: every clause's heading and text, add, move or remove clauses, or go back to the standard text. */
+function TextEditor({ d }: { d: any }) {
+  const qc = useQueryClient(); const toast = useToast();
+  const [open, setOpen] = useState(false); const [secs, setSecs] = useState<Sec[]>(() => toForm(d.editable)); const [busy, setBusy] = useState(false);
+  useEffect(() => { setSecs(toForm(d.editable)); }, [d.editable]);
+  const set = (i: number, v: Partial<Sec>) => setSecs(secs.map((x, j) => (j === i ? { ...x, ...v } : x)));
+  const move = (i: number, by: number) => { const n = [...secs]; const [x] = n.splice(i, 1); n.splice(i + by, 0, x); setSecs(n); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ['agreementSettings'] }); qc.invalidateQueries({ queryKey: ['agreementSchools'] }); };
+  const save = async () => {
+    if (!confirm('Save the edited agreement? It becomes a new version, and every school’s administrator will be asked to accept it again.')) return;
+    setBusy(true);
+    try { await api.put('/agreement/settings', { custom: secs.map((x) => ({ title: x.title, paragraphs: x.body.split(/\n\s*\n/) })) }); toast('Agreement saved — new version'); refresh(); }
+    catch (e: any) { toast(e.message, 'err'); } finally { setBusy(false); }
+  };
+  const reset = async () => {
+    if (!confirm('Go back to the standard UAE text? Your edits are removed, and schools will be asked to accept again.')) return;
+    setBusy(true);
+    try { await api.put('/agreement/settings', { reset: true }); toast('Back to the standard text'); refresh(); } catch (e: any) { toast(e.message, 'err'); } finally { setBusy(false); }
+  };
+  if (!open) return (
+    <Card className="flex flex-wrap items-center gap-3 p-5">
+      <div className="min-w-0 flex-1"><h2 className="font-semibold text-slate-900">Agreement text</h2>
+        <p className="text-sm text-slate-500">{d.edited ? 'You are using your own edited text.' : 'You are using the standard UAE text.'} You can change any clause, add new ones or remove them.</p></div>
+      <Button variant="secondary" onClick={() => setOpen(true)}><Pencil className="size-4" />Edit the text</Button>
+    </Card>);
+  return (
+    <Card className="space-y-4 p-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="mr-auto font-semibold text-slate-900">Edit the agreement text</h2>
+        {d.edited && <Button size="sm" variant="ghost" loading={busy} onClick={reset}><RotateCcw className="size-4" />Back to the standard text</Button>}
+        <Button size="sm" variant="ghost" onClick={() => { setSecs(toForm(d.editable)); setOpen(false); }}>Close</Button>
+      </div>
+      <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">Leave an empty line between paragraphs. These words are filled in for each school: {d.placeholders.map((x: string) => <code key={x} className="mx-0.5 rounded bg-white px-1.5 py-0.5 font-mono text-xs ring-1 ring-slate-200">{x}</code>)}. Your company’s details are already written in — change them here or in Company &amp; Currency.</p>
+      <div className="space-y-3">{secs.map((x, i) => (
+        <div key={i} className="space-y-2 rounded-xl border border-slate-200 p-3">
+          <div className="flex items-center gap-1.5">
+            <Input value={x.title} onChange={(e) => set(i, { title: e.target.value })} className="font-semibold" aria-label="Clause heading" />
+            <Button size="sm" variant="ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up"><ArrowUp className="size-4" /></Button>
+            <Button size="sm" variant="ghost" disabled={i === secs.length - 1} onClick={() => move(i, 1)} aria-label="Move down"><ArrowDown className="size-4" /></Button>
+            <Button size="sm" variant="ghost" className="text-red-600" onClick={() => confirm(`Remove “${x.title}”?`) && setSecs(secs.filter((_, j) => j !== i))} aria-label="Remove clause"><Trash2 className="size-4" /></Button>
+          </div>
+          <textarea className="min-h-32 w-full rounded-lg border border-slate-300 p-3 text-sm leading-relaxed" value={x.body} onChange={(e) => set(i, { body: e.target.value })} aria-label={`Text of ${x.title}`} />
+        </div>))}</div>
+      <div className="flex flex-wrap justify-between gap-2">
+        <Button variant="secondary" onClick={() => setSecs([...secs, { title: `${secs.length + 1}. New clause`, body: '' }])}><Plus className="size-4" />Add a clause</Button>
+        <Button loading={busy} onClick={save}>Save the agreement</Button>
+      </div>
+    </Card>
   );
 }

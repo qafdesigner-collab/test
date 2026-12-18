@@ -122,3 +122,22 @@ export const CONFIRMATIONS = [
 export function agreementText(title: string, sections: Section[]) {
   return [title, '', ...sections.flatMap((s) => [s.title, ...s.paragraphs, ''])].join('\n');
 }
+
+/** Words in an edited agreement that are filled in for each school. */
+export const PLACEHOLDERS = ['{{school}}', '{{schoolAddress}}', '{{schoolEmail}}', '{{emirate}}'];
+
+/** The standard text as a starting point for editing: the company's details written in, the school's left as placeholders. */
+export function editableTemplate(p: AgreementParties): Section[] {
+  return agreementSections({ ...p, school: '{{school}}', schoolAddress: '{{schoolAddress}}', schoolEmail: '{{schoolEmail}}', emirate: '{{emirate}}' });
+}
+
+/** An edited agreement with the school's details filled in (an empty address or e-mail reads naturally). */
+export function fillTemplate(sections: Section[], p: Pick<AgreementParties, 'school' | 'schoolAddress' | 'schoolEmail' | 'emirate'>): Section[] {
+  const fill = (t: string) => t
+    .replace(/,? of \{\{schoolAddress\}\}/g, p.schoolAddress ? `, of ${p.schoolAddress}` : '')
+    .replace(/\{\{schoolAddress\}\}/g, p.schoolAddress || 'the School’s address')
+    .replace(/\{\{schoolEmail\}\}/g, p.schoolEmail || 'the e-mail address of its administrator')
+    .replace(/\{\{school\}\}/g, p.school)
+    .replace(/\{\{emirate\}\}/g, p.emirate);
+  return sections.map((s) => ({ title: fill(s.title), paragraphs: s.paragraphs.map(fill) }));
+}

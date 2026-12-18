@@ -1,3 +1,11 @@
+# What's new in Knowledge Gate 1.5.8
+
+## ✏️ Edit the whole school agreement
+**Admin → School agreement → Edit the text**: change any clause's heading and text, add new clauses, move them up or down, or remove them.
+- Your company's details are already written in. The school's name, address and e-mail and the emirate are filled in for each school with `{{school}}`, `{{schoolAddress}}`, `{{schoolEmail}}` and `{{emirate}}`.
+- Saving makes a new version, and every school's administrator is asked to accept it again. Signed copies of earlier versions stay exactly as they were signed.
+- **Back to the standard text** brings back the standard UAE agreement at any time.
+
 # What's new in Knowledge Gate 1.5.7
 
 ## 📜 School agreement under UAE law

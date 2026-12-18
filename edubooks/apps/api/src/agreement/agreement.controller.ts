@@ -1,12 +1,13 @@
 import { BadRequestException, Body, Controller, Get, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
 import { createHash } from 'crypto';
 import { sql } from 'drizzle-orm';
 import { Roles } from '../common/decorators';
 import { DbService } from '../db/db.service';
 import { AuditService } from '../audit/audit.service';
-import { AGREEMENT_BASE_VERSION, AgreementParties, CONFIRMATIONS, EMIRATES, agreementSections, agreementText } from './uae-agreement';
+import { AGREEMENT_BASE_VERSION, AgreementParties, CONFIRMATIONS, EMIRATES, PLACEHOLDERS, Section, agreementSections, agreementText, editableTemplate, fillTemplate } from './uae-agreement';
 
 const TITLE = 'School Service Agreement';
 
@@ -16,7 +17,14 @@ class AcceptDto {
   @IsString() @MaxLength(40) version!: string;
   @IsArray() @ArrayMinSize(CONFIRMATIONS.length) @ArrayMaxSize(CONFIRMATIONS.length) @IsBoolean({ each: true }) confirm!: boolean[];
 }
+class SectionDto {
+  @IsString() @MinLength(1) @MaxLength(200) title!: string;
+  @IsArray() @ArrayMaxSize(40) @IsString({ each: true }) @MaxLength(6000, { each: true }) paragraphs!: string[];
+}
 class SettingsDto {
+  /** The whole edited text; null goes back to the standard UAE text. */
+  @IsOptional() @IsArray() @ArrayMaxSize(80) @ValidateNested({ each: true }) @Type(() => SectionDto) custom?: SectionDto[] | null;
+  @IsOptional() @IsBoolean() reset?: boolean;
   @IsOptional() @IsBoolean() required?: boolean;
   @IsOptional() @IsIn(EMIRATES) emirate?: string;
   @IsOptional() @IsIn(['ONSHORE', 'DIFC', 'ADGM']) courts?: 'ONSHORE' | 'DIFC' | 'ADGM';
@@ -38,7 +46,7 @@ export class AgreementController {
   private async settings() {
     const [s] = await this.rows(sql`SELECT * FROM agreement_settings WHERE publisher_id = ${this.db.ctx.publisherId}`);
     return { required: s?.required ?? true, emirate: s?.emirate ?? 'Dubai', courts: (s?.courts ?? 'ONSHORE') as AgreementParties['courts'], extra: s?.extra ?? '',
-      revision: s?.revision ?? 1, updatedAt: s?.updated_at ?? null };
+      revision: s?.revision ?? 1, updatedAt: s?.updated_at ?? null, custom: (Array.isArray(s?.custom) && s.custom.length ? s.custom : null) as Section[] | null };
   }
   private version(rev: number) { return `${AGREEMENT_BASE_VERSION}.${rev}`; }
 
@@ -54,9 +62,9 @@ export class AgreementController {
       school: s?.name ?? '[School name]', schoolAddress: join(s?.address, s?.city), schoolEmail: (s?.email ?? '').trim(),
       emirate: st.emirate, courts: st.courts,
     };
-    const sections = agreementSections(parties, st.extra);
+    const sections = st.custom ? [...fillTemplate(st.custom, parties), ...agreementSections(parties, st.extra).filter((x) => x.title.startsWith('21. '))] : agreementSections(parties, st.extra);
     const body = agreementText(TITLE, sections);
-    return { st, school: s, sections, body, hash: createHash('sha256').update(body).digest('hex'), version: this.version(st.revision) };
+    return { st, parties, school: s, sections, body, hash: createHash('sha256').update(body).digest('hex'), version: this.version(st.revision) };
   }
 
   /** The school admin: the agreement for this school, and whether the current version is signed. */
@@ -100,21 +108,26 @@ export class AgreementController {
   @Roles('PUBLISHER_ADMIN') @Get('settings')
   async getSettings() {
     const a = await this.build(null);
-    return { ...a.st, version: a.version, emirates: EMIRATES, title: TITLE, sections: a.sections, confirmations: CONFIRMATIONS };
+    // what the editor starts from: the saved edited text, or the standard text with the school's details as placeholders
+    const editable = a.st.custom ?? editableTemplate(a.parties);
+    return { ...a.st, edited: !!a.st.custom, editable, placeholders: PLACEHOLDERS, version: a.version, emirates: EMIRATES, title: TITLE, sections: a.sections, confirmations: CONFIRMATIONS };
   }
 
   @Roles('PUBLISHER_ADMIN') @Put('settings')
   async saveSettings(@Body() d: SettingsDto) {
     const cur = await this.settings();
-    const next = { required: d.required ?? cur.required, emirate: d.emirate ?? cur.emirate, courts: d.courts ?? cur.courts, extra: (d.extra ?? cur.extra).trim() };
-    const textChanged = next.emirate !== cur.emirate || next.courts !== cur.courts || next.extra !== cur.extra.trim();
+    const clean = (x: SectionDto[]) => x.map((v) => ({ title: v.title.trim(), paragraphs: v.paragraphs.map((t) => t.trim()).filter(Boolean) })).filter((v) => v.title);
+    const custom = d.reset ? null : d.custom !== undefined ? (d.custom && d.custom.length ? clean(d.custom) : null) : cur.custom;
+    if (custom && !custom.some((v) => v.paragraphs.length)) throw new BadRequestException('The agreement needs some text.');
+    const next = { required: d.required ?? cur.required, emirate: d.emirate ?? cur.emirate, courts: d.courts ?? cur.courts, extra: (d.extra ?? cur.extra).trim(), custom };
+    const textChanged = next.emirate !== cur.emirate || next.courts !== cur.courts || next.extra !== cur.extra.trim() || JSON.stringify(custom) !== JSON.stringify(cur.custom);
     const revision = cur.revision + (textChanged ? 1 : 0);
-    await this.db.q.execute(sql`INSERT INTO agreement_settings (publisher_id, required, emirate, courts, extra, revision, updated_by)
-      VALUES (${this.db.ctx.publisherId}, ${next.required}, ${next.emirate}, ${next.courts}, ${next.extra}, ${revision}, ${this.db.ctx.userId})
-      ON CONFLICT (publisher_id) DO UPDATE SET required = EXCLUDED.required, emirate = EXCLUDED.emirate, courts = EXCLUDED.courts, extra = EXCLUDED.extra,
+    await this.db.q.execute(sql`INSERT INTO agreement_settings (publisher_id, required, emirate, courts, extra, custom, revision, updated_by)
+      VALUES (${this.db.ctx.publisherId}, ${next.required}, ${next.emirate}, ${next.courts}, ${next.extra}, ${custom ? JSON.stringify(custom) : null}::jsonb, ${revision}, ${this.db.ctx.userId})
+      ON CONFLICT (publisher_id) DO UPDATE SET required = EXCLUDED.required, emirate = EXCLUDED.emirate, courts = EXCLUDED.courts, extra = EXCLUDED.extra, custom = EXCLUDED.custom,
         revision = EXCLUDED.revision, updated_by = EXCLUDED.updated_by, updated_at = now()`);
     await this.audit.log('agreement.settings', 'publisher', this.db.ctx.publisherId,
-      `${textChanged ? `New agreement version ${this.version(revision)} — schools must accept it again` : 'Agreement settings saved'} (${next.required ? 'required' : 'not required'}, ${next.emirate}, ${next.courts})`);
+      `${textChanged ? `New agreement version ${this.version(revision)} — schools must accept it again` : 'Agreement settings saved'} (${next.required ? 'required' : 'not required'}, ${next.emirate}, ${next.courts}${custom ? ', edited text' : ''})`);
     return this.getSettings();
   }
 
