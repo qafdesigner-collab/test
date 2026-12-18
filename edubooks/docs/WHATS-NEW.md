@@ -1,3 +1,10 @@
+# What's new in Knowledge Gate 1.5.6
+
+## 🖥️ Clearer model list for your own Ollama server
+- In **Admin → AI → Own AI server (Ollama) → Download a new model**, models already on the server are no longer hidden: they show **✓ Installed** (and **in use** for the one the LMS uses).
+- **gemma3:4b** is now the recommended model for a normal VPS without a graphics card (8–16 GB memory): good in many languages and its licence allows commercial use.
+- Models whose licence does not allow commercial use (qwen2.5:3b, aya-expanse) now say so.
+
 # What's new in Knowledge Gate 1.5.5
 
 ## 🖥️ Update your own Ollama AI from the LMS

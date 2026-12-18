@@ -408,7 +408,7 @@ function OllamaCard({ d }: { d: any }) {
           <div className="flex flex-wrap items-center gap-2"><b className="mr-auto text-slate-800">Models on this server ({data.models.length})</b>
             {data.models.length > 0 && <Button size="sm" variant="secondary" loading={busy === 'update-all:'} onClick={() => act('update-all', {}, 'Checking every model for a newer version…')}>⬆️ Update all models</Button>}</div>
           {data.main && data.inUse && !data.models.some((m: any) => m.name === data.inUse) && <p className="rounded-lg bg-red-50 p-3 text-red-700">⚠️ The LMS is set to use <b className="font-mono">{data.inUse}</b>, but it is not on this server, so the AI cannot answer. Download it below, or press <b>Use this</b> on a model that is here.</p>}
-          {data.models.length === 0 && <p className="rounded-lg bg-white p-3 text-slate-600">No models yet. Download one below — <b>qwen2.5:7b-instruct</b> is a good start.</p>}
+          {data.models.length === 0 && <p className="rounded-lg bg-white p-3 text-slate-600">No models yet. Download one below — <b>gemma3:4b</b> is a good start.</p>}
           <div className="divide-y divide-slate-100 overflow-hidden rounded-lg bg-white ring-1 ring-slate-200">
             {data.models.map((m: any) => (
               <div key={m.name} className="flex flex-wrap items-center gap-2 p-3">
@@ -434,11 +434,14 @@ function OllamaCard({ d }: { d: any }) {
       {data?.reachable && (
         <div className="space-y-2 rounded-lg bg-white p-3 ring-1 ring-slate-200">
           <b className="text-slate-800">Download a new model</b>
-          <div className="flex flex-wrap gap-2"><Input className="min-w-[12rem] flex-1 font-mono" value={name} onChange={(e) => setName(e.target.value.trim())} placeholder="e.g. qwen2.5:7b-instruct" />
+          <div className="flex flex-wrap gap-2"><Input className="min-w-[12rem] flex-1 font-mono" value={name} onChange={(e) => setName(e.target.value.trim())} placeholder="e.g. gemma3:4b" />
             <Button disabled={!name} loading={busy === `pull:${name}`} onClick={() => act('pull', { model: name }).then(() => setName(''))}>Download</Button></div>
-          <div className="grid gap-1.5 sm:grid-cols-2">{data.suggestions.filter((s: any) => !data.models.some((m: any) => m.name === s.model)).map((s: any) => (
-            <button key={s.model} type="button" onClick={() => setName(s.model)} className={cn('rounded-lg p-2 text-left ring-1 hover:bg-violet-50', name === s.model ? 'ring-violet-400' : 'ring-slate-200')}>
-              <b className="font-mono text-xs text-slate-900">{s.model}</b> <span className="text-xs text-slate-500">· {s.size}</span><span className="block text-xs text-slate-500">{s.note}</span></button>))}</div>
+          <div className="grid gap-1.5 sm:grid-cols-2">{data.suggestions.map((s: any, i: number) => { const have = data.models.some((m: any) => m.name === s.model); return (
+            <button key={s.model} type="button" disabled={have} onClick={() => setName(s.model)} className={cn('rounded-lg p-2 text-left ring-1', have ? 'bg-emerald-50/60 ring-emerald-200' : 'hover:bg-violet-50', name === s.model ? 'ring-violet-400' : !have && 'ring-slate-200')}>
+              <b className="font-mono text-xs text-slate-900">{s.model}</b> <span className="text-xs text-slate-500">· {s.size}</span>
+              {i === 0 && <span className="ml-1 rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">Recommended</span>}
+              {have && <span className="ml-1 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">✓ Installed{data.inUse === s.model ? ' · in use' : ''}</span>}
+              <span className="block text-xs text-slate-500">{s.note}</span></button>); })}</div>
           <p className="text-xs text-slate-500">Any model from ollama.com/library can be typed. The computer needs enough free disk space and memory for it.</p>
         </div>)}
     </div>

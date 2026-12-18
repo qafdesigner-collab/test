@@ -21,14 +21,14 @@ class ModelDto extends ServerDto { @IsString() @Matches(MODEL, { message: 'Type 
 
 /** Models that run on a normal computer and handle English, Urdu, Arabic and French reasonably. */
 export const OLLAMA_SUGGESTIONS = [
-  { model: 'qwen2.5:7b-instruct', size: '4.7 GB', note: 'Recommended — good in many languages, needs about 8 GB of memory' },
-  { model: 'qwen2.5:3b', size: '1.9 GB', note: 'Small and fast, for a computer with little memory' },
-  { model: 'gemma3:4b', size: '3.3 GB', note: 'Google’s small model, many languages' },
-  { model: 'gemma3:12b', size: '8.1 GB', note: 'Better answers, needs a strong computer (16 GB+)' },
-  { model: 'llama3.2:3b', size: '2.0 GB', note: 'Meta’s small model, mostly English' },
+  { model: 'gemma3:4b', size: '3.3 GB', note: 'Recommended for a normal VPS (no graphics card, 8–16 GB memory) — many languages, commercial use allowed' },
+  { model: 'qwen2.5:7b-instruct', size: '4.7 GB', note: 'Better answers in many languages, but about 2× slower; needs about 8 GB of free memory' },
+  { model: 'llama3.2:3b', size: '2.0 GB', note: 'Meta’s small model, fast, mostly English' },
+  { model: 'gemma3:12b', size: '8.1 GB', note: 'Better answers, needs a strong computer (16 GB+ free memory, best with a graphics card)' },
   { model: 'llama3.1:8b', size: '4.9 GB', note: 'Meta’s model, good English' },
-  { model: 'aya-expanse:8b', size: '5.1 GB', note: 'Made for 23 languages (Arabic, Hindi, French …)' },
+  { model: 'aya-expanse:8b', size: '5.1 GB', note: 'Made for 23 languages (Arabic, Hindi, French …); its licence is for non-commercial use' },
   { model: 'mistral:7b', size: '4.1 GB', note: 'Good English and French' },
+  { model: 'qwen2.5:3b', size: '1.9 GB', note: 'Small and fast, but its licence does not allow commercial use' },
 ];
 
 type Pull = { url: string; model: string; state: 'waiting' | 'running' | 'done' | 'failed' | 'cancelled'; status: string; total: number; completed: number;
