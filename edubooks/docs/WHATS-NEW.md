@@ -1,3 +1,15 @@
+# What's new in Knowledge Gate 1.5.12
+
+## 📱 Story apps: a CD made into an app stays one story
+Some story CDs come as a desktop app (an Adobe AIR folder such as `The Tempest Fiction.app`, with a `META-INF` folder inside). Upload its zip with Story Library → **Upload many (zip)** and it becomes **one** story instead of dozens of pieces:
+- **Your logo on the opening screen.** The app's own logo animation is replaced by an opening screen with your logo (from Settings → Branding), "Knowledge Gate presents", the story's cover and title, and a **Start reading** button. Without a logo the platform name is shown.
+- **It opens on its first page**, and readers go through it page by page with **Back** and **Next**, or jump to a page from the list ("Page 8", "Page 8 · activity", "Workbook", "The end"). The arrow keys work too.
+- **Pages in reading order.** Pages are ordered by number (p4_1, p4_2 … p8, then its activity 8 …). The opening comes first, then the workbook and the end.
+- **Its own name and icon.** The title and the cover come from the app itself.
+- **Made for the desktop, left out.** The app's own first screen (for example a barcode or activation check that needs the internet) is not used. Who may open the story is decided by the Story Library: schools, grades and classes, as for every story.
+- Reading progress follows the pages a student reaches.
+- Deleting the story also removes its stored files.
+
 # What's new in Knowledge Gate 1.5.11
 
 ## 📦 Story zips: one story with its resources per zip, many zips at once

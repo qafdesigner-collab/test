@@ -779,7 +779,9 @@ export const studentBadges = pgTable('student_badges', {
 export const flipbooks = pgTable('flipbooks', {
   id: id(),
   publisherId: uuid('publisher_id').notNull().references(() => publishers.id),
-  componentId: uuid('component_id').notNull().references(() => bookComponents.id, { onDelete: 'cascade' }),
+  /** the book part it belongs to — or, for a story that is a whole app / CD package, the story (story_id) */
+  componentId: uuid('component_id').references(() => bookComponents.id, { onDelete: 'cascade' }),
+  storyId: uuid('story_id'),
   kind: text('kind').notNull().$type<'HTML' | 'SWF'>(),
   storagePrefix: text('storage_prefix').notNull(),
   entry: text('entry').notNull(),

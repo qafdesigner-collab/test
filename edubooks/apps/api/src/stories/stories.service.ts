@@ -11,7 +11,8 @@ import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { appTmp } from '../common/tmp';
 import { safeUnzip } from '../flipbook/safe-unzip';
-import { findStories } from './story-import';
+import { findStories, storyPages } from './story-import';
+import { FlipbookService, FLIP_MIME } from '../flipbook/flipbook.service';
 
 export interface StoryInput {
   title?: string; summary?: string; language?: string; level?: string; tags?: string[]; emoji?: string; color?: string;
@@ -20,7 +21,7 @@ export interface StoryInput {
 export interface AccessInput { allSchools: boolean; gradeIds: string[]; schools: { schoolId: string; gradeIds: string[] }[] }
 
 /** The kinds of file a story itself can be (the extra resources can be any file the platform allows). */
-export const MAIN_EXTS = ['mp4', 'webm', 'swf', 'pdf', 'pptx', 'ppsx', 'mp3', 'm4a', 'html', 'htm'];
+export const MAIN_EXTS = ['mp4', 'webm', 'swf', 'pdf', 'pptx', 'ppsx', 'mp3', 'm4a', 'html', 'htm', 'app'];
 
 const uniq = (a?: string[]) => [...new Set((a ?? []).filter(Boolean))];
 const arr = (ids: string[]) => sql`ARRAY[${sql.join(ids.length ? ids.map((i) => sql`${i}::uuid`) : [sql`NULL::uuid`], sql`, `)}]::uuid[]`;
@@ -28,7 +29,8 @@ const uuidArr = (ids: string[]) => (ids.length ? arr(ids) : sql`'{}'::uuid[]`);
 
 @Injectable()
 export class StoriesService {
-  constructor(private readonly db: DbService, private readonly audit: AuditService, private readonly assets: AssetsService, private readonly access: AccessService) {}
+  constructor(private readonly db: DbService, private readonly audit: AuditService, private readonly assets: AssetsService, private readonly access: AccessService,
+    private readonly flip: FlipbookService) {}
   private get q() { return this.db.q; }
   private get ctx() { return this.db.ctx; }
   private rows<T = any>(s: SQL) { return this.q.execute(s).then((r) => r.rows as T[]); }
@@ -77,7 +79,7 @@ export class StoriesService {
     return sql`s.id, s.title, s.summary, s.language, s.level, s.tags, s.emoji, s.color, s.minutes, s.published, s.all_schools AS "allSchools", s.grade_ids AS "gradeIds",
       CASE WHEN s.cover_asset_id IS NOT NULL THEN '/api/stories/' || s.id || '/cover?v=' || left(s.cover_asset_id::text, 8) END AS "coverUrl",
       (SELECT count(*)::int FROM story_resources r WHERE r.story_id = s.id) AS resources,
-      (SELECT a.ext FROM story_resources r JOIN digital_assets a ON a.id = r.asset_id WHERE r.story_id = s.id AND r.is_main) AS "mainExt"`;
+      (SELECT COALESCE(a.ext, CASE WHEN r.package_id IS NOT NULL THEN 'app' END) FROM story_resources r LEFT JOIN digital_assets a ON a.id = r.asset_id WHERE r.story_id = s.id AND r.is_main) AS "mainExt"`;
   }
 
   // ===================== publisher library =====================
@@ -100,9 +102,10 @@ export class StoriesService {
     return s;
   }
   private resources(id: string, studentSide = false) {
-    return this.rows(sql`SELECT r.id, r.title, r.is_main AS "isMain", r.audience, r.sort, r.asset_id AS "assetId", r.game_id AS "gameId",
-        a.ext, a.size_bytes::bigint AS size, a.original_name AS "fileName", g.title AS "gameTitle", g.engine AS "gameEngine"
-      FROM story_resources r LEFT JOIN digital_assets a ON a.id = r.asset_id LEFT JOIN game_activities g ON g.id = r.game_id
+    return this.rows(sql`SELECT r.id, r.title, r.is_main AS "isMain", r.audience, r.sort, r.asset_id AS "assetId", r.game_id AS "gameId", r.package_id AS "packageId",
+        COALESCE(a.ext, CASE WHEN r.package_id IS NOT NULL THEN 'app' END) AS ext, COALESCE(a.size_bytes, f.total_bytes)::bigint AS size,
+        COALESCE(a.original_name, f.original_name) AS "fileName", f.file_count AS "fileCount", g.title AS "gameTitle", g.engine AS "gameEngine"
+      FROM story_resources r LEFT JOIN digital_assets a ON a.id = r.asset_id LEFT JOIN game_activities g ON g.id = r.game_id LEFT JOIN flipbooks f ON f.id = r.package_id
       WHERE r.story_id = ${id} ${studentSide ? sql`AND r.audience = 'ALL'` : sql``} ORDER BY r.is_main DESC, r.sort, r.created_at`);
   }
   async get(id: string) {
@@ -147,7 +150,9 @@ export class StoriesService {
   }
   async remove(id: string) {
     const s = await this.story(id);
+    const files = await this.packagesOf([id]);
     await this.q.execute(sql`DELETE FROM stories WHERE id = ${id}`);
+    this.flip.dropFiles(files);
     await this.audit.log('stories.delete', 'story', id, `Deleted the story “${s.title}”`);
     return { ok: true };
   }
@@ -155,9 +160,35 @@ export class StoriesService {
   /** Several stories at once (for example drafts from a zip imported twice). */
   async removeMany(ids: string[]) {
     const list = [...new Set(ids)];
+    const files = await this.packagesOf(list);
     const gone = await this.rows(sql`DELETE FROM stories WHERE id = ANY(${uuidArr(list)}) RETURNING id, title`);
+    this.flip.dropFiles(files);
     if (gone.length) await this.audit.log('stories.delete', 'story', gone[0].id, `Deleted ${gone.length} stories: ${gone.slice(0, 10).map((g: any) => `“${g.title}”`).join(', ')}${gone.length > 10 ? ' …' : ''}`);
     return { deleted: gone.length };
+  }
+
+  /** The stored files of the app / CD packages of these stories (removed once the stories are gone). */
+  private async packagesOf(storyIds: string[]) {
+    const ids = (await this.rows<{ id: string }>(sql`SELECT id FROM flipbooks WHERE story_id = ANY(${uuidArr(storyIds)})`)).map((r) => r.id);
+    return this.flip.packageFiles(ids);
+  }
+
+  /**
+   * Opening a story that is an app / CD package: the signed address of its first page and of every page in order.
+   * Checked like the story's other files (students: not the teachers-only ones).
+   */
+  async packageLink(rid: string) {
+    const [r] = await this.rows(sql`SELECT story_id AS "storyId", package_id AS "packageId", audience FROM story_resources WHERE id = ${rid}`);
+    if (!r?.packageId) throw new NotFoundException('Not found');
+    if (!this.ctx.staff) {
+      if (!(await this.visibleIds()).includes(r.storyId)) throw new NotFoundException('Not found');
+      const studentSide = !this.is('SCHOOL_ADMIN') && !this.is('TEACHER');
+      if (studentSide && r.audience !== 'ALL') throw new ForbiddenException('This file is for teachers');
+    }
+    const l = await this.flip.packageLink(r.packageId);
+    const pages = storyPages(l.files, null);
+    const start = Math.max(0, pages.findIndex((p) => p.path === l.entry));
+    return { url: l.url(l.entry), kind: l.kind, expiresAt: l.expiresAt, start, pages: pages.map((p) => ({ label: p.label, url: l.url(p.path) })) };
   }
 
   async addFile(id: string, file: UploadedTemp, d: { title?: string; main?: boolean; audience?: 'ALL' | 'TEACHER' }) {
@@ -185,7 +216,7 @@ export class StoriesService {
     return this.get(id);
   }
   async updateResource(rid: string, d: { title?: string; audience?: 'ALL' | 'TEACHER'; main?: boolean }) {
-    const [r] = await this.rows(sql`SELECT r.story_id, a.ext FROM story_resources r LEFT JOIN digital_assets a ON a.id = r.asset_id WHERE r.id = ${rid}`);
+    const [r] = await this.rows(sql`SELECT r.story_id, COALESCE(a.ext, CASE WHEN r.package_id IS NOT NULL THEN 'app' END) AS ext FROM story_resources r LEFT JOIN digital_assets a ON a.id = r.asset_id WHERE r.id = ${rid}`);
     if (!r) throw new NotFoundException('Resource not found');
     if (d.main) {
       if (!MAIN_EXTS.includes(r.ext)) throw new BadRequestException('Only a video, SWF, PDF, PowerPoint, audio or HTML file can be the story itself.');
@@ -197,8 +228,11 @@ export class StoriesService {
     return this.get(r.story_id);
   }
   async removeResource(rid: string) {
+    const [pkg] = await this.rows<{ id: string }>(sql`SELECT package_id AS id FROM story_resources WHERE id = ${rid} AND package_id IS NOT NULL`);
+    const files = pkg ? await this.flip.packageFiles([pkg.id]) : [];
     const [r] = await this.rows(sql`DELETE FROM story_resources WHERE id = ${rid} RETURNING story_id, is_main`);
     if (!r) throw new NotFoundException('Resource not found');
+    if (pkg) { await this.q.execute(sql`DELETE FROM flipbooks WHERE id = ${pkg.id}`); this.flip.dropFiles(files); }
     // a story without its story file cannot stay published
     if (r.is_main) await this.q.execute(sql`UPDATE stories SET published = false WHERE id = ${r.story_id}`);
     return this.get(r.story_id);
@@ -252,20 +286,30 @@ export class StoriesService {
     const dir = path.join(appTmp('story-import'), randomBytes(8).toString('hex'));
     try {
       if (extOf(zip.originalname) !== 'zip') throw new BadRequestException('Choose a .zip file (the CD folder, zipped).');
-      const allow = (n: string) => !!FILE_TYPES[extOf(n)] || /\.csv$/i.test(n);
+      // app / CD packages keep their own files too (xml, js, css, fonts …)
+      const allow = (n: string) => !!FILE_TYPES[extOf(n)] || !!FLIP_MIME[extOf(n)] || /\.csv$/i.test(n);
       const { files } = await safeUnzip(zip.path, dir, { maxFiles: 20000, maxBytes: 8 * 1024 ** 3, allow });
       const found = findStories(dir, files.map((f) => f.path), zip.originalname);
       if (!found.stories.length) throw new BadRequestException(`No story SWF files were found in the zip${found.skipped.length ? ` (${found.skipped.length} SWF files looked like menus or buttons)` : ''}.`);
-      const created: { id: string; title: string; file: string; resources: number; needs: string[] }[] = [];
+      const created: { id: string; title: string; file: string; resources: number; needs: string[]; pages?: number }[] = [];
       const colors = ['#fef3c7', '#dbeafe', '#dcfce7', '#fce7f3', '#e0e7ff', '#ffedd5', '#ccfbf1', '#f3e8ff'];
       const copy = (rel: string) => { const p = path.join(dir, ...rel.split('/')); const tmp = `${p}.${randomBytes(4).toString('hex')}`; fs.copyFileSync(p, tmp); return { path: tmp, originalname: path.posix.basename(rel), size: fs.statSync(tmp).size }; };
       for (const [i, st] of found.stories.entries()) {
         const tags = [...new Set([...(d.tags ?? []), ...(st.tags ?? []), ...(st.top ? [st.top.replace(/[_-]+/g, ' ').trim()] : [])])];
         const s = await this.create({ title: st.title, language: st.language ?? d.language ?? 'English', level: st.level ?? d.level ?? '', summary: st.summary ?? '', tags, color: colors[i % colors.length], emoji: '📖' });
-        await this.addFile(s.id, copy(st.file), { main: true });
+        let pages = 0;
+        if (st.pkg) {
+          // an app / CD kept whole: its pages are played in order (its own first screen, made for the desktop, is left out)
+          const rootDir = path.join(dir, ...(st.pkg.root === '.' ? [] : st.pkg.root.split('/')));
+          const keep = st.pkg.files.filter((f) => f !== st.pkg!.shell).map((f) => ({ path: f, size: fs.statSync(path.join(rootDir, ...f.split('/'))).size }));
+          pages = storyPages(keep).length;
+          const pid = await this.flip.storeStoryPackage(s.id, this.ctx.publisherId!, rootDir, keep, st.pkg.entry, zip.originalname);
+          await this.q.execute(sql`INSERT INTO story_resources (publisher_id, story_id, title, package_id, is_main, audience, sort)
+            VALUES (${this.ctx.publisherId}, ${s.id}, 'Story', ${pid}, true, 'ALL', 1)`);
+        } else await this.addFile(s.id, copy(st.file), { main: true });
         for (const r of st.resources) await this.addFile(s.id, copy(r), {});
         if (st.cover) await this.setCover(s.id, copy(st.cover)).catch(() => undefined);
-        created.push({ id: s.id, title: st.title, file: st.file, resources: st.resources.length, needs: st.needs });
+        created.push({ id: s.id, title: st.title, file: st.file, resources: st.resources.length, needs: st.needs, ...(pages ? { pages } : {}) });
       }
       await this.audit.log('stories.import', 'story', created[0].id, `Imported ${created.length} stories from “${zip.originalname}”`);
       return { created, skipped: found.skipped };

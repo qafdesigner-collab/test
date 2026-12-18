@@ -137,6 +137,7 @@ function Resources({ s, onSaved }: { s: any; onSaved: (s: any) => void }) {
               <button title="Down" onClick={() => move(i, 1)} className="rounded p-1 text-slate-400 hover:text-slate-700"><ArrowDown className="size-4" /></button>
             </>}
             {r.assetId && <a href={viewHref(r)} target="_blank" rel="noreferrer" title="Open" className="rounded p-1 text-slate-400 hover:text-brand-700"><Eye className="size-4" /></a>}
+            {r.packageId && <Link href={`/admin/stories/${s.id}/view`} title="Open" className="rounded p-1 text-slate-400 hover:text-brand-700"><Eye className="size-4" /></Link>}
             <button title="Remove" onClick={async () => onSaved(await api.del(`/publishing/story-resources/${r.id}`))} className="rounded p-1 text-slate-400 hover:text-red-600"><Trash2 className="size-4" /></button>
           </li>); })}
       </ul>

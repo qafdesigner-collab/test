@@ -2,8 +2,9 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Clapperboard, FileText, Gamepad2, Headphones, Image as ImageIcon, Lock, Presentation, Sparkles } from 'lucide-react';
+import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Clapperboard, FileText, Gamepad2, Headphones, Image as ImageIcon, Lock, Presentation, Sparkles } from 'lucide-react';
 import { api } from '@/lib/api';
+import { useBranding } from '@/lib/branding';
 import { cn, ErrorBox, PageLoader } from '@/components/ui';
 
 export const LANGUAGES = ['English', 'Arabic', 'French', 'Urdu', 'Hindi', 'Spanish', 'German', 'Chinese'];
@@ -27,13 +28,14 @@ export function StoryCover({ s, className, big }: { s: Pick<StoryCard, 'emoji' |
 export const KIND: Record<string, { label: string; icon: React.ComponentType<{ className?: string }> }> = {
   VIDEO: { label: 'Video', icon: Clapperboard }, SWF: { label: 'Animated story (SWF)', icon: Sparkles }, PDF: { label: 'Book (PDF)', icon: FileText },
   AUDIO: { label: 'Audio', icon: Headphones }, SLIDES: { label: 'Slides', icon: Presentation }, IMAGE: { label: 'Picture', icon: ImageIcon },
-  GAME: { label: 'Game', icon: Gamepad2 }, FILE: { label: 'File', icon: FileText },
+  GAME: { label: 'Game', icon: Gamepad2 }, FILE: { label: 'File', icon: FileText }, APP: { label: 'Story app (page by page)', icon: BookOpen },
 };
 export function kindOf(r: { ext?: string | null; gameId?: string | null }) {
   if (r.gameId) return 'GAME';
   const e = (r.ext ?? '').toLowerCase();
   if (['mp4', 'webm'].includes(e)) return 'VIDEO';
   if (e === 'swf') return 'SWF';
+  if (e === 'app') return 'APP';
   if (e === 'pdf') return 'PDF';
   if (['mp3', 'm4a', 'wav'].includes(e)) return 'AUDIO';
   if (['ppt', 'pptx', 'ppsx'].includes(e)) return 'SLIDES';
@@ -58,8 +60,8 @@ export function StoryPlayer({ id, backHref, who }: { id: string; backHref: strin
   };
   useEffect(() => { saved.current = q.data?.progress?.percent ?? 0; }, [q.data?.progress?.percent]);
   // a story that is not a video counts as read after two minutes open
-  const main = q.data?.main; const isVideo = main && kindOf(main) === 'VIDEO';
-  useEffect(() => { if (!kid || !main || isVideo) return; const t = setTimeout(() => save(100), 120_000); return () => clearTimeout(t); }, [main?.id, isVideo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const main = q.data?.main; const isVideo = main && kindOf(main) === 'VIDEO'; const isApp = main && kindOf(main) === 'APP';
+  useEffect(() => { if (!kid || !main || isVideo || isApp) return; const t = setTimeout(() => save(100), 120_000); return () => clearTimeout(t); }, [main?.id, isVideo]); // eslint-disable-line react-hooks/exhaustive-deps
   if (q.error) return <ErrorBox error={q.error} />;
   if (!q.data) return <PageLoader />;
   const s = q.data; const res: any[] = s.resourcesList ?? [];
@@ -76,6 +78,7 @@ export function StoryPlayer({ id, backHref, who }: { id: string; backHref: strin
       </div>
       {!main ? <p className="rounded-xl bg-white p-8 text-center text-slate-500">This story has no story file yet.</p>
         : isVideo ? <StoryVideo assetId={main.assetId} onProgress={save} />
+        : isApp ? <StoryApp rid={main.id} story={s} kid={kid} onProgress={save} />
         : <div className="overflow-hidden rounded-2xl bg-slate-900 shadow-lg"><iframe src={viewHref({ ...main, title: s.title }, true)} title={s.title} allow="fullscreen; autoplay" allowFullScreen className="block h-[70vh] min-h-[420px] w-full border-0 bg-white" /></div>}
       {s.summary && <p className="max-w-3xl text-slate-700">{s.summary}</p>}
       {res.length > 0 && (
@@ -91,6 +94,65 @@ export function StoryPlayer({ id, backHref, who }: { id: string; backHref: strin
               </Link>; })}
           </div>
         </section>)}
+    </div>
+  );
+}
+
+/**
+ * A story that is a whole app / CD: its pages one after the other in the Flash player, with Back / Next and a list of
+ * the pages. Reading progress follows the pages reached.
+ */
+function StoryApp({ rid, story, kid, onProgress }: { rid: string; story: StoryCard; kid: boolean; onProgress: (pct: number) => void }) {
+  const title = story.title;
+  const q = useQuery({ queryKey: ['storyApp', rid], queryFn: () => api.get<{ start: number; pages: { label: string; url: string }[] }>(`/story-resources/${rid}/play`), staleTime: 3 * 3600_000 });
+  const [i, setI] = useState<number | null>(null);
+  const pages = q.data?.pages ?? []; const at = i ?? q.data?.start ?? 0; const n = pages.length;
+  useEffect(() => { if (n) onProgress(Math.round(((at + 1) / n) * 100)); }, [at, n]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if ((e.target as HTMLElement)?.closest('input,select,textarea')) return;
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') setI(Math.min(n - 1, at + 1)); if (e.key === 'ArrowLeft' || e.key === 'PageUp') setI(Math.max(0, at - 1)); };
+    window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
+  }, [at, n]);
+  if (q.error) return <ErrorBox error={q.error} />;
+  if (!q.data) return <div className="grid h-72 place-items-center rounded-2xl bg-slate-900 text-white/70">Loading…</div>;
+  if (!n) return <p className="rounded-xl bg-white p-8 text-center text-slate-500">This story app has no pages.</p>;
+  const btn = cn('focus-ring inline-flex items-center gap-1 rounded-xl font-bold disabled:opacity-40', kid ? 'px-5 py-3 text-lg' : 'px-4 py-2');
+  return (
+    <div className="overflow-hidden rounded-2xl bg-slate-900 shadow-lg">
+      {/* the app's own logo intro is replaced by an opening screen with our logo */}
+      {pages[at].label === 'Start' ? <AppIntro story={story} kid={kid} onStart={() => setI(Math.min(n - 1, at + 1))} />
+        : <iframe key={at} src={pages[at].url} title={`${title} — ${pages[at].label}`} allow="fullscreen; autoplay" allowFullScreen className="block h-[68vh] min-h-[420px] w-full border-0 bg-black" />}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-800 px-3 py-2 text-white">
+        <button className={cn(btn, 'bg-white/10 hover:bg-white/20')} disabled={at === 0} onClick={() => setI(at - 1)}><ChevronLeft className="size-5" />Back</button>
+        <label className="flex items-center gap-2 text-sm">
+          <span className="sr-only">Page</span>
+          <select value={at} onChange={(e) => setI(Number(e.target.value))} className="max-w-[60vw] rounded-lg border-0 bg-white/10 px-3 py-2 font-semibold text-white [&>option]:text-slate-900">
+            {pages.map((p, k) => <option key={k} value={k}>{p.label}</option>)}
+          </select>
+          <span className="whitespace-nowrap text-white/70">{at + 1} of {n}</span>
+        </label>
+        <button className={cn(btn, 'bg-amber-400 text-slate-900 hover:bg-amber-300')} disabled={at >= n - 1} onClick={() => setI(at + 1)}>Next<ChevronRight className="size-5" /></button>
+      </div>
+    </div>
+  );
+}
+
+/** The opening screen of a story app: the platform's logo, then the story's cover and name. */
+function AppIntro({ story, kid, onStart }: { story: StoryCard; kid: boolean; onStart: () => void }) {
+  const b = useBranding();
+  return (
+    <div className="relative flex h-[68vh] min-h-[420px] w-full flex-col items-center justify-center gap-6 overflow-hidden p-6 text-center"
+      style={{ background: `radial-gradient(circle at 50% 35%, ${b.primaryColor}, #0f172a 75%)` }}>
+      <div className="rounded-3xl bg-white px-8 py-5 shadow-2xl">
+        {b.logoUrl ? <img src={b.logoUrl} alt={b.name} className="mx-auto max-h-28 max-w-[min(420px,70vw)] object-contain" />
+          : <span className="text-3xl font-black text-slate-900">{b.name}</span>}
+      </div>
+      <div className="flex items-center gap-4 text-left">
+        <StoryCover s={story} className="size-20 shrink-0 rounded-2xl text-4xl shadow-lg ring-4 ring-white/30" />
+        <div><p className="text-sm font-medium uppercase tracking-wide text-white/70">{b.name} presents</p>
+          <p className={cn('font-black text-white', kid ? 'text-4xl' : 'text-3xl')}>{story.title}</p></div>
+      </div>
+      <button onClick={onStart} className="focus-ring inline-flex items-center gap-2 rounded-2xl bg-amber-400 px-8 py-4 text-xl font-black text-slate-900 shadow-lg hover:bg-amber-300">Start reading<ChevronRight className="size-6" /></button>
     </div>
   );
 }

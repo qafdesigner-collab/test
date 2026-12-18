@@ -101,7 +101,7 @@ function NewStory({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boo
   );
 }
 
-type ImportResult = { created: { id: string; title: string; file: string; resources: number; needs: string[] }[]; skipped: { file: string; reason: string }[] };
+type ImportResult = { created: { id: string; title: string; file: string; resources: number; needs: string[]; pages?: number }[]; skipped: { file: string; reason: string }[] };
 
 /** A whole story CD (or many stories) in one zip: every story SWF becomes a draft story with its cover and resources. */
 function ImportZip({ open, onOpenChange, onDone }: { open: boolean; onOpenChange: (o: boolean) => void; onDone: () => void }) {
@@ -137,7 +137,7 @@ function ImportZip({ open, onOpenChange, onDone }: { open: boolean; onOpenChange
             {res.created.map((c) => (
               <li key={c.id} className="px-3 py-2 text-sm">
                 <Link href={`/admin/stories/${c.id}`} className="font-medium text-brand-700 hover:underline">{c.title}</Link>
-                <span className="text-slate-500"> · {c.file}{c.resources ? ` · ${c.resources} more file${c.resources === 1 ? '' : 's'}` : ''}</span>
+                <span className="text-slate-500"> · {c.pages ? `story app, ${c.pages} pages` : c.file}{c.resources ? ` · ${c.resources} more file${c.resources === 1 ? '' : 's'}` : ''}</span>
                 {c.needs.length > 0 && <p className="mt-0.5 flex items-start gap-1 text-xs text-amber-700"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" />It also loads {c.needs.slice(0, 4).join(', ')}{c.needs.length > 4 ? ` and ${c.needs.length - 4} more` : ''} — open it and check that it plays.</p>}
               </li>))}
           </ul>
@@ -163,6 +163,7 @@ function ImportZip({ open, onOpenChange, onDone }: { open: boolean; onOpenChange
             <p className="mt-3 font-medium text-slate-800">How the stories are found</p>
             <ul className="mt-1 list-disc space-y-0.5 pl-5">
               <li>Every story SWF becomes a story. CD menus and small buttons are skipped.</li>
+              <li>A story app made from a CD (an Adobe AIR <span className="font-mono">.app</span> folder) stays one story: it opens on its first page, readers go page by page, and its icon becomes the cover.</li>
               <li>A zip (or folder) with one story: all its other files — worksheets, audio, pictures — become that story’s resources, and a picture called <span className="font-mono">cover</span> becomes its cover.</li>
               <li>Several stories in one folder: files with the same name as a story (an MP3, a PDF worksheet) become its resources; a same-name picture becomes its cover.</li>
               <li>The top folder name becomes a tag, so each CD stays together.</li>

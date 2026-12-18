@@ -11,6 +11,7 @@ import { StorageModule } from '../storage/storage.module';
 import { AssetsService } from '../storage/assets.service';
 import { ChunkedUploads } from '../storage/chunked.controller';
 import { StoriesService } from './stories.service';
+import { FlipbookModule } from '../flipbook/flipbook.controller';
 
 class StoryDto {
   @IsOptional() @IsString() @Length(2, 160) title?: string;
@@ -111,6 +112,8 @@ export class StoriesController {
 
   // ---------- everyone who may open it ----------
   @Get('stories/:id') view(@Param('id', Id()) id: string) { return this.svc.view(id); }
+  /** A story that is a whole app / CD: signed addresses of its pages, in order. */
+  @Get('story-resources/:id/play') play(@Param('id', Id()) id: string) { return this.svc.packageLink(id); }
   @SkipThrottle() @Get('stories/:id/cover')
   async coverImg(@Param('id', Id()) id: string, @Query('v') v: string | undefined, @Res() res: Response) {
     const c = await this.svc.cover(id);
@@ -119,7 +122,7 @@ export class StoriesController {
   }
 }
 
-@Module({ imports: [LmsModule, StorageModule], controllers: [StoriesController], providers: [StoriesService] })
+@Module({ imports: [LmsModule, StorageModule, FlipbookModule], controllers: [StoriesController], providers: [StoriesService] })
 export class StoriesModule implements OnModuleInit {
   constructor(private readonly assets: AssetsService, private readonly stories: StoriesService) {}
   onModuleInit() { this.assets.setAccessChecker((assetId) => this.stories.canAccessAsset(assetId)); }

@@ -160,4 +160,44 @@ describe('Story library', () => {
     expect((await admin.post('/api/publishing/stories-delete').send({ ids }).expect(201)).body).toEqual({ deleted: ids.length });
     await admin.get(`/api/publishing/stories/${ids[0]}`).expect(404);
   });
+  it('keeps an Adobe AIR story app whole: one story, its pages in order, its icon as the cover; the desktop start screen is left out', async () => {
+    const admin = await login(app, 'admin', 'Admin@12345');
+    const fws = (text: string, n = 3000) => Buffer.concat([Buffer.from('FWS'), Buffer.from([10, 30, 0, 0, 0]), Buffer.from(text), Buffer.alloc(n)]);
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
+    const xml = `<?xml version="1.0"?><!-- <name><text xml:lang="en">English App name goes here</text></name> -->
+<application xmlns="http://ns.adobe.com/air/application/50.2"><name>The Sea Fiction</name>
+<initialWindow><content>The%20Sea%20Fiction.swf</content></initialWindow><icon><image128x128>SEA_Desktop.png</image128x128></icon></application>`;
+    const zip = makeZip({
+      'The Sea Fiction.app/META-INF/AIR/application.xml': xml,
+      'The Sea Fiction.app/The Sea Fiction.swf': fws('barcode check https://example.invalid/check.php app/Learn/p8.swf', 20000),
+      'The Sea Fiction.app/SEA_Desktop.png': png,
+      'The Sea Fiction.app/Learn/p8.swf': fws('page 8'), 'The Sea Fiction.app/Learn/8.swf': fws('words 8'),
+      'The Sea Fiction.app/Learn/p4_2.swf': fws('page 4b'), 'The Sea Fiction.app/Learn/p4_1.swf': fws('page 4a'),
+      'The Sea Fiction.app/Learn/Logo.swf': fws('logo'), 'The Sea Fiction.app/Learn/Workbook.swf': fws('workbook'), 'The Sea Fiction.app/Learn/End.swf': fws('end'),
+      'The Sea Fiction.app/Learn/bg.swf': fws('', 20), 'The Sea Fiction.app/The Sea Fiction.exe': 'MZ', 'The Sea Fiction.app/Adobe AIR/Versions/1.0/Adobe AIR.dll': 'MZ',
+    });
+    const r = (await admin.post('/api/publishing/stories-import').send({ uploadId: await upload(admin, 'The Sea Fiction.app.zip', zip) }).expect(201)).body;
+    expect(r.created).toHaveLength(1);
+    expect(r.created[0]).toMatchObject({ title: 'The Sea Fiction', pages: 7 });
+    const s = (await admin.get(`/api/publishing/stories/${r.created[0].id}`).expect(200)).body;
+    expect(s.coverAssetId).toBeTruthy();
+    expect(s.mainExt).toBe('app');
+    const main = s.resourcesList.find((x: any) => x.isMain);
+    expect(main).toMatchObject({ ext: 'app', fileCount: 9 });
+    const play = (await admin.get(`/api/story-resources/${main.id}/play`).expect(200)).body;
+    expect(play.pages.map((p: any) => p.label)).toEqual(['Start', 'Page 4 · part 1', 'Page 4 · part 2', 'Page 8', 'Page 8 · activity', 'Workbook', 'The end']);
+    expect(play.start).toBe(0);
+    // the pages come from the package (played in the platform's frame); the desktop start screen is not stored
+    const bin = (res: any, cb: any) => { const c: Buffer[] = []; res.on('data', (d: Buffer) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); };
+    const page = await admin.get(play.pages[3].url).set('sec-fetch-dest', 'empty').buffer(true).parse(bin).expect(200);
+    expect((page.body as Buffer).toString('latin1')).toContain('page 8');
+    await admin.get(play.url.replace(/[^/]+$/, '').replace(/Learn\/$/, '') + encodeURIComponent('The Sea Fiction.swf')).set('sec-fetch-dest', 'empty').expect(404);
+    // a student sees nothing of a draft
+    const student = await login(app, 'student1', 'Student@123', 'SUN01');
+    await student.get(`/api/story-resources/${main.id}/play`).expect(404);
+    expect((await admin.post('/api/publishing/stories-delete').send({ ids: [s.id] }).expect(201)).body).toEqual({ deleted: 1 });
+    const owner = ownerPool();
+    expect((await owner.query('SELECT count(*)::int AS n FROM flipbooks WHERE story_id = $1', [s.id])).rows[0].n).toBe(0);
+    await owner.end();
+  });
 });

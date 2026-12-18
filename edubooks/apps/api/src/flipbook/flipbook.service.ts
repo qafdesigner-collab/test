@@ -116,6 +116,51 @@ export class FlipbookService {
     }
   }
 
+  // ---------------------------------------------------------------- story packages (an app / CD kept whole for one story)
+  /** Keeps the files of a story's app / CD package (already unpacked in `dir`, paths relative to it). Returns its id. */
+  async storeStoryPackage(storyId: string, publisherId: string, dir: string, files: { path: string; size: number }[], entry: string, originalName: string) {
+    const usable = files.filter((f) => !!FLIP_MIME[extOf(f.path)]);
+    const id = randomUUID(); const prefix = `${publisherId}/story-packages/${id}`;
+    const queue = [...usable];
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      for (let f = queue.shift(); f; f = queue.shift()) await this.assets.driver.putFile(`${prefix}/${f.path}`, path.join(dir, ...f.path.split('/')), FLIP_MIME[extOf(f.path)]);
+    }));
+    await this.q.insert(flipbooks).values({
+      id, publisherId, componentId: null, storyId, kind: usable.some((f) => extOf(f.path) === 'swf') ? 'SWF' : 'HTML', storagePrefix: prefix, entry,
+      fileCount: usable.length, totalBytes: usable.reduce((n, f) => n + f.size, 0), originalName: originalName.slice(0, 200),
+      skippedFiles: files.length - usable.length, uploadedBy: this.db.ctx.userId,
+    });
+    for (let i = 0; i < usable.length; i += 1000) {
+      await this.q.insert(flipbookFiles).values(usable.slice(i, i + 1000).map((f) => ({ flipbookId: id, publisherId, path: f.path, sizeBytes: f.size, mimeType: FLIP_MIME[extOf(f.path)] })));
+    }
+    return id;
+  }
+
+  /** Signed address of a story package and its files (the caller has checked that the story may be opened). */
+  async packageLink(id: string) {
+    const [f] = await this.q.select().from(flipbooks).where(eq(flipbooks.id, id));
+    if (!f || !f.storyId) throw new NotFoundException('This story package was not found');
+    const step = 3 * 3600; const exp = (Math.floor(Date.now() / 1000 / step) + 1) * step + (TOKEN_HOURS - 3) * 3600;
+    const prot = await protectionFor(this.db);
+    const token = this.sign(f.id, f.publisherId, exp, prot.protect ? prot.watermark || ' ' : '', this.db.ctx.userId);
+    const files = await this.q.select({ path: flipbookFiles.path, size: flipbookFiles.sizeBytes }).from(flipbookFiles).where(eq(flipbookFiles.flipbookId, f.id));
+    const url = (p: string) => `/api/flip/${token}/${p.split('/').map(encodeURIComponent).join('/')}`;
+    return { entry: f.entry, kind: f.kind, expiresAt: new Date(exp * 1000), files: files.map((x) => ({ path: x.path, size: Number(x.size) })), url };
+  }
+
+  /** The stored files of these packages, to remove after their rows are gone. */
+  async packageFiles(ids: string[]) {
+    const out: { prefix: string; paths: string[] }[] = [];
+    for (const id of ids) {
+      const [f] = await this.q.select({ prefix: flipbooks.storagePrefix }).from(flipbooks).where(eq(flipbooks.id, id));
+      if (f) out.push({ prefix: f.prefix, paths: (await this.q.select({ path: flipbookFiles.path }).from(flipbookFiles).where(eq(flipbookFiles.flipbookId, id))).map((x) => x.path) });
+    }
+    return out;
+  }
+  dropFiles(list: { prefix: string; paths: string[] }[]) {
+    setTimeout(() => { for (const x of list) void this.removeFiles(x.prefix, x.paths); }, 1000);
+  }
+
   private async removeFiles(prefix: string, paths: string[]) {
     for (const p of paths) await this.assets.driver.remove(`${prefix}/${p}`).catch(() => undefined);
   }
@@ -243,7 +288,7 @@ export class FlipbookService {
   async file(token: string, rel: string) {
     const t = this.verify(token);
     return this.db.withContext({ userId: '', publisherId: t.pub, schoolId: null, roles: [], staff: false }, async () => {
-      const [f] = await this.q.select({ prefix: flipbooks.storagePrefix, kind: flipbooks.kind, entry: flipbooks.entry }).from(flipbooks).where(eq(flipbooks.id, t.id));
+      const [f] = await this.q.select({ prefix: flipbooks.storagePrefix, kind: flipbooks.kind, entry: flipbooks.entry, storyId: flipbooks.storyId }).from(flipbooks).where(eq(flipbooks.id, t.id));
       if (!f) throw new NotFoundException();
       let [file] = await this.q.select().from(flipbookFiles).where(and(eq(flipbookFiles.flipbookId, t.id), eq(flipbookFiles.path, rel)));
       if (!file && f.kind === 'SWF') {
@@ -256,7 +301,7 @@ export class FlipbookService {
           ?? rows.sort((a, b) => a.path.split('/').length - b.path.split('/').length)[0];
       }
       if (!file) throw new NotFoundException();
-      return { key: `${f.prefix}/${file.path}`, path: file.path, mime: file.mimeType, size: file.sizeBytes, kind: f.kind, entry: f.entry };
+      return { key: `${f.prefix}/${file.path}`, path: file.path, mime: file.mimeType, size: file.sizeBytes, kind: f.kind, entry: f.entry, story: !!f.storyId };
     });
   }
 

@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as zlib from 'zlib';
+import { FILE_TYPES } from '../storage/file-types';
 
 /**
  * Reading a story CD (a zip of its folders) for the Story library: which SWF files are stories, which are menus
@@ -8,6 +9,8 @@ import * as zlib from 'zlib';
  */
 export interface FoundStory {
   file: string; title: string; folder: string; top: string;
+  /** a whole app / CD package kept together: its folder (inside the zip), every file in it (relative to that folder) and the page it opens on */
+  pkg?: { root: string; files: string[]; entry: string; shell: string | null };
   resources: string[]; cover: string | null; needs: string[];
   language?: string; level?: string; summary?: string; tags?: string[];
 }
@@ -51,7 +54,11 @@ export function parseCsv(text: string): string[][] {
  * Finds the stories in an unpacked CD. `files` are paths relative to `root` (with "/").
  * With a stories.csv (file, title, language, level, summary, tags) only the SWFs listed there are stories.
  */
-export function findStories(root: string, files: string[], zipName = ''): { stories: FoundStory[]; skipped: Skipped[] } {
+export function findStories(root: string, all: string[], zipName = ''): { stories: FoundStory[]; skipped: Skipped[] } {
+  // Adobe AIR apps (a CD made into a desktop app): each is one story, kept whole
+  const apps = airApps(root, all);
+  const inApp = (f: string) => apps.some((a) => a.root === '.' || f.startsWith(`${a.root}/`));
+  const files = all.filter((f) => !inApp(f));
   const swfs = files.filter((f) => ext(f) === 'swf');
   const byFolder = new Map<string, string[]>();
   for (const f of files) { const d = path.posix.dirname(f); byFolder.set(d, [...(byFolder.get(d) ?? []), f]); }
@@ -84,7 +91,7 @@ export function findStories(root: string, files: string[], zipName = ''): { stor
     }
     const same = siblings.filter((s) => s !== f && base(s) === base(f));
     const cover = same.find((s) => IMG.includes(ext(s))) ?? null;
-    const resources = same.filter((s) => s !== cover && ext(s) !== 'swf' && !/\.csv$/i.test(s));
+    const resources = same.filter((s) => s !== cover && ext(s) !== 'swf' && !!FILE_TYPES[ext(s)]);
     const top = f.includes('/') ? f.split('/')[0] : '';
     const generic = /^(story|movie|video|swf|\d+)$/i.test(base(f).replace(/[\s_\-]+/g, ''));
     const named = folder !== '.' ? path.posix.basename(folder) : zipName.replace(/\.zip$/i, '');
@@ -99,7 +106,7 @@ export function findStories(root: string, files: string[], zipName = ''): { stor
   const inside = (dir: string, f: string) => dir === '.' || f.startsWith(`${dir}/`);
   for (const s of stories) {
     if (stories.some((o) => o !== s && inside(s.folder, o.file))) continue;
-    const mine = files.filter((f) => inside(s.folder, f) && !claimed.has(f) && ext(f) !== 'swf' && !/\.csv$/i.test(f));
+    const mine = files.filter((f) => inside(s.folder, f) && !claimed.has(f) && ext(f) !== 'swf' && !!FILE_TYPES[ext(f)]);
     if (!s.cover) {
       const c = mine.find((f) => IMG.includes(ext(f)) && /^(cover|front|title|folder|thumb(nail)?|poster)\b/i.test(base(f)));
       if (c) { s.cover = c; mine.splice(mine.indexOf(c), 1); }
@@ -108,6 +115,63 @@ export function findStories(root: string, files: string[], zipName = ''): { stor
     mine.forEach((f) => claimed.add(f));
     s.needs = s.needs.filter((n) => !mine.includes(n) && n !== s.cover);
   }
+  for (const a of apps) stories.push(a.story);
   stories.sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true }));
   return { stories, skipped };
+}
+
+const xmlText = (xml: string, tag: string) => (xml.match(new RegExp(`<${tag}>\\s*(?:<text[^>]*>)?([^<]+)`, 'i'))?.[1] ?? '').trim();
+
+/**
+ * Adobe AIR apps in an unpacked zip (found by META-INF/AIR/application.xml): the app's name, its icon as the cover
+ * and its pages. The app's own first screen (often a barcode / activation check made for the desktop) is not used:
+ * the story opens on its first page and the reader goes through the pages in order.
+ */
+function airApps(root: string, files: string[]) {
+  const out: { root: string; story: FoundStory }[] = [];
+  for (const x of files.filter((f) => /(^|\/)META-INF\/AIR\/application\.xml$/i.test(f))) {
+    const r = x.split('/').slice(0, -3).join('/') || '.';
+    const rel = (f: string) => (r === '.' ? f : f.slice(r.length + 1));
+    const mine = files.filter((f) => r === '.' || f.startsWith(`${r}/`)).map(rel).filter((f) => !/^META-INF\//i.test(f));
+    let xml = ''; try { xml = fs.readFileSync(path.join(root, x), 'utf8').replace(/<!--[\s\S]*?-->/g, ''); } catch { /* unreadable: names from the folder */ }
+    let shell: string | null = null;
+    try { shell = decodeURIComponent(xmlText(xml, 'content')).replace(/^\/+/, '') || null; } catch { shell = xmlText(xml, 'content') || null; }
+    if (shell && !mine.includes(shell)) shell = mine.find((f) => f.toLowerCase() === shell!.toLowerCase()) ?? null;
+    const sizes = new Map(mine.map((f) => [f, fs.statSync(path.join(root, ...(r === '.' ? [] : r.split('/')), ...f.split('/'))).size]));
+    const pages = storyPages(mine.map((f) => ({ path: f, size: sizes.get(f) ?? 0 })), shell);
+    if (!pages.length) continue;
+    const icon = xml.match(/<image(?:128x128|256x256|512x512|48x48|32x32)>([^<]+)</i)?.[1]?.trim();
+    const cover = (icon && mine.find((f) => f.toLowerCase() === icon.toLowerCase())) ?? mine.find((f) => !f.includes('/') && IMG.includes(ext(f))) ?? null;
+    const name = xmlText(xml, 'name') || xmlText(xml, 'filename') || path.posix.basename(r === '.' ? 'Story' : r).replace(/\.app$/i, '');
+    const top = r.includes('/') ? r.split('/')[0] : '';
+    out.push({ root: r, story: {
+      file: r === '.' ? (shell ?? pages[0].path) : `${r}/`, title: name.slice(0, 160), folder: r, top, resources: [], cover: cover ? (r === '.' ? cover : `${r}/${cover}`) : null, needs: [],
+      pkg: { root: r, files: mine, entry: pages[0].path, shell },
+    } });
+  }
+  return out;
+}
+
+/**
+ * The pages of an app / CD package in reading order, with a name for each: the opening (logo / intro) first, then the
+ * pages by number (p8, then 8 — its activity — then p10 …; p4_1, p4_2 are the parts of page 4), then the workbook, and
+ * the end last. The app's own first screen and tiny helper files (backgrounds, loaders) are left out.
+ */
+export function storyPages(files: { path: string; size: number }[], shell: string | null = null) {
+  const swfs = files.filter((f) => ext(f.path) === 'swf' && f.path !== shell && f.size >= 1024);
+  const info = (p: string) => {
+    const b = base(p);
+    if (/^(logo|intro|opening|start|title)\b/.test(b)) return { g: 0, n: 0, k: 0, act: 0, label: 'Start' };
+    if (/^(end|the_?end|credits|finish)\b/.test(b)) return { g: 4, n: 0, k: 0, act: 0, label: 'The end' };
+    if (/work_?book|exercises?|activities|practice/.test(b)) return { g: 3, n: 0, k: 0, act: 0, label: prettyTitle(path.posix.basename(p)) };
+    const m = b.match(/^(p(?:age)?)?[_\s-]?(\d+)(?:[_\s-](\d+))?$/);
+    if (m) {
+      const n = Number(m[2]); const k = m[3] ? Number(m[3]) : 0; const act = m[1] ? 0 : 1;
+      return { g: 1, n, k, act, label: `Page ${n}${k ? ` · part ${k}` : ''}${act ? ' · activity' : ''}` };
+    }
+    return { g: 2, n: 0, k: 0, act: 0, label: prettyTitle(path.posix.basename(p)) };
+  };
+  return swfs.map((f) => ({ path: f.path, ...info(f.path) }))
+    .sort((a, b) => a.g - b.g || a.n - b.n || a.act - b.act || a.k - b.k || a.path.localeCompare(b.path, undefined, { numeric: true }))
+    .map(({ path: p, label }) => ({ path: p, label }));
 }

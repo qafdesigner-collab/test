@@ -139,7 +139,8 @@ export class FlipbookController {
     // a SWF opened as a page (the CD's home, or a SWF its menu links to) gets the Flash player around it
     if (/\.swf$/i.test(f.path) && ['iframe', 'frame', 'document'].includes(dest)) {
       const enc = (p: string) => `${base}/${p.split('/').map(encodeURIComponent).join('/')}`;
-      let html = this.svc.injectRuffle(playerPage(enc(f.path), f.path === f.entry ? undefined : enc(f.entry), { prefetch: !t.protect }), base);
+      // a story app's pages: the story page has its own Back / Next, so no 🏠 here
+      let html = this.svc.injectRuffle(playerPage(enc(f.path), f.path === f.entry || f.story ? undefined : enc(f.entry), { prefetch: !t.protect }), base);
       if (t.protect) html = html.replace(/<head[^>]*>/i, (m) => m + guardScript(t.watermark));
       flipHeaders(res, 'text/html; charset=utf-8'); res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Content-Length', String(Buffer.byteLength(html)));
