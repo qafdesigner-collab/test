@@ -1,0 +1,350 @@
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import * as fs from 'fs';
+import { sql, SQL } from 'drizzle-orm';
+import { DbService } from '../db/db.service';
+import { AuditService } from '../audit/audit.service';
+import { AccessService } from '../lms/access.service';
+import { AssetsService, UploadedTemp } from '../storage/assets.service';
+import { shrinkCover } from '../covers/covers.controller';
+import { extOf, FILE_TYPES } from '../storage/file-types';
+
+export interface StoryInput {
+  title?: string; summary?: string; language?: string; level?: string; tags?: string[]; emoji?: string; color?: string;
+  minutes?: number | null; published?: boolean;
+}
+export interface AccessInput { allSchools: boolean; gradeIds: string[]; schools: { schoolId: string; gradeIds: string[] }[] }
+
+/** The kinds of file a story itself can be (the extra resources can be any file the platform allows). */
+export const MAIN_EXTS = ['mp4', 'webm', 'swf', 'pdf', 'pptx', 'ppsx', 'mp3', 'm4a', 'html', 'htm'];
+
+const uniq = (a?: string[]) => [...new Set((a ?? []).filter(Boolean))];
+const arr = (ids: string[]) => sql`ARRAY[${sql.join(ids.length ? ids.map((i) => sql`${i}::uuid`) : [sql`NULL::uuid`], sql`, `)}]::uuid[]`;
+const uuidArr = (ids: string[]) => (ids.length ? arr(ids) : sql`'{}'::uuid[]`);
+
+@Injectable()
+export class StoriesService {
+  constructor(private readonly db: DbService, private readonly audit: AuditService, private readonly assets: AssetsService, private readonly access: AccessService) {}
+  private get q() { return this.db.q; }
+  private get ctx() { return this.db.ctx; }
+  private rows<T = any>(s: SQL) { return this.q.execute(s).then((r) => r.rows as T[]); }
+  private is(role: string) { return this.ctx.roles.includes(role); }
+  private sid() { if (!this.ctx.schoolId) throw new ForbiddenException('This is for school accounts'); return this.ctx.schoolId; }
+
+  // ---------- who may see what (SQL pieces; `s` is the stories row) ----------
+  /** The story is published and given to this school. */
+  private offered(sid: string) {
+    return sql`s.published AND (s.all_schools OR EXISTS (SELECT 1 FROM story_access a WHERE a.story_id = s.id AND a.school_id = ${sid}))`;
+  }
+  /** The grades this school may use the story for (empty = every grade). */
+  private allowed(sid: string) {
+    return sql`COALESCE(NULLIF((SELECT a.grade_ids FROM story_access a WHERE a.story_id = s.id AND a.school_id = ${sid}), '{}'::uuid[]), s.grade_ids)`;
+  }
+  /** The story is turned on (or assigned) for a class (its id and grade id as SQL). */
+  private onForClass(sid: string, clsId: SQL, gradeId: SQL) {
+    return sql`(${this.offered(sid)}) AND (
+      EXISTS (SELECT 1 FROM school_stories ss WHERE ss.story_id = s.id AND ss.school_id = ${sid} AND ss.grade_id = ${gradeId}
+        AND (cardinality(ss.class_ids) = 0 OR ${clsId} = ANY(ss.class_ids))
+        AND (cardinality(${this.allowed(sid)}) = 0 OR ss.grade_id = ANY(${this.allowed(sid)})))
+      OR EXISTS (SELECT 1 FROM story_assignments sa WHERE sa.story_id = s.id AND sa.class_id = ${clsId}))`;
+  }
+  /** The stories the signed-in school user can open: admins every story given to the school; teachers and students those turned on for their classes. */
+  async visibleIds(): Promise<string[]> {
+    const c = this.ctx;
+    if (c.staff) return (await this.rows<{ id: string }>(sql`SELECT id FROM stories`)).map((r) => r.id);
+    if (!c.schoolId) return [];
+    if (this.is('SCHOOL_ADMIN')) return (await this.rows<{ id: string }>(sql`SELECT s.id FROM stories s WHERE ${this.offered(c.schoolId)}`)).map((r) => r.id);
+    const classIds = [...(this.is('TEACHER') ? await this.access.teacherClassIds() : []), ...(this.is('STUDENT') ? await this.access.studentClassIds() : [])];
+    if (!classIds.length) return [];
+    return (await this.rows<{ id: string }>(sql`SELECT DISTINCT s.id FROM stories s, classes cl
+      WHERE cl.id = ANY(${uuidArr(classIds)}) AND NOT cl.archived AND ${this.onForClass(c.schoolId, sql`cl.id`, sql`cl.grade_id`)}`)).map((r) => r.id);
+  }
+  /** For the file links: the file belongs to a story this user can open (students: not the teachers-only files). */
+  async canAccessAsset(assetId: string) {
+    const ids = await this.visibleIds(); if (!ids.length) return false;
+    const teacherSide = this.ctx.staff || this.is('SCHOOL_ADMIN') || this.is('TEACHER');
+    const r = await this.rows(sql`SELECT 1 FROM story_resources r WHERE r.asset_id = ${assetId} AND r.story_id = ANY(${uuidArr(ids)})
+      ${teacherSide ? sql`` : sql`AND r.audience = 'ALL'`}
+      UNION ALL SELECT 1 FROM stories s WHERE s.cover_asset_id = ${assetId} AND s.id = ANY(${uuidArr(ids)}) LIMIT 1`);
+    return r.length > 0;
+  }
+
+  private card() {
+    return sql`s.id, s.title, s.summary, s.language, s.level, s.tags, s.emoji, s.color, s.minutes, s.published, s.all_schools AS "allSchools", s.grade_ids AS "gradeIds",
+      CASE WHEN s.cover_asset_id IS NOT NULL THEN '/api/stories/' || s.id || '/cover?v=' || left(s.cover_asset_id::text, 8) END AS "coverUrl",
+      (SELECT count(*)::int FROM story_resources r WHERE r.story_id = s.id) AS resources,
+      (SELECT a.ext FROM story_resources r JOIN digital_assets a ON a.id = r.asset_id WHERE r.story_id = s.id AND r.is_main) AS "mainExt"`;
+  }
+
+  // ===================== publisher library =====================
+  async options() {
+    const schools = await this.rows(sql`SELECT id, name, code, is_demo AS "isDemo" FROM schools WHERE status = 'ACTIVE' ORDER BY is_demo, name`);
+    return { schools, grades: await this.grades() };
+  }
+  grades() {
+    return this.rows(sql`SELECT g.id, g.name, g.stage, coalesce(c.name, '') AS curriculum FROM grades g LEFT JOIN curricula c ON c.id = g.curriculum_id ORDER BY c.name NULLS LAST, g.sort, g.name`);
+  }
+  list() {
+    return this.rows(sql`SELECT ${this.card()}, s.updated_at AS "updatedAt",
+      (SELECT count(*)::int FROM story_access a WHERE a.story_id = s.id) AS schools,
+      (SELECT count(DISTINCT ss.school_id)::int FROM school_stories ss WHERE ss.story_id = s.id) AS "usedBy"
+      FROM stories s ORDER BY s.updated_at DESC LIMIT 1000`);
+  }
+  private async story(id: string) {
+    const [s] = await this.rows(sql`SELECT ${this.card()}, s.cover_asset_id AS "coverAssetId" FROM stories s WHERE s.id = ${id}`);
+    if (!s) throw new NotFoundException('Story not found');
+    return s;
+  }
+  private resources(id: string, studentSide = false) {
+    return this.rows(sql`SELECT r.id, r.title, r.is_main AS "isMain", r.audience, r.sort, r.asset_id AS "assetId", r.game_id AS "gameId",
+        a.ext, a.size_bytes::bigint AS size, a.original_name AS "fileName", g.title AS "gameTitle", g.engine AS "gameEngine"
+      FROM story_resources r LEFT JOIN digital_assets a ON a.id = r.asset_id LEFT JOIN game_activities g ON g.id = r.game_id
+      WHERE r.story_id = ${id} ${studentSide ? sql`AND r.audience = 'ALL'` : sql``} ORDER BY r.is_main DESC, r.sort, r.created_at`);
+  }
+  async get(id: string) {
+    const s = await this.story(id);
+    const access = await this.rows(sql`SELECT a.school_id AS "schoolId", sc.name, a.grade_ids AS "gradeIds" FROM story_access a JOIN schools sc ON sc.id = a.school_id WHERE a.story_id = ${id} ORDER BY sc.name`);
+    const usedBy = await this.rows(sql`SELECT sc.name AS school, g.name AS grade, cardinality(ss.class_ids)::int AS classes FROM school_stories ss JOIN schools sc ON sc.id = ss.school_id JOIN grades g ON g.id = ss.grade_id WHERE ss.story_id = ${id} ORDER BY sc.name, g.sort`);
+    return { ...s, resourcesList: await this.resources(id), access, usedBy };
+  }
+  private clean(d: StoryInput) {
+    const p: Record<string, SQL> = {};
+    if (d.title !== undefined) { const t = d.title.trim(); if (t.length < 2) throw new BadRequestException('Give the story a title'); p.title = sql`${t}`; }
+    if (d.summary !== undefined) p.summary = sql`${d.summary.trim()}`;
+    if (d.language !== undefined) p.language = sql`${d.language.trim() || 'English'}`;
+    if (d.level !== undefined) p.level = sql`${d.level.trim()}`;
+    if (d.tags !== undefined) p.tags = sql`${`{${uniq(d.tags.map((t) => t.trim().replace(/[{}",\\]/g, ''))).slice(0, 12).map((t) => `"${t}"`).join(',')}}`}::text[]`;
+    if (d.emoji !== undefined) p.emoji = sql`${d.emoji.trim() || '📖'}`;
+    if (d.color !== undefined) p.color = sql`${d.color}`;
+    if (d.minutes !== undefined) p.minutes = sql`${d.minutes}`;
+    if (d.published !== undefined) p.published = sql`${d.published}`;
+    return p;
+  }
+  async create(d: StoryInput) {
+    if (!d.title?.trim()) throw new BadRequestException('Give the story a title');
+    const p = this.clean(d);
+    const cols = Object.keys(p);
+    const names: Record<string, string> = { title: 'title', summary: 'summary', language: 'language', level: 'level', tags: 'tags', emoji: 'emoji', color: 'color', minutes: 'minutes', published: 'published' };
+    const [s] = await this.rows<{ id: string; title: string }>(sql`INSERT INTO stories (publisher_id, created_by, ${sql.raw(cols.map((c) => names[c]).join(', '))})
+      VALUES (${this.ctx.publisherId}, ${this.ctx.userId}, ${sql.join(cols.map((c) => p[c]), sql`, `)}) RETURNING id, title`);
+    await this.audit.log('stories.create', 'story', s.id, `Created the story “${s.title}”`);
+    return this.get(s.id);
+  }
+  async update(id: string, d: StoryInput) {
+    await this.story(id);
+    const p = this.clean(d);
+    if (d.published) {
+      const [m] = await this.rows(sql`SELECT 1 FROM story_resources WHERE story_id = ${id} AND is_main`);
+      if (!m) throw new BadRequestException('Add the story file first (the video, flipbook or SWF), then publish.');
+    }
+    if (Object.keys(p).length) await this.q.execute(sql`UPDATE stories SET ${sql.join(Object.entries(p).map(([k, v]) => sql`${sql.raw(k)} = ${v}`), sql`, `)}, updated_at = now() WHERE id = ${id}`);
+    if (d.published !== undefined) await this.audit.log(d.published ? 'stories.publish' : 'stories.unpublish', 'story', id, `${d.published ? 'Published' : 'Unpublished'} a story`);
+    return this.get(id);
+  }
+  async remove(id: string) {
+    const s = await this.story(id);
+    await this.q.execute(sql`DELETE FROM stories WHERE id = ${id}`);
+    await this.audit.log('stories.delete', 'story', id, `Deleted the story “${s.title}”`);
+    return { ok: true };
+  }
+
+  async addFile(id: string, file: UploadedTemp, d: { title?: string; main?: boolean; audience?: 'ALL' | 'TEACHER' }) {
+    try {
+      const s = await this.story(id);
+      const ext = extOf(file.originalname);
+      if (d.main && !MAIN_EXTS.includes(ext)) throw new BadRequestException('The story itself must be a video (MP4), SWF, PDF, PowerPoint, audio or HTML file.');
+      const { asset } = await this.assets.ingest(file);
+      if (d.main) await this.q.execute(sql`UPDATE story_resources SET is_main = false WHERE story_id = ${id}`);
+      const title = (d.title?.trim() || file.originalname.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')).slice(0, 160);
+      const [r] = await this.rows(sql`INSERT INTO story_resources (publisher_id, story_id, title, asset_id, is_main, audience, sort)
+        VALUES (${this.ctx.publisherId}, ${id}, ${d.main ? 'Story' : title}, ${asset.id}, ${!!d.main}, ${d.main ? 'ALL' : d.audience ?? 'ALL'},
+          (SELECT coalesce(max(sort), 0) + 1 FROM story_resources WHERE story_id = ${id})) RETURNING id`);
+      await this.q.execute(sql`UPDATE stories SET updated_at = now() WHERE id = ${id}`);
+      await this.audit.log('stories.file', 'story', id, `Added ${d.main ? 'the story file' : 'a resource'} “${asset.originalName}” to “${s.title}”`);
+      return { id: r.id, assetId: asset.id, kind: FILE_TYPES[ext]?.resourceType };
+    } finally { fs.promises.rm(file.path, { force: true }).catch(() => undefined); }
+  }
+  async addGame(id: string, gameId: string) {
+    await this.story(id);
+    const [g] = await this.rows(sql`SELECT title FROM game_activities WHERE id = ${gameId} AND school_id IS NULL`);
+    if (!g) throw new BadRequestException('Choose a game from the Game library');
+    await this.q.execute(sql`INSERT INTO story_resources (publisher_id, story_id, title, game_id, sort)
+      VALUES (${this.ctx.publisherId}, ${id}, ${g.title}, ${gameId}, (SELECT coalesce(max(sort), 0) + 1 FROM story_resources WHERE story_id = ${id}))`);
+    return this.get(id);
+  }
+  async updateResource(rid: string, d: { title?: string; audience?: 'ALL' | 'TEACHER'; main?: boolean }) {
+    const [r] = await this.rows(sql`SELECT r.story_id, a.ext FROM story_resources r LEFT JOIN digital_assets a ON a.id = r.asset_id WHERE r.id = ${rid}`);
+    if (!r) throw new NotFoundException('Resource not found');
+    if (d.main) {
+      if (!MAIN_EXTS.includes(r.ext)) throw new BadRequestException('Only a video, SWF, PDF, PowerPoint, audio or HTML file can be the story itself.');
+      await this.q.execute(sql`UPDATE story_resources SET is_main = false WHERE story_id = ${r.story_id}`);
+      await this.q.execute(sql`UPDATE story_resources SET is_main = true, audience = 'ALL' WHERE id = ${rid}`);
+    }
+    if (d.title?.trim()) await this.q.execute(sql`UPDATE story_resources SET title = ${d.title.trim().slice(0, 160)} WHERE id = ${rid}`);
+    if (d.audience && !d.main) await this.q.execute(sql`UPDATE story_resources SET audience = ${d.audience} WHERE id = ${rid} AND NOT is_main`);
+    return this.get(r.story_id);
+  }
+  async removeResource(rid: string) {
+    const [r] = await this.rows(sql`DELETE FROM story_resources WHERE id = ${rid} RETURNING story_id, is_main`);
+    if (!r) throw new NotFoundException('Resource not found');
+    // a story without its story file cannot stay published
+    if (r.is_main) await this.q.execute(sql`UPDATE stories SET published = false WHERE id = ${r.story_id}`);
+    return this.get(r.story_id);
+  }
+  async reorder(id: string, ids: string[]) {
+    for (const [i, rid] of ids.entries()) await this.q.execute(sql`UPDATE story_resources SET sort = ${i} WHERE id = ${rid} AND story_id = ${id}`);
+    return this.get(id);
+  }
+
+  async setCover(id: string, file: UploadedTemp | null) {
+    try {
+      await this.story(id);
+      if (!file) { await this.q.execute(sql`UPDATE stories SET cover_asset_id = NULL, updated_at = now() WHERE id = ${id}`); return this.get(id); }
+      const buf = fs.readFileSync(file.path);
+      const small = await shrinkCover(buf);
+      let name = file.originalname;
+      if (small) { fs.writeFileSync(file.path, small.buf); name = `cover.${small.ext}`; file = { ...file, size: small.buf.length }; }
+      if (FILE_TYPES[extOf(name)]?.resourceType !== 'IMAGE' || extOf(name) === 'svg') throw new BadRequestException('The cover must be a JPG, PNG or WebP picture.');
+      const { asset } = await this.assets.ingest({ ...file, originalname: name });
+      await this.q.execute(sql`UPDATE stories SET cover_asset_id = ${asset.id}, updated_at = now() WHERE id = ${id}`);
+      return this.get(id);
+    } finally { if (file) fs.promises.rm(file.path, { force: true }).catch(() => undefined); }
+  }
+  /** Covers are shop-window pictures: any signed-in user of the publisher may see them. */
+  async cover(id: string) {
+    const [r] = await this.rows(sql`SELECT a.storage_key, a.mime_type FROM stories s JOIN digital_assets a ON a.id = s.cover_asset_id WHERE s.id = ${id}`);
+    if (!r) throw new NotFoundException('No cover');
+    return { stream: await this.assets.driver.read(r.storage_key), mime: r.mime_type as string };
+  }
+
+  async setAccess(id: string, d: AccessInput) {
+    const s = await this.story(id);
+    await this.q.execute(sql`UPDATE stories SET all_schools = ${!!d.allSchools}, grade_ids = ${uuidArr(uniq(d.gradeIds))}, updated_at = now() WHERE id = ${id}`);
+    await this.q.execute(sql`DELETE FROM story_access WHERE story_id = ${id}`);
+    const seen = new Set<string>();
+    for (const x of d.schools ?? []) {
+      if (seen.has(x.schoolId)) continue; seen.add(x.schoolId);
+      await this.q.execute(sql`INSERT INTO story_access (publisher_id, story_id, school_id, grade_ids)
+        SELECT ${this.ctx.publisherId}, ${id}, sc.id, ${uuidArr(uniq(x.gradeIds))} FROM schools sc WHERE sc.id = ${x.schoolId}`);
+    }
+    await this.audit.log('stories.access', 'story', id, `“${s.title}”: ${d.allSchools ? 'given to all schools' : `given to ${seen.size} school(s)`}`);
+    return this.get(id);
+  }
+
+  // ===================== school admin =====================
+  async schoolOptions() {
+    const sid = this.sid();
+    const classes = await this.rows(sql`SELECT c.id, c.name, c.section, c.grade_id AS "gradeId" FROM classes c WHERE c.school_id = ${sid} AND NOT c.archived ORDER BY c.name, c.section`);
+    const gradeIds = uniq(classes.map((c: any) => c.gradeId));
+    const grades = gradeIds.length ? await this.rows(sql`SELECT id, name FROM grades WHERE id = ANY(${uuidArr(gradeIds)}) ORDER BY sort, name`) : [];
+    return { grades, classes };
+  }
+  async schoolList() {
+    const sid = this.sid();
+    const stories = await this.rows(sql`SELECT ${this.card()}, ${this.allowed(sid)} AS "allowedGradeIds" FROM stories s WHERE ${this.offered(sid)} ORDER BY s.title`);
+    const on = await this.rows(sql`SELECT ss.story_id AS "storyId", ss.grade_id AS "gradeId", ss.class_ids AS "classIds" FROM school_stories ss WHERE ss.school_id = ${sid}`);
+    const allGrades = await this.grades();
+    const name = new Map(allGrades.map((g: any) => [g.id, g.name]));
+    return stories.map((s: any) => ({
+      ...s, allowedGrades: (s.allowedGradeIds as string[]).map((g) => ({ id: g, name: name.get(g) ?? '?' })),
+      on: on.filter((o: any) => o.storyId === s.id).map((o: any) => ({ gradeId: o.gradeId, grade: name.get(o.gradeId) ?? '?', classIds: o.classIds })),
+    }));
+  }
+  async schoolSet(storyId: string, rows: { gradeId: string; classIds: string[] }[]) {
+    const sid = this.sid();
+    const [s] = await this.rows(sql`SELECT s.title, ${this.allowed(sid)} AS allowed FROM stories s WHERE s.id = ${storyId} AND ${this.offered(sid)}`);
+    if (!s) throw new NotFoundException('This story is not given to your school');
+    const allowed: string[] = s.allowed ?? [];
+    await this.q.execute(sql`DELETE FROM school_stories WHERE school_id = ${sid} AND story_id = ${storyId}`);
+    for (const r of rows ?? []) {
+      if (allowed.length && !allowed.includes(r.gradeId)) throw new BadRequestException('This story is not offered for one of the grades you chose');
+      const cls = uniq(r.classIds);
+      if (cls.length) {
+        const ok = await this.rows(sql`SELECT id FROM classes WHERE id = ANY(${uuidArr(cls)}) AND school_id = ${sid} AND grade_id = ${r.gradeId}`);
+        if (ok.length !== cls.length) throw new BadRequestException('Choose classes of that grade');
+      }
+      await this.q.execute(sql`INSERT INTO school_stories (publisher_id, school_id, story_id, grade_id, class_ids, updated_by)
+        VALUES (${this.ctx.publisherId}, ${sid}, ${storyId}, ${r.gradeId}, ${uuidArr(cls)}, ${this.ctx.userId}) ON CONFLICT DO NOTHING`);
+    }
+    await this.audit.log('stories.school', 'story', storyId, rows?.length ? `Turned on “${s.title}” for ${rows.length} grade(s)` : `Turned off “${s.title}”`);
+    return { ok: true };
+  }
+
+  // ===================== teacher =====================
+  async teacherList() {
+    const sid = this.sid();
+    const classIds = await this.access.teacherClassIds();
+    const classes = classIds.length ? await this.rows(sql`SELECT c.id, c.name, c.section, c.grade_id AS "gradeId", g.name AS grade,
+        (SELECT count(*)::int FROM enrolments e WHERE e.class_id = c.id) AS students
+      FROM classes c LEFT JOIN grades g ON g.id = c.grade_id WHERE c.id = ANY(${uuidArr(classIds)}) AND NOT c.archived ORDER BY c.name, c.section`) : [];
+    const out: any[] = [];
+    for (const c of classes as any[]) {
+      const stories = await this.rows(sql`SELECT ${this.card()},
+          sa.id AS "assignmentId", sa.due_at AS "dueAt",
+          (SELECT count(*)::int FROM story_progress p JOIN enrolments e ON e.student_id = p.user_id AND e.class_id = ${c.id} WHERE p.story_id = s.id AND p.finished_at IS NOT NULL) AS finished
+        FROM stories s LEFT JOIN story_assignments sa ON sa.story_id = s.id AND sa.class_id = ${c.id}
+        WHERE ${this.onForClass(sid, sql`${c.id}::uuid`, sql`${c.gradeId}::uuid`)} ORDER BY sa.id IS NULL, s.title`);
+      out.push({ ...c, stories });
+    }
+    return out;
+  }
+  private async assertOnForClass(storyId: string, classId: string) {
+    const c = await this.access.assertTeaches(classId);
+    const [ok] = await this.rows(sql`SELECT 1 FROM stories s WHERE s.id = ${storyId} AND ${this.onForClass(this.sid(), sql`${c.id}::uuid`, sql`${c.gradeId}::uuid`)}`);
+    if (!ok) throw new ForbiddenException('This story is not turned on for that class');
+    return c;
+  }
+  async assign(storyId: string, classId: string, dueAt?: string | null, note?: string) {
+    await this.assertOnForClass(storyId, classId);
+    await this.q.execute(sql`INSERT INTO story_assignments (publisher_id, school_id, story_id, class_id, due_at, note, created_by)
+      VALUES (${this.ctx.publisherId}, ${this.sid()}, ${storyId}, ${classId}, ${dueAt ?? null}, ${(note ?? '').slice(0, 500)}, ${this.ctx.userId})
+      ON CONFLICT (story_id, class_id) DO UPDATE SET due_at = EXCLUDED.due_at, note = EXCLUDED.note`);
+    const [s] = await this.rows(sql`SELECT title FROM stories WHERE id = ${storyId}`);
+    await this.audit.log('stories.assign', 'story', storyId, `Assigned the story “${s?.title}” to a class`);
+    return { ok: true };
+  }
+  async unassign(assignmentId: string) {
+    const [a] = await this.rows(sql`SELECT class_id FROM story_assignments WHERE id = ${assignmentId}`);
+    if (!a) throw new NotFoundException('Assignment not found');
+    await this.access.assertTeaches(a.class_id);
+    await this.q.execute(sql`DELETE FROM story_assignments WHERE id = ${assignmentId}`);
+    return { ok: true };
+  }
+  async results(storyId: string, classId: string) {
+    await this.assertOnForClass(storyId, classId);
+    return this.rows(sql`SELECT u.id, u.display_name AS name, coalesce(p.percent, 0) AS percent, p.finished_at AS "finishedAt", p.updated_at AS "lastSeen"
+      FROM enrolments e JOIN users u ON u.id = e.student_id LEFT JOIN story_progress p ON p.user_id = u.id AND p.story_id = ${storyId}
+      WHERE e.class_id = ${classId} ORDER BY u.display_name`);
+  }
+
+  // ===================== student =====================
+  async studentList() {
+    const ids = await this.visibleIds(); if (!ids.length) return [];
+    const classIds = await this.access.studentClassIds();
+    return this.rows(sql`SELECT ${this.card()}, coalesce(p.percent, 0) AS percent, p.finished_at AS "finishedAt", p.updated_at AS "lastSeen",
+        (SELECT min(sa.due_at) FROM story_assignments sa WHERE sa.story_id = s.id AND sa.class_id = ANY(${uuidArr(classIds)})) AS "dueAt",
+        EXISTS (SELECT 1 FROM story_assignments sa WHERE sa.story_id = s.id AND sa.class_id = ANY(${uuidArr(classIds)})) AS assigned
+      FROM stories s LEFT JOIN story_progress p ON p.story_id = s.id AND p.user_id = ${this.ctx.userId}
+      WHERE s.id = ANY(${uuidArr(ids)}) ORDER BY (p.finished_at IS NOT NULL), assigned DESC, s.title`);
+  }
+  async progress(storyId: string, percent: number) {
+    if (!(await this.visibleIds()).includes(storyId)) throw new NotFoundException('Story not found');
+    const pct = Math.max(0, Math.min(100, Math.round(percent)));
+    await this.q.execute(sql`INSERT INTO story_progress (publisher_id, school_id, user_id, story_id, percent, finished_at)
+      VALUES (${this.ctx.publisherId}, ${this.sid()}, ${this.ctx.userId}, ${storyId}, ${pct}, ${pct >= 90 ? sql`now()` : sql`NULL`})
+      ON CONFLICT (user_id, story_id) DO UPDATE SET percent = GREATEST(story_progress.percent, EXCLUDED.percent),
+        finished_at = COALESCE(story_progress.finished_at, EXCLUDED.finished_at), updated_at = now()`);
+    return { ok: true, percent: pct };
+  }
+
+  // ===================== opening a story (everyone) =====================
+  async view(id: string) {
+    if (!(await this.visibleIds()).includes(id)) throw new NotFoundException('Story not found');
+    const s = await this.story(id);
+    const studentSide = !this.ctx.staff && !this.is('SCHOOL_ADMIN') && !this.is('TEACHER');
+    const list = await this.resources(id, studentSide);
+    const mine = this.ctx.schoolId && this.is('STUDENT')
+      ? (await this.rows(sql`SELECT percent, finished_at AS "finishedAt" FROM story_progress WHERE user_id = ${this.ctx.userId} AND story_id = ${id}`))[0] ?? null : null;
+    const { coverAssetId: _c, ...rest } = s;
+    return { ...rest, main: list.find((r: any) => r.isMain) ?? null, resourcesList: list.filter((r: any) => !r.isMain), progress: mine };
+  }
+}

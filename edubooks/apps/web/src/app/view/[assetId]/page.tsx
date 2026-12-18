@@ -15,17 +15,19 @@ import { Download } from 'lucide-react';
 /** View-only viewer: resources are shown inside the platform, never handed over as a file. */
 function Viewer({ assetId }: { assetId: string }) {
   const p = useSearchParams(); const title = p.get('t') ?? 'Resource'; const ext = (p.get('e') ?? '').toLowerCase();
+  // inside another page (e.g. the story player): no top bar
+  const embed = p.get('embed') === '1';
   const me = useMe().data as any; const staff = !!me?.roles?.some((x: string) => x.startsWith('PUBLISHER_'));
   const [link, setLink] = useState<FileLink | null>(null); const [err, setErr] = useState<unknown>(null); const url = link?.url ?? null;
   useEffect(() => { api.get<FileLink>(`/assets/${assetId}/link`).then(setLink).catch(setErr); }, [assetId]);
   return (
     <div className="flex h-screen flex-col bg-slate-100">
-      <header className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-2">
+      {!embed && <header className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-2">
         <button onClick={() => history.back()} className="focus-ring rounded-lg p-2 hover:bg-slate-100" aria-label="Back"><ArrowLeft className="size-5" /></button>
         <h1 className="min-w-0 flex-1 truncate font-semibold text-slate-900">{title}</h1>
         {staff && <button onClick={async () => { try { const r = await api.get<FileLink>(`/assets/${assetId}/link?download=1`); location.href = r.url; } catch (e) { setErr(e); } }}
           className="focus-ring inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white"><Download className="size-4" />Download</button>}
-      </header>
+      </header>}
       <main className="relative min-h-0 flex-1 overflow-auto">
         {err ? <div className="p-6"><ErrorBox error={err} /></div> : !url ? <PageLoader /> : (
           <ContentGuard className="min-h-full" fixed>

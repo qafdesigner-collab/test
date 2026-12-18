@@ -140,7 +140,8 @@ export class AssetsService {
     const ctx = this.db.ctx;
     const [a] = await this.db.q.select().from(digitalAssets).where(eq(digitalAssets.id, assetId));
     if (!a) throw new NotFoundException('File not found');
-    const allowed = ctx.staff || (this.accessChecker ? await this.accessChecker(assetId) : false);
+    let allowed = ctx.staff;
+    for (const check of this.accessCheckers) { if (allowed) break; allowed = await check(assetId); }
     if (!allowed) throw new ForbiddenException('You do not have access to this file');
     const { protect } = await protectionFor(this.db);
     // Downloading book files is for the publisher's own staff only; teachers and students view or play them inside the platform.
@@ -155,9 +156,9 @@ export class AssetsService {
       ...(enc ? { enc: { alg: 'AES-CTR', key: enc.key.toString('base64'), iv: enc.iv.toString('base64') } } : {}) };
   }
 
-  /** Set by the licensing module: decides access for school users from their licence entitlements. */
-  private accessChecker?: (assetId: string) => Promise<boolean>;
-  setAccessChecker(fn: (assetId: string) => Promise<boolean>) { this.accessChecker = fn; }
+  /** Added by the licensing module (book files) and the story library (story files): any one of them may allow a file. */
+  private readonly accessCheckers: ((assetId: string) => Promise<boolean>)[] = [];
+  setAccessChecker(fn: (assetId: string) => Promise<boolean>) { this.accessCheckers.push(fn); }
 
   /** Encrypts a file stream for a protected link (AES-256-CTR keeps the length, so the size header stays right). */
   /** Encrypts a file stream for a protected link, starting at byte `start` (so a part of the file can be sent). */

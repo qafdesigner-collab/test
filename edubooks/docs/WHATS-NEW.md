@@ -1,3 +1,13 @@
+# What's new in Knowledge Gate 1.5.9
+
+## 📚 Story library
+Extra stories outside the curriculum, used like books but needing no subject and no book licences.
+- **Publisher → Story Library**: make a story, upload the story itself (an MP4 video opens fastest; SWF, PDF or slides also work) and as many resources as you like: worksheets, audio, pictures, slides, a game from the Game library. Mark a resource **Teachers only** (for example a teacher's guide).
+- **Who can use it**: all schools or chosen schools, and the grades each school may use it for. Then **Publish**.
+- **School → Stories**: the school admin turns each story on for its grades, or only for some classes.
+- **Teacher → Stories**: pick a class, **Show in class** on the board, or **Assign** it with a due date. The 👥 button shows who has watched it and who has finished.
+- **Student → Stories**: a shelf with *To read*, *More stories* and *Finished*. The video remembers how far the child watched; the worksheet and other resources are under the story.
+
 # What's new in Knowledge Gate 1.5.8
 
 ## ✏️ Edit the whole school agreement

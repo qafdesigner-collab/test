@@ -1,5 +1,5 @@
 'use client';
-import { Compass, ArrowLeftRight, School, GraduationCap, KeyRound, LayoutDashboard, Users, CalendarDays, HeartHandshake, UserCheck, Clock, Award, LineChart, FileText, MessagesSquare, Bird, Building, Mail , ListChecks, Sparkles, BarChart3, Newspaper, Trophy, Landmark, Medal, Calculator, Armchair, FileSignature } from 'lucide-react';
+import { Compass, ArrowLeftRight, School, GraduationCap, KeyRound, LayoutDashboard, Users, CalendarDays, HeartHandshake, UserCheck, Clock, Award, LineChart, FileText, MessagesSquare, Bird, Building, Mail , ListChecks, Sparkles, BarChart3, Newspaper, Trophy, Landmark, Medal, Calculator, Armchair, FileSignature, BookHeart } from 'lucide-react';
 import { AgreementGate } from '@/components/agreement';
 import { Shell } from '@/components/shell';
 
@@ -29,6 +29,7 @@ const NAV = [
   { href: '/school/students', label: 'Students', icon: Users },
   { href: '/school/parents', label: 'Parents', icon: HeartHandshake },
   { href: '/school/licences', label: 'Book licences', icon: KeyRound },
+  { href: '/school/stories', label: 'Stories', icon: BookHeart },
   { href: '/school/transfers', label: 'Transfer requests', icon: ArrowLeftRight },
   { href: '/school/publisher', label: 'Our publisher', icon: Building },
   { href: '/school/agreement', label: 'Agreement', icon: FileSignature },
