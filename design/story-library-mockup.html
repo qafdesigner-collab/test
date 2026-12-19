@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Story library mockup</title>
+<style>
+:root{--ink:#1e293b;--muted:#64748b;--line:#e2e8f0;--bg:#f5f6fb;--card:#fff;--brand:#5b3df5;--soft:#eef0ff;--ok:#059669;--okbg:#ecfdf5;--warn:#b45309;--warnbg:#fffbeb}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+button{font:inherit;cursor:pointer}
+.app{display:flex;min-height:100vh}
+.side{width:220px;background:linear-gradient(180deg,#2b1f7a,#5b2a86);color:#fff;padding:18px 12px;flex-shrink:0}
+.logo{display:flex;gap:10px;align-items:center;font-weight:800;font-size:17px;margin-bottom:18px}
+.logo i{width:36px;height:36px;border-radius:10px;background:#fff;display:grid;place-items:center;font-style:normal}
+.nav a{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;color:#e9e5ff;text-decoration:none;font-weight:600;font-size:13.5px}
+.nav a.on{background:rgba(255,255,255,.18)}
+.nav span{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;background:rgba(255,255,255,.14);font-size:13px}
+main{flex:1;padding:20px 26px;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.roles{display:flex;gap:4px;background:#fff;padding:5px;border-radius:999px;box-shadow:0 1px 3px #0001;flex-wrap:wrap}
+.roles button{border:0;background:none;padding:7px 14px;border-radius:999px;font-weight:600;color:var(--muted)}
+.roles button.on{background:var(--brand);color:#fff}
+h1{font-size:22px;margin:0}
+.sub{color:var(--muted);margin:2px 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.card h3{margin:0 0 10px;font-size:15px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 12px;font-weight:600}
+.btn.p{background:var(--brand);color:#fff;border-color:var(--brand)}
+.btn.s{padding:4px 9px;font-size:12.5px}
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;background:var(--soft);color:var(--brand)}
+.chip.g{background:var(--okbg);color:var(--ok)}
+.chip.w{background:var(--warnbg);color:var(--warn)}
+.chip.n{background:#f1f5f9;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
+.story{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.cover{height:120px;display:grid;place-items:center;font-size:46px}
+.story .b{padding:10px 12px}
+.story b{display:block;font-size:14px}
+.story small{color:var(--muted)}
+.input{border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:#fff;min-width:0;width:100%}
+label{font-size:12.5px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.three{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:14px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;color:var(--muted);font-weight:600;font-size:12.5px;padding:8px;border-bottom:1px solid var(--line)}
+td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.res{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+.res .ic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--soft);font-size:17px}
+.res .t{flex:1;min-width:0}
+.res small{color:var(--muted)}
+.drop{border:2px dashed #c7c2fb;border-radius:12px;padding:14px;text-align:center;color:var(--muted);background:#faf9ff}
+.note{background:var(--soft);border-radius:12px;padding:12px 14px;color:#3b2fa6;font-size:13.5px}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.step{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+.step .n{width:26px;height:26px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700;margin-bottom:6px}
+.view{display:none}.view.on{display:block}
+.check{display:flex;gap:8px;align-items:center;padding:5px 0}
+.reader{background:#111827;border-radius:14px;color:#fff;overflow:hidden}
+.reader .scr{height:300px;display:grid;place-items:center;font-size:80px;background:linear-gradient(135deg,#fde68a,#fca5a5)}
+.reader .bar{display:flex;gap:10px;align-items:center;padding:10px 14px}
+.prog{flex:1;height:6px;background:#374151;border-radius:9px}.prog i{display:block;height:100%;width:42%;background:#a78bfa;border-radius:9px}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs span{padding:6px 12px;border-radius:9px;font-weight:600;font-size:13px;background:#f1f5f9;color:var(--muted)}
+.tabs span.on{background:var(--brand);color:#fff}
+@media(max-width:900px){.side{display:none}.three,.two,.steps{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="side">
+  <div class="logo"><i>📘</i>Knowledge Gate</div>
+  <nav class="nav" id="nav"></nav>
+</aside>
+<main>
+  <div class="top">
+    <div><h1 id="title">Story library</h1><p class="sub" id="subt"></p></div>
+    <div class="roles" id="roles">
+      <button data-v="lib" class="on">Publisher: library</button>
+      <button data-v="edit">Publisher: one story</button>
+      <button data-v="school">School admin</button>
+      <button data-v="teacher">Teacher</button>
+      <button data-v="student">Student</button>
+    </div>
+  </div>
+
+  <!-- PUBLISHER LIBRARY -->
+  <section class="view on" id="lib">
+    <div class="steps" style="margin-bottom:14px">
+      <div class="step"><div class="n">1</div><b>Upload a story</b><br><small>Story video or flipbook, cover, and any number of resources.</small></div>
+      <div class="step"><div class="n">2</div><b>Give it to schools</b><br><small>All schools or chosen schools, for the grades you allow.</small></div>
+      <div class="step"><div class="n">3</div><b>School picks grades</b><br><small>The school admin turns each story on for its grades and classes.</small></div>
+      <div class="step"><div class="n">4</div><b>Read and learn</b><br><small>Teachers assign it; students find it on their Stories shelf.</small></div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <div class="row">
+          <input class="input" style="width:220px" placeholder="Search stories…">
+          <select class="input" style="width:140px"><option>All languages</option><option>English</option><option>French</option><option>Arabic</option></select>
+          <select class="input" style="width:140px"><option>All levels</option><option>Level 1 (KG)</option><option>Level 2 (G1–G2)</option></select>
+        </div>
+        <div class="row"><button class="btn">⬆ Upload many (zip)</button><button class="btn p">+ New story</button></div>
+      </div>
+      <div class="grid">
+        <div class="story"><div class="cover" style="background:#fef3c7">🦁</div><div class="b"><b>The Brave Little Lion</b><small>English · Level 1 · 6 min</small><div class="row" style="margin-top:6px"><span class="chip g">Published</span><span class="chip n">4 resources</span></div><small>12 schools · KG1–G1</small></div></div>
+        <div class="story"><div class="cover" style="background:#dbeafe">🐢</div><div class="b"><b>Le voyage de Tortue</b><small>French · Level 2 · 8 min</small><div class="row" style="margin-top:6px"><span class="chip g">Published</span><span class="chip n">3 resources</span></div><small>All schools · G1–G3</small></div></div>
+        <div class="story"><div class="cover" style="background:#dcfce7">🐫</div><div class="b"><b>Camel in the Desert</b><small>Arabic · Level 1 · 5 min</small><div class="row" style="margin-top:6px"><span class="chip g">Published</span><span class="chip n">5 resources</span></div><small>8 schools · KG2–G2</small></div></div>
+        <div class="story"><div class="cover" style="background:#fce7f3">🐄</div><div class="b"><b>The Happy Cow</b><small>English · Level 1 · 4 min</small><div class="row" style="margin-top:6px"><span class="chip w">Draft</span><span class="chip n">2 resources</span></div><small>Not given to schools yet</small></div></div>
+        <div class="story"><div class="cover" style="background:#e0e7ff">🦆</div><div class="b"><b>Duck and the Rain</b><small>English · Level 2 · 7 min</small><div class="row" style="margin-top:6px"><span class="chip g">Published</span><span class="chip n">6 resources</span></div><small>All schools · G1–G2</small></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PUBLISHER ONE STORY -->
+  <section class="view" id="edit">
+    <div class="three">
+      <div class="card">
+        <h3>Story details</h3>
+        <div class="row" style="align-items:flex-start;margin-bottom:10px">
+          <div class="cover" style="width:110px;height:140px;border-radius:12px;background:#fef3c7">🦁</div>
+          <div style="flex:1">
+            <label>Title</label><input class="input" value="The Brave Little Lion" style="margin-bottom:8px">
+            <div class="two"><div><label>Language</label><select class="input"><option>English</option></select></div><div><label>Level</label><select class="input"><option>Level 1 (KG)</option></select></div></div>
+          </div>
+        </div>
+        <label>Short summary</label>
+        <textarea class="input" rows="3">A small lion learns that being brave means helping friends.</textarea>
+        <div style="margin-top:10px"><label>Tags</label><span class="chip">Courage</span> <span class="chip">Friendship</span> <span class="chip">Animals</span> <span class="chip n">+ add</span></div>
+        <div class="row" style="margin-top:12px"><span class="chip g">Published</span><button class="btn s">Unpublish</button></div>
+      </div>
+      <div class="card">
+        <h3>Story and resources</h3>
+        <div class="res"><div class="ic">🎬</div><div class="t"><b>Story (main)</b><br><small>Animated video · MP4 · 6:12 · from CD</small></div><span class="chip g">Main</span></div>
+        <div class="res"><div class="ic">📖</div><div class="t"><b>Read-along book</b><br><small>Flipbook · 16 pages</small></div><button class="btn s">⋯</button></div>
+        <div class="res"><div class="ic">🎧</div><div class="t"><b>Audio narration</b><br><small>MP3 · 6:05</small></div><button class="btn s">⋯</button></div>
+        <div class="res"><div class="ic">📝</div><div class="t"><b>Worksheet</b><br><small>PDF · 2 pages · printable</small></div><button class="btn s">⋯</button></div>
+        <div class="res"><div class="ic">🎮</div><div class="t"><b>Quiz: Who helped the lion?</b><br><small>From the Game library</small></div><button class="btn s">⋯</button></div>
+        <div class="drop">Drop files here — video, SWF, PDF, audio, images, PowerPoint<br><small>or link a game / quiz from the Game library</small></div>
+      </div>
+      <div class="card">
+        <h3>Who can use it</h3>
+        <div class="check"><input type="radio" name="a"> All schools</div>
+        <div class="check"><input type="radio" name="a" checked> Chosen schools</div>
+        <table style="margin:6px 0 10px">
+          <tr><th>School</th><th>Grades allowed</th></tr>
+          <tr><td>Sunrise School</td><td><span class="chip">KG1</span> <span class="chip">KG2</span> <span class="chip">G1</span></td></tr>
+          <tr><td>Al Noor Academy</td><td><span class="chip">KG2</span> <span class="chip">G1</span></td></tr>
+          <tr><td>Green Valley</td><td><span class="chip n">All grades</span></td></tr>
+        </table>
+        <button class="btn s">+ Add a school</button>
+        <div class="note" style="margin-top:12px">Stories are extra reading. They are not part of any curriculum, need no subject, and don't use book seats.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCHOOL ADMIN -->
+  <section class="view" id="school">
+    <div class="note" style="margin-bottom:14px">Your publisher has given Sunrise School <b>24 stories</b>. Turn each one on for the grades you want — or for single classes.</div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <div class="tabs"><span class="on">All stories (24)</span><span>On (15)</span><span>Not used yet (9)</span></div>
+        <button class="btn">Turn on many…</button>
+      </div>
+      <table>
+        <tr><th>Story</th><th>Language · level</th><th>Allowed for</th><th>On for</th><th></th></tr>
+        <tr><td>🦁 <b>The Brave Little Lion</b></td><td>English · L1</td><td>KG1–G1</td><td><span class="chip g">KG1 – all</span> <span class="chip g">G1 – A, B</span></td><td><button class="btn s">Change</button></td></tr>
+        <tr><td>🐢 <b>Le voyage de Tortue</b></td><td>French · L2</td><td>G1–G3</td><td><span class="chip g">G2 – all</span></td><td><button class="btn s">Change</button></td></tr>
+        <tr><td>🐫 <b>Camel in the Desert</b></td><td>Arabic · L1</td><td>KG2–G2</td><td><span class="chip n">Not on yet</span></td><td><button class="btn s p">Turn on</button></td></tr>
+        <tr><td>🦆 <b>Duck and the Rain</b></td><td>English · L2</td><td>G1–G2</td><td><span class="chip g">G1 – all</span> <span class="chip g">G2 – all</span></td><td><button class="btn s">Change</button></td></tr>
+      </table>
+    </div>
+    <div class="card" style="max-width:520px">
+      <h3>Turn on “Camel in the Desert”</h3>
+      <div class="check"><input type="checkbox" checked> KG2 — all classes</div>
+      <div class="check"><input type="checkbox" checked> Grade 1 — only classes: <span class="chip">1A</span> <span class="chip">1C</span></div>
+      <div class="check"><input type="checkbox"> Grade 2</div>
+      <div class="check"><input type="checkbox" checked> Let teachers assign it as homework</div>
+      <div class="row" style="margin-top:8px"><button class="btn p">Save</button><button class="btn">Cancel</button></div>
+    </div>
+  </section>
+
+  <!-- TEACHER -->
+  <section class="view" id="teacher">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <h3 style="margin:0">Stories for Grade 1 – A</h3>
+        <select class="input" style="width:170px"><option>Grade 1 – A</option></select>
+      </div>
+      <div class="grid">
+        <div class="story"><div class="cover" style="background:#fef3c7">🦁</div><div class="b"><b>The Brave Little Lion</b><small>22 of 28 read it</small><div class="row" style="margin-top:8px"><button class="btn s p">Show in class</button><button class="btn s">Assign</button></div></div></div>
+        <div class="story"><div class="cover" style="background:#e0e7ff">🦆</div><div class="b"><b>Duck and the Rain</b><small>Not assigned</small><div class="row" style="margin-top:8px"><button class="btn s p">Show in class</button><button class="btn s">Assign</button></div></div></div>
+        <div class="story"><div class="cover" style="background:#dcfce7">🐫</div><div class="b"><b>Camel in the Desert</b><small>Due Thursday · 9 read</small><div class="row" style="margin-top:8px"><button class="btn s p">Show in class</button><button class="btn s">Results</button></div></div></div>
+      </div>
+    </div>
+    <div class="card" style="max-width:560px">
+      <h3>Assign “The Brave Little Lion”</h3>
+      <div class="two"><div><label>Class</label><select class="input"><option>Grade 1 – A</option></select></div><div><label>Due</label><input class="input" value="Thu 24 Dec"></div></div>
+      <label style="margin-top:10px">What students should do</label>
+      <div class="check"><input type="checkbox" checked> Watch the story</div>
+      <div class="check"><input type="checkbox" checked> Do the quiz “Who helped the lion?”</div>
+      <div class="check"><input type="checkbox"> Print the worksheet</div>
+      <button class="btn p" style="margin-top:8px">Assign</button>
+    </div>
+  </section>
+
+  <!-- STUDENT -->
+  <section class="view" id="student">
+    <div class="three" style="grid-template-columns:1fr 1.6fr">
+      <div class="card">
+        <h3>📚 My stories</h3>
+        <div class="tabs"><span class="on">To do (2)</span><span>All (7)</span><span>Finished (5)</span></div>
+        <div class="res"><div class="ic" style="background:#dcfce7">🐫</div><div class="t"><b>Camel in the Desert</b><br><small>Due Thursday</small></div><span class="chip w">New</span></div>
+        <div class="res" style="border-color:var(--brand)"><div class="ic" style="background:#fef3c7">🦁</div><div class="t"><b>The Brave Little Lion</b><br><small>42% watched</small></div><span class="chip">Continue</span></div>
+        <div class="res"><div class="ic" style="background:#e0e7ff">🦆</div><div class="t"><b>Duck and the Rain</b><br><small>Finished ⭐⭐⭐</small></div><span class="chip g">Done</span></div>
+      </div>
+      <div>
+        <div class="reader"><div class="scr">🦁</div><div class="bar"><button class="btn s">⏸</button><div class="prog"><i></i></div><small>2:36 / 6:12</small><button class="btn s">⛶</button></div></div>
+        <div class="card" style="margin-top:12px">
+          <h3>After the story</h3>
+          <div class="row"><span class="chip">📖 Read-along book</span><span class="chip">🎧 Listen again</span><span class="chip">🎮 Quiz</span><span class="chip">📝 Worksheet</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+</div>
+<script>
+const NAV={
+ lib:['Dashboard','Books','Game library','Story library','Schools','Licences'],
+ edit:['Dashboard','Books','Game library','Story library','Schools','Licences'],
+ school:['Dashboard','Classes','Books','Stories','Teachers','Agreement'],
+ teacher:['Dashboard','My classes','Books','Stories','Games','Homework'],
+ student:['Home','My books','Stories','Games','Homework']};
+const ICON={'Dashboard':'🏠','Home':'🏠','Books':'📘','My books':'📘','Game library':'🎮','Games':'🎮','Story library':'📚','Stories':'📚','Schools':'🏫','Licences':'🔑','Classes':'👥','My classes':'👥','Teachers':'🧑‍🏫','Agreement':'✍️','Homework':'📝'};
+const T={lib:['Story library','Extra stories outside the curriculum — upload once, give to any school'],edit:['The Brave Little Lion','Story, resources and who can use it'],school:['Stories','Choose which grades and classes get each story'],teacher:['Stories','Show a story in class or assign it'],student:['Stories','Your story shelf']};
+function show(v){document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id===v));
+document.querySelectorAll('#roles button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+document.getElementById('title').textContent=T[v][0];document.getElementById('subt').textContent=T[v][1];
+document.getElementById('nav').innerHTML=NAV[v].map(n=>`<a class="${/Stor/.test(n)?'on':''}"><span>${ICON[n]}</span>${n}</a>`).join('');}
+document.getElementById('roles').onclick=e=>{if(e.target.dataset.v)show(e.target.dataset.v)};
+show(location.hash.slice(1)||'lib');
+</script>
+</body>
+</html>
