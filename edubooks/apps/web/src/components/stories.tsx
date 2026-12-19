@@ -2,10 +2,11 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Clapperboard, FileText, Gamepad2, Headphones, Image as ImageIcon, Lock, Presentation, Sparkles } from 'lucide-react';
+import { ArrowLeft, BookOpen, Boxes, ChevronLeft, ChevronRight, Clapperboard, FileText, Gamepad2, Headphones, Image as ImageIcon, Lock, Presentation, Sparkles } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useBranding } from '@/lib/branding';
 import { cn, ErrorBox, PageLoader } from '@/components/ui';
+import { StoryPack } from '@/components/story-pack';
 
 export const LANGUAGES = ['English', 'Arabic', 'French', 'Urdu', 'Hindi', 'Spanish', 'German', 'Chinese'];
 export const EMOJIS = ['📖', '🦁', '🐫', '🐄', '🦆', '🐢', '🐘', '🦒', '🐑', '🐐', '🐴', '🐔', '🐰', '🐻', '🦊', '🐼', '🐳', '🦋', '🌳', '🌙', '⭐', '🚀', '🏰', '🌈'];
@@ -29,6 +30,7 @@ export const KIND: Record<string, { label: string; icon: React.ComponentType<{ c
   VIDEO: { label: 'Video', icon: Clapperboard }, SWF: { label: 'Animated story (SWF)', icon: Sparkles }, PDF: { label: 'Book (PDF)', icon: FileText },
   AUDIO: { label: 'Audio', icon: Headphones }, SLIDES: { label: 'Slides', icon: Presentation }, IMAGE: { label: 'Picture', icon: ImageIcon },
   GAME: { label: 'Game', icon: Gamepad2 }, FILE: { label: 'File', icon: FileText }, APP: { label: 'Story app (page by page)', icon: BookOpen },
+  PACK: { label: 'Story pack (levels, games, activities)', icon: Boxes },
 };
 export function kindOf(r: { ext?: string | null; gameId?: string | null }) {
   if (r.gameId) return 'GAME';
@@ -36,6 +38,7 @@ export function kindOf(r: { ext?: string | null; gameId?: string | null }) {
   if (['mp4', 'webm'].includes(e)) return 'VIDEO';
   if (e === 'swf') return 'SWF';
   if (e === 'app') return 'APP';
+  if (e === 'pack') return 'PACK';
   if (e === 'pdf') return 'PDF';
   if (['mp3', 'm4a', 'wav'].includes(e)) return 'AUDIO';
   if (['ppt', 'pptx', 'ppsx'].includes(e)) return 'SLIDES';
@@ -61,8 +64,8 @@ export function StoryPlayer({ id, backHref, who }: { id: string; backHref: strin
   };
   useEffect(() => { saved.current = q.data?.progress?.percent ?? 0; }, [q.data?.progress?.percent]);
   // a story that is not a video counts as read after two minutes open
-  const main = q.data?.main; const isVideo = main && kindOf(main) === 'VIDEO'; const isApp = main && kindOf(main) === 'APP';
-  useEffect(() => { if (!kid || !main || isVideo || isApp) return; const t = setTimeout(() => save(100), 120_000); return () => clearTimeout(t); }, [main?.id, isVideo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const main = q.data?.main; const isVideo = main && kindOf(main) === 'VIDEO'; const isApp = main && kindOf(main) === 'APP'; const isPack = !!q.data?.pack;
+  useEffect(() => { if (!kid || !main || isVideo || isApp || isPack) return; const t = setTimeout(() => save(100), 120_000); return () => clearTimeout(t); }, [main?.id, isVideo]); // eslint-disable-line react-hooks/exhaustive-deps
   if (q.error) return <ErrorBox error={q.error} />;
   if (!q.data) return <PageLoader />;
   const s = q.data; const res: any[] = s.resourcesList ?? [];
@@ -77,7 +80,8 @@ export function StoryPlayer({ id, backHref, who }: { id: string; backHref: strin
         </div>
         {kid && s.progress?.finishedAt && <span className="rounded-full bg-emerald-100 px-3 py-1 text-sm font-bold text-emerald-700">⭐ Finished</span>}
       </div>
-      {!main ? <p className="rounded-xl bg-white p-8 text-center text-slate-500">This story has no story file yet.</p>
+      {isPack ? <StoryPack story={s} kid={kid} />
+        : !main ? <p className="rounded-xl bg-white p-8 text-center text-slate-500">This story has no story file yet.</p>
         : isVideo ? <StoryVideo assetId={main.assetId} onProgress={save} />
         : isApp ? <StoryApp rid={main.id} story={s} kid={kid} onProgress={save} />
         : <div className="overflow-hidden rounded-2xl bg-slate-900 shadow-lg"><iframe src={viewHref({ ...main, title: s.title }, true)} title={s.title} allow="fullscreen; autoplay" allowFullScreen className="block h-[70vh] min-h-[420px] w-full border-0 bg-white" /></div>}
@@ -139,7 +143,7 @@ function StoryApp({ rid, story, kid, onProgress }: { rid: string; story: StoryCa
 }
 
 /** The opening screen of a story app: the platform's logo, then the story's cover and name. */
-function AppIntro({ story, kid, onStart }: { story: StoryCard; kid: boolean; onStart: () => void }) {
+export function AppIntro({ story, kid, onStart }: { story: StoryCard; kid: boolean; onStart: () => void }) {
   const b = useBranding();
   return (
     <div className="relative flex h-[68vh] min-h-[420px] w-full flex-col items-center justify-center gap-6 overflow-hidden p-6 text-center"
@@ -159,7 +163,7 @@ function AppIntro({ story, kid, onStart }: { story: StoryCard; kid: boolean; onS
 }
 
 /** The story video. File links last a few minutes: when one runs out the video asks for a new one and goes on where it was. */
-function StoryVideo({ assetId, onProgress }: { assetId: string; onProgress: (pct: number) => void }) {
+export function StoryVideo({ assetId, onProgress }: { assetId: string; onProgress: (pct: number) => void }) {
   const [url, setUrl] = useState<string | null>(null); const [err, setErr] = useState<unknown>(null);
   const v = useRef<HTMLVideoElement>(null); const resumeAt = useRef(0); const retries = useRef(0);
   const fetchLink = () => api.get<{ url: string }>(`/assets/${assetId}/link`).then((r) => setUrl(r.url)).catch(setErr);

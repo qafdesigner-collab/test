@@ -9,6 +9,7 @@ import { uploadBig } from '@/lib/big-upload';
 import { Badge, Button, Card, Confirm, ErrorBox, Field, Input, PageLoader, Select, Textarea, cn } from '@/components/ui';
 import { useToast } from '@/components/ui/toast';
 import { COLORS, EMOJIS, KIND, LANGUAGES, StoryCover, kindOf, viewHref } from '@/components/stories';
+import { SECTION, SECTION_ORDER } from '@/components/story-pack';
 
 const MAIN_ACCEPT = '.zip,.mp4,.webm,.swf,.pdf,.pptx,.ppsx,.mp3,.m4a,.html,.htm';
 
@@ -38,6 +39,7 @@ export default function StoryEditor({ params }: { params: Promise<{ id: string }
         <Resources s={s} onSaved={set} />
         <div className="lg:col-span-2 2xl:col-span-1"><Access s={s} opts={opts.data} onSaved={set} /></div>
       </div>
+      {s.pack && <PackEditor s={s} onSaved={set} />}
       <Confirm open={del} onOpenChange={setDel} danger title="Delete this story?" confirmLabel="Delete"
         body="The story, its resources, and every school's settings and students' progress for it are removed. This cannot be undone."
         onConfirm={async () => { await api.del(`/publishing/stories/${id}`); qc.invalidateQueries({ queryKey: ['libStories'] }); router.push('/admin/stories'); }} />
@@ -93,7 +95,8 @@ function Details({ s, onSaved }: { s: any; onSaved: (s: any) => void }) {
 
 function Resources({ s, onSaved }: { s: any; onSaved: (s: any) => void }) {
   const toast = useToast();
-  const list: any[] = s.resourcesList ?? [];
+  // a pack's own items are edited in the pack section below
+  const list: any[] = (s.resourcesList ?? []).filter((r: any) => r.level == null);
   const [up, setUp] = useState<{ name: string; pct: number } | null>(null);
   const mainInput = useRef<HTMLInputElement>(null); const moreInput = useRef<HTMLInputElement>(null);
   const games = useQuery({ queryKey: ['libGames', '', ''], queryFn: () => api.get<any[]>('/publishing/games') });
@@ -211,6 +214,62 @@ function Access({ s, opts, onSaved }: { s: any; opts: any; onSaved: (s: any) => 
       <div className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">Stories are extra reading. They are not part of any curriculum, need no subject, and don’t use book licences.</div>
       {s.usedBy?.length > 0 && <div><p className="mb-1 text-sm font-medium text-slate-700">Turned on by schools</p>
         <ul className="space-y-0.5 text-sm text-slate-600">{s.usedBy.map((u: any, i: number) => <li key={i}>{u.school} · {u.grade}{u.classes ? ` (${u.classes} class${u.classes === 1 ? '' : 'es'})` : ''}</li>)}</ul></div>}
+    </Card>
+  );
+}
+
+/**
+ * A story pack's levels and items: the publisher names the levels and puts each item in its section and level
+ * (the zip was sorted by its folder and file names; this is for what the names did not tell).
+ */
+function PackEditor({ s, onSaved }: { s: any; onSaved: (s: any) => void }) {
+  const toast = useToast();
+  const items: any[] = (s.resourcesList ?? []).filter((r: any) => r.level != null);
+  const levels: { n: number; title: string }[] = s.levels ?? [];
+  const patch = async (rid: string, d: any) => { try { onSaved(await api.patch(`/publishing/story-resources/${rid}`, d)); } catch (e: any) { toast(e.message, 'err'); } };
+  const rename = async (n: number, title: string) => { try { onSaved(await api.put(`/publishing/stories/${s.id}/levels`, { levels: [{ n, title }] })); toast('Level renamed'); } catch (e: any) { toast(e.message, 'err'); } };
+  const open = async (r: any) => {
+    if (r.assetId) { window.open(viewHref(r), '_blank'); return; }
+    try { const o = await api.get<{ url: string }>(`/story-resources/${r.id}/open`); window.open(o.url, '_blank'); } catch (e: any) { toast(e.message, 'err'); }
+  };
+  const nextLevel = Math.max(0, ...levels.map((l) => l.n)) + 1;
+  return (
+    <Card className="space-y-4 p-4">
+      <div>
+        <h2 className="font-semibold text-slate-900">Story pack · {levels.length} {levels.length === 1 ? 'level' : 'levels'}</h2>
+        <p className="text-sm text-slate-500">Sorted from the zip's folders and file names. Put anything in the right section or level here. The pack's own logo, start, end and menu files are under “Left out”: the story opens and ends with your logo instead. Teachers choose when each level opens for their class.</p>
+      </div>
+      {levels.map((l) => { const mine = items.filter((r) => r.level === l.n); return (
+        <section key={l.n} className="rounded-xl border border-slate-200">
+          <header className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2">
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-600 text-sm font-bold text-white">{l.n}</span>
+            <input defaultValue={l.title} aria-label={`Name of level ${l.n}`} onBlur={(e) => e.target.value.trim() && e.target.value !== l.title && rename(l.n, e.target.value)}
+              className="min-w-0 flex-1 rounded bg-transparent px-1 font-semibold text-slate-900 hover:bg-white focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-400" />
+            <span className="text-xs text-slate-500">{mine.filter((r) => r.section !== 'HIDDEN').length} items</span>
+          </header>
+          <ul className="divide-y divide-slate-100">
+            {[...SECTION_ORDER, 'HIDDEN'].flatMap((sec) => mine.filter((r) => r.section === sec)).map((r) => (
+              <li key={r.id} className={cn('flex flex-wrap items-center gap-2 px-3 py-1.5', r.section === 'HIDDEN' && 'bg-slate-50 text-slate-400')}>
+                <span className="w-6 text-center" aria-hidden>{SECTION[r.section]?.emoji}</span>
+                <input defaultValue={r.title} aria-label="Title" onBlur={(e) => e.target.value.trim() && e.target.value !== r.title && patch(r.id, { title: e.target.value })}
+                  className="min-w-40 flex-1 truncate rounded bg-transparent px-1 text-sm font-medium text-slate-900 hover:bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-400" />
+                <span className="hidden text-xs text-slate-400 md:inline" title={r.path ?? r.fileName}>{(r.ext ?? '').toUpperCase()}</span>
+                <select value={r.section} onChange={(e) => patch(r.id, { section: e.target.value })} aria-label="Section" className="h-8 rounded-lg border border-slate-300 bg-white px-2 text-sm">
+                  {[...SECTION_ORDER, 'HIDDEN'].map((x) => <option key={x} value={x}>{SECTION[x].emoji} {x === 'HIDDEN' ? 'Left out (not shown)' : SECTION[x].one}</option>)}
+                </select>
+                <select value={r.level} onChange={(e) => patch(r.id, { level: Number(e.target.value) })} aria-label="Level" className="h-8 rounded-lg border border-slate-300 bg-white px-2 text-sm">
+                  {levels.map((x) => <option key={x.n} value={x.n}>Level {x.n}</option>)}
+                  <option value={nextLevel}>+ New level {nextLevel}</option>
+                </select>
+                <button title={r.audience === 'TEACHER' ? 'Teachers only — click to show students too' : 'Teachers and students — click for teachers only'} onClick={() => patch(r.id, { audience: r.audience === 'TEACHER' ? 'ALL' : 'TEACHER' })}
+                  className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium', r.audience === 'TEACHER' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600')}>
+                  {r.audience === 'TEACHER' ? <><Lock className="size-3" />Teachers</> : <><Users className="size-3" />Everyone</>}</button>
+                <button title="Open" onClick={() => open(r)} className="rounded p-1 text-slate-400 hover:text-brand-700"><Eye className="size-4" /></button>
+                <button title="Remove" onClick={async () => onSaved(await api.del(`/publishing/story-resources/${r.id}`))} className="rounded p-1 text-slate-400 hover:text-red-600"><Trash2 className="size-4" /></button>
+              </li>))}
+            {!mine.length && <li className="px-3 py-2 text-sm text-slate-500">Nothing in this level.</li>}
+          </ul>
+        </section>); })}
     </Card>
   );
 }

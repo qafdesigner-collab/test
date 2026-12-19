@@ -11,7 +11,7 @@ import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { appTmp } from '../common/tmp';
 import { safeUnzip } from '../flipbook/safe-unzip';
-import { findStories, storyPages } from './story-import';
+import { findStories, isPack, packPlan, PackPlan, Section, SECTIONS, storyPages } from './story-import';
 import { FlipbookService, FLIP_MIME } from '../flipbook/flipbook.service';
 
 export interface StoryInput {
@@ -23,6 +23,8 @@ export interface AccessInput { allSchools: boolean; gradeIds: string[]; schools:
 /** The kinds of file a story itself can be (the extra resources can be any file the platform allows). */
 export const MAIN_EXTS = ['mp4', 'webm', 'swf', 'pdf', 'pptx', 'ppsx', 'mp3', 'm4a', 'html', 'htm', 'app'];
 
+/** "The_Tempest-Pack.zip" → "The Tempest Pack" */
+const prettyName = (zipName: string) => (zipName.replace(/\.zip$/i, '').replace(/\.app$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Story').slice(0, 160).padEnd(2, ' ');
 const uniq = (a?: string[]) => [...new Set((a ?? []).filter(Boolean))];
 const arr = (ids: string[]) => sql`ARRAY[${sql.join(ids.length ? ids.map((i) => sql`${i}::uuid`) : [sql`NULL::uuid`], sql`, `)}]::uuid[]`;
 const uuidArr = (ids: string[]) => (ids.length ? arr(ids) : sql`'{}'::uuid[]`);
@@ -69,17 +71,21 @@ export class StoriesService {
   async canAccessAsset(assetId: string) {
     const ids = await this.visibleIds(); if (!ids.length) return false;
     const teacherSide = this.ctx.staff || this.is('SCHOOL_ADMIN') || this.is('TEACHER');
-    const r = await this.rows(sql`SELECT 1 FROM story_resources r WHERE r.asset_id = ${assetId} AND r.story_id = ANY(${uuidArr(ids)})
-      ${teacherSide ? sql`` : sql`AND r.audience = 'ALL'`}
-      UNION ALL SELECT 1 FROM stories s WHERE s.cover_asset_id = ${assetId} AND s.id = ANY(${uuidArr(ids)}) LIMIT 1`);
-    return r.length > 0;
+    const r = await this.rows<{ storyId: string; level: number | null }>(sql`SELECT r.story_id AS "storyId", r.level FROM story_resources r WHERE r.asset_id = ${assetId} AND r.story_id = ANY(${uuidArr(ids)})
+      ${teacherSide ? sql`` : sql`AND r.audience = 'ALL' AND r.section <> 'HIDDEN'`}
+      UNION ALL SELECT s.id, NULL FROM stories s WHERE s.cover_asset_id = ${assetId} AND s.id = ANY(${uuidArr(ids)})`);
+    if (teacherSide || r.some((x) => x.level == null)) return r.length > 0;
+    // only in a level of a pack: that level must be open for the student
+    for (const x of r) if ((await this.levelStates(x.storyId)).some((l) => l.n === x.level && l.open)) return true;
+    return false;
   }
 
   private card() {
     return sql`s.id, s.title, s.summary, s.language, s.level, s.tags, s.emoji, s.color, s.minutes, s.published, s.all_schools AS "allSchools", s.grade_ids AS "gradeIds",
       CASE WHEN s.cover_asset_id IS NOT NULL THEN '/api/stories/' || s.id || '/cover?v=' || left(s.cover_asset_id::text, 8) END AS "coverUrl",
-      (SELECT count(*)::int FROM story_resources r WHERE r.story_id = s.id) AS resources,
-      (SELECT COALESCE(a.ext, CASE WHEN r.package_id IS NOT NULL THEN 'app' END) FROM story_resources r LEFT JOIN digital_assets a ON a.id = r.asset_id WHERE r.story_id = s.id AND r.is_main) AS "mainExt"`;
+      (SELECT count(*)::int FROM story_resources r WHERE r.story_id = s.id AND r.section <> 'HIDDEN' AND NOT r.is_main) AS resources,
+      CASE WHEN EXISTS (SELECT 1 FROM story_levels l WHERE l.story_id = s.id) THEN 'pack' ELSE
+      (SELECT COALESCE(a.ext, CASE WHEN r.package_id IS NOT NULL THEN 'app' END) FROM story_resources r LEFT JOIN digital_assets a ON a.id = r.asset_id WHERE r.story_id = s.id AND r.is_main) END AS "mainExt"`;
   }
 
   // ===================== publisher library =====================
@@ -103,7 +109,8 @@ export class StoriesService {
   }
   private resources(id: string, studentSide = false) {
     return this.rows(sql`SELECT r.id, r.title, r.is_main AS "isMain", r.audience, r.sort, r.asset_id AS "assetId", r.game_id AS "gameId", r.package_id AS "packageId",
-        COALESCE(a.ext, CASE WHEN r.package_id IS NOT NULL THEN 'app' END) AS ext, COALESCE(a.size_bytes, f.total_bytes)::bigint AS size,
+        r.path, r.section, r.level,
+        COALESCE(a.ext, CASE WHEN r.path IS NOT NULL THEN lower(substring(r.path from '\.([A-Za-z0-9]+)$')) WHEN r.package_id IS NOT NULL THEN 'app' END) AS ext, COALESCE(a.size_bytes, f.total_bytes)::bigint AS size,
         COALESCE(a.original_name, f.original_name) AS "fileName", f.file_count AS "fileCount", g.title AS "gameTitle", g.engine AS "gameEngine"
       FROM story_resources r LEFT JOIN digital_assets a ON a.id = r.asset_id LEFT JOIN game_activities g ON g.id = r.game_id LEFT JOIN flipbooks f ON f.id = r.package_id
       WHERE r.story_id = ${id} ${studentSide ? sql`AND r.audience = 'ALL'` : sql``} ORDER BY r.is_main DESC, r.sort, r.created_at`);
@@ -112,7 +119,8 @@ export class StoriesService {
     const s = await this.story(id);
     const access = await this.rows(sql`SELECT a.school_id AS "schoolId", sc.name, a.grade_ids AS "gradeIds" FROM story_access a JOIN schools sc ON sc.id = a.school_id WHERE a.story_id = ${id} ORDER BY sc.name`);
     const usedBy = await this.rows(sql`SELECT sc.name AS school, g.name AS grade, cardinality(ss.class_ids)::int AS classes FROM school_stories ss JOIN schools sc ON sc.id = ss.school_id JOIN grades g ON g.id = ss.grade_id WHERE ss.story_id = ${id} ORDER BY sc.name, g.sort`);
-    return { ...s, resourcesList: await this.resources(id), access, usedBy };
+    const levels = await this.rows(sql`SELECT n, title FROM story_levels WHERE story_id = ${id} ORDER BY n`);
+    return { ...s, pack: levels.length > 0, levels, resourcesList: await this.resources(id), access, usedBy };
   }
   private clean(d: StoryInput) {
     const p: Record<string, SQL> = {};
@@ -221,6 +229,16 @@ export class StoriesService {
         title = COALESCE(NULLIF(left(trim(regexp_replace(regexp_replace(a.original_name, '\\.[^.]+$', ''), '[_-]+', ' ', 'g')), 160), ''), r.title)
       FROM digital_assets a WHERE r.story_id = ${id} AND r.is_main AND a.id = r.asset_id`);
     await this.q.execute(sql`UPDATE story_resources SET is_main = false WHERE story_id = ${id}`);
+    await this.dropPack(id);
+  }
+  /** A pack's levels and its files in levels (its pages went with its package). */
+  private async dropPack(id: string) {
+    await this.q.execute(sql`DELETE FROM story_resources WHERE story_id = ${id} AND level IS NOT NULL`);
+    await this.q.execute(sql`DELETE FROM story_levels WHERE story_id = ${id}`);
+  }
+  private async dropEmptyLevels(id: string) {
+    await this.q.execute(sql`DELETE FROM story_levels l WHERE l.story_id = ${id} AND NOT EXISTS (SELECT 1 FROM story_resources r WHERE r.story_id = ${id} AND r.level = l.n)
+      AND EXISTS (SELECT 1 FROM story_resources r WHERE r.story_id = ${id} AND r.level IS NOT NULL)`);
   }
 
   /**
@@ -258,8 +276,17 @@ export class StoriesService {
       }
 
       const app = findStories(dir, paths, zip.originalname).stories.find((st) => st.pkg);
+      if (!app) {
+        // a story pack: its parts, activities, puzzles, games and flashcards, in levels
+        const plan = packPlan(dir, paths);
+        if (isPack(plan)) {
+          const r = await this.importPack(id, dir, paths, plan, zip.originalname, copy);
+          await this.audit.log('stories.file', 'story', id, `Added the story pack “${zip.originalname}” (${r.levels} levels, ${r.items} items) to “${s.title}”`);
+          return { pages: r.pages, resources: r.items - r.pages, levels: r.levels, items: r.items };
+        }
+      }
       const pages = app ? [] : storyPages(paths.map((f) => ({ path: f, size: size(f) })));
-      if (app || pages.length >= 2) {
+      if (app) {
         // played page by page: an app (its own first screen left out), or the parts of a story (Unit 1/Part 1.swf …)
         const root = app?.pkg?.root ?? '.';
         const keep = (app ? app.pkg!.files.filter((f) => f !== app.pkg!.shell) : paths.filter((f) => !!FLIP_MIME[extOf(f)])).map((f) => ({ path: f, size: size(f, root) }));
@@ -291,6 +318,170 @@ export class StoriesService {
       fs.promises.rm(zip.path, { force: true }).catch(() => undefined);
     }
   }
+  /**
+   * Keeps a story pack: all its files as the story's package, its levels, and an item for every page (in the package)
+   * and every video or document (as a file of its own), each in its section and level.
+   */
+  private async importPack(id: string, dir: string, paths: string[], plan: PackPlan, zipName: string, copy: (rel: string) => UploadedTemp) {
+    if (plan.items.length > 2000) throw new BadRequestException(`The zip has ${plan.items.length} pages and files: a pack can have up to 2000.`);
+    await this.retireMain(id);
+    const size = (f: string) => fs.statSync(path.join(dir, ...f.split('/'))).size;
+    const first = plan.items.find((i) => i.kind === 'page' && i.section !== 'HIDDEN') ?? plan.items.find((i) => i.kind === 'page');
+    let pid: string | null = null;
+    if (first) {
+      const keep = paths.filter((f) => !!FLIP_MIME[extOf(f)]).map((f) => ({ path: f, size: size(f) }));
+      pid = await this.flip.storeStoryPackage(id, this.ctx.publisherId!, dir, keep, first.path, zipName);
+      await this.q.execute(sql`INSERT INTO story_resources (publisher_id, story_id, title, package_id, is_main, audience, sort, section)
+        VALUES (${this.ctx.publisherId}, ${id}, 'Story', ${pid}, true, 'ALL', 0, 'STORY')`);
+    }
+    for (const l of plan.levels) await this.q.execute(sql`INSERT INTO story_levels (publisher_id, story_id, n, title) VALUES (${this.ctx.publisherId}, ${id}, ${l.n}, ${l.title})`);
+    let sort = 0;
+    for (const it of plan.items) {
+      sort++;
+      if (it.kind === 'page') {
+        await this.q.execute(sql`INSERT INTO story_resources (publisher_id, story_id, title, package_id, path, section, level, audience, sort)
+          VALUES (${this.ctx.publisherId}, ${id}, ${it.title}, ${pid}, ${it.path}, ${it.section}, ${it.level}, 'ALL', ${sort})`);
+      } else {
+        const r = await this.addFile(id, copy(it.path), { title: it.title });
+        await this.q.execute(sql`UPDATE story_resources SET section = ${it.section}, level = ${it.level}, sort = ${sort} WHERE id = ${r.id}`);
+      }
+    }
+    const [c] = await this.rows(sql`SELECT cover_asset_id FROM stories WHERE id = ${id}`);
+    if (plan.cover && !c?.cover_asset_id) await this.setCover(id, copy(plan.cover)).catch(() => undefined);
+    await this.q.execute(sql`UPDATE stories SET updated_at = now() WHERE id = ${id}`);
+    const shown = plan.items.filter((i) => i.section !== 'HIDDEN');
+    return { pages: shown.filter((i) => i.kind === 'page').length, items: shown.length, levels: plan.levels.length };
+  }
+
+  /** Publisher: the names of a pack's levels. */
+  async setLevels(id: string, levels: { n: number; title: string }[]) {
+    await this.story(id);
+    for (const l of levels) {
+      const t = l.title.trim().slice(0, 80);
+      if (t) await this.q.execute(sql`UPDATE story_levels SET title = ${t} WHERE story_id = ${id} AND n = ${l.n}`);
+    }
+    return this.get(id);
+  }
+
+  // ---------- story packs: levels that open on the teacher's dates ----------
+  private studentSide() { return !this.ctx.staff && !this.is('SCHOOL_ADMIN') && !this.is('TEACHER'); }
+  /**
+   * The levels of a pack and whether each is open for the signed-in user. Staff, school admins and teachers see every
+   * level. For a student a level is open unless a teacher of one of their classes planned it: then it opens on its date
+   * and, when asked, only once every item of the level before it is done.
+   */
+  private async levelStates(storyId: string) {
+    const levels = await this.rows<{ n: number; title: string }>(sql`SELECT n, title FROM story_levels WHERE story_id = ${storyId} ORDER BY n`);
+    const counts = await this.rows<{ n: number; total: number; done: number }>(sql`SELECT r.level AS n, count(*)::int AS total,
+        count(p.resource_id)::int AS done
+      FROM story_resources r LEFT JOIN story_item_progress p ON p.resource_id = r.id AND p.user_id = ${this.ctx.userId || null}
+      WHERE r.story_id = ${storyId} AND r.level IS NOT NULL AND r.section <> 'HIDDEN' AND r.audience = 'ALL' GROUP BY r.level`);
+    const count = (n: number) => counts.find((c) => c.n === n) ?? { total: 0, done: 0 };
+    if (!this.studentSide() || !this.ctx.schoolId) return levels.map((l) => ({ ...l, open: true, opensAt: null as string | null, waitsForPrevious: false, ...count(l.n) }));
+    const classIds = await this.access.studentClassIds();
+    const plans = classIds.length ? await this.rows<{ n: number; opensAt: Date | null; afterPrevious: boolean }>(sql`SELECT n, opens_at AS "opensAt", after_previous AS "afterPrevious"
+      FROM story_level_plans WHERE story_id = ${storyId} AND class_id = ANY(${uuidArr(classIds)})`) : [];
+    const now = Date.now(); const out: { n: number; title: string; open: boolean; opensAt: string | null; waitsForPrevious: boolean; total: number; done: number }[] = [];
+    for (const l of levels) {
+      const mine = plans.filter((p) => p.n === l.n); const prev = out[out.length - 1];
+      const prevDone = !prev || (prev.open && prev.done >= prev.total);
+      const time = (p: { opensAt: Date | null }) => (p.opensAt ? new Date(p.opensAt).getTime() : 0);
+      let open = true; let opensAt: string | null = null; let waits = false;
+      if (mine.length) {
+        open = mine.some((p) => time(p) <= now && (!p.afterPrevious || prevDone));
+        if (!open) {
+          const next = mine.map(time).filter((t) => t > now).sort((a, b) => a - b)[0];
+          opensAt = next ? new Date(next).toISOString() : null;
+          waits = mine.some((p) => p.afterPrevious) && !prevDone;
+        }
+      }
+      out.push({ ...l, open, opensAt, waitsForPrevious: waits, ...count(l.n) });
+    }
+    return out;
+  }
+
+  /** A story pack: its levels (open or not, and when) with their items, and what this student has done. */
+  async pack(id: string) {
+    if (!(await this.visibleIds()).includes(id)) throw new NotFoundException('Story not found');
+    const levels = await this.levelStates(id);
+    if (!levels.length) throw new NotFoundException('This story is not a pack');
+    const studentSide = this.studentSide();
+    const items = await this.rows(sql`SELECT r.id, r.title, r.section, r.level, r.audience, r.asset_id AS "assetId", (r.path IS NOT NULL) AS page,
+        COALESCE(a.ext, lower(substring(r.path from '\.([A-Za-z0-9]+)$'))) AS ext,
+        EXISTS (SELECT 1 FROM story_item_progress p WHERE p.resource_id = r.id AND p.user_id = ${this.ctx.userId || null}) AS done
+      FROM story_resources r LEFT JOIN digital_assets a ON a.id = r.asset_id
+      WHERE r.story_id = ${id} AND r.level IS NOT NULL AND r.section <> 'HIDDEN' ${studentSide ? sql`AND r.audience = 'ALL'` : sql``}
+      ORDER BY r.level, r.sort, r.created_at`);
+    return { levels: levels.map((l) => ({ ...l, items: items.filter((i: any) => i.level === l.n).map(({ level: _l, ...i }: any) => i) })) };
+  }
+  private async packItem(rid: string) {
+    const [r] = await this.rows(sql`SELECT story_id AS "storyId", package_id AS "packageId", path, asset_id AS "assetId", level, audience, section FROM story_resources WHERE id = ${rid}`);
+    if (!r || r.level == null || !(await this.visibleIds()).includes(r.storyId)) throw new NotFoundException('Not found');
+    if (this.studentSide() && (r.audience !== 'ALL' || r.section === 'HIDDEN')) throw new NotFoundException('Not found');
+    const open = (await this.levelStates(r.storyId)).filter((l) => l.open).map((l) => l.n);
+    if (!open.includes(r.level)) throw new ForbiddenException('This level is not open yet');
+    return { ...r, open };
+  }
+  /** Opening one item of a pack: a page gets its signed address (only the open levels' pages work with it); a file opens in the viewer. */
+  async openItem(rid: string) {
+    const r = await this.packItem(rid);
+    if (r.path) {
+      const l = await this.flip.packageLink(r.packageId, this.studentSide() ? r.open : null);
+      return { url: l.url(r.path), expiresAt: l.expiresAt };
+    }
+    return { assetId: r.assetId };
+  }
+  /** A student did one item of a pack: the story's progress is the share of its items done. */
+  async itemDone(rid: string) {
+    const r = await this.packItem(rid);
+    if (!this.is('STUDENT') || !this.ctx.schoolId) return { ok: true };
+    await this.q.execute(sql`INSERT INTO story_item_progress (publisher_id, school_id, user_id, story_id, resource_id)
+      VALUES (${this.ctx.publisherId}, ${this.ctx.schoolId}, ${this.ctx.userId}, ${r.storyId}, ${rid}) ON CONFLICT DO NOTHING`);
+    const [c] = await this.rows<{ total: number; done: number }>(sql`SELECT count(*)::int AS total, count(p.resource_id)::int AS done
+      FROM story_resources x LEFT JOIN story_item_progress p ON p.resource_id = x.id AND p.user_id = ${this.ctx.userId}
+      WHERE x.story_id = ${r.storyId} AND x.level IS NOT NULL AND x.section <> 'HIDDEN' AND x.audience = 'ALL'`);
+    const pct = c.total ? Math.round((c.done / c.total) * 100) : 100;
+    await this.q.execute(sql`INSERT INTO story_progress (publisher_id, school_id, user_id, story_id, percent, finished_at)
+      VALUES (${this.ctx.publisherId}, ${this.ctx.schoolId}, ${this.ctx.userId}, ${r.storyId}, ${pct}, ${pct >= 100 ? sql`now()` : sql`NULL`})
+      ON CONFLICT (user_id, story_id) DO UPDATE SET percent = GREATEST(story_progress.percent, EXCLUDED.percent),
+        finished_at = COALESCE(story_progress.finished_at, EXCLUDED.finished_at), updated_at = now()`);
+    return { ok: true, percent: pct };
+  }
+
+  /** Teacher: a pack's levels for one class — the plan (dates, waits for the level before) and how far the students are. */
+  async planGet(storyId: string, classId: string) {
+    await this.assertOnForClass(storyId, classId);
+    const levels = await this.rows<{ n: number; title: string }>(sql`SELECT n, title FROM story_levels WHERE story_id = ${storyId} ORDER BY n`);
+    if (!levels.length) throw new BadRequestException('This story has no levels');
+    const plans = await this.rows(sql`SELECT n, opens_at AS "opensAt", after_previous AS "afterPrevious" FROM story_level_plans WHERE story_id = ${storyId} AND class_id = ${classId}`);
+    const [{ students }] = await this.rows(sql`SELECT count(*)::int AS students FROM enrolments WHERE class_id = ${classId}`);
+    const stats = await this.rows<{ n: number; items: number; started: number; finished: number }>(sql`
+      WITH items AS (SELECT id, level FROM story_resources WHERE story_id = ${storyId} AND level IS NOT NULL AND section <> 'HIDDEN' AND audience = 'ALL'),
+      per AS (SELECT p.user_id, i.level, count(*) AS c FROM story_item_progress p JOIN items i ON i.id = p.resource_id
+        JOIN enrolments e ON e.student_id = p.user_id AND e.class_id = ${classId} GROUP BY p.user_id, i.level)
+      SELECT l.n, (SELECT count(*)::int FROM items WHERE items.level = l.n) AS items,
+        (SELECT count(*)::int FROM per WHERE per.level = l.n) AS started,
+        (SELECT count(*)::int FROM per WHERE per.level = l.n AND per.c >= (SELECT count(*) FROM items WHERE items.level = l.n)) AS finished
+      FROM story_levels l WHERE l.story_id = ${storyId}`);
+    return { students, levels: levels.map((l) => {
+      const p = plans.find((x: any) => x.n === l.n); const st = stats.find((x) => x.n === l.n);
+      return { ...l, opensAt: p?.opensAt ?? null, afterPrevious: !!p?.afterPrevious, items: st?.items ?? 0, started: st?.started ?? 0, finished: st?.finished ?? 0 };
+    }) };
+  }
+  async planSet(storyId: string, classId: string, levels: { n: number; opensAt?: string | null; afterPrevious?: boolean }[]) {
+    await this.assertOnForClass(storyId, classId);
+    const known = (await this.rows<{ n: number }>(sql`SELECT n FROM story_levels WHERE story_id = ${storyId}`)).map((l) => l.n);
+    await this.q.execute(sql`DELETE FROM story_level_plans WHERE story_id = ${storyId} AND class_id = ${classId}`);
+    for (const l of levels) {
+      if (!known.includes(l.n) || (!l.opensAt && !l.afterPrevious)) continue;
+      await this.q.execute(sql`INSERT INTO story_level_plans (publisher_id, school_id, class_id, story_id, n, opens_at, after_previous, updated_by)
+        VALUES (${this.ctx.publisherId}, ${this.sid()}, ${classId}, ${storyId}, ${l.n}, ${l.opensAt ?? null}, ${!!l.afterPrevious}, ${this.ctx.userId})`);
+    }
+    const [s] = await this.rows(sql`SELECT title FROM stories WHERE id = ${storyId}`);
+    await this.audit.log('stories.plan', 'story', storyId, `Planned the levels of “${s?.title}” for a class`);
+    return this.planGet(storyId, classId);
+  }
+
   async addGame(id: string, gameId: string) {
     await this.story(id);
     const [g] = await this.rows(sql`SELECT title FROM game_activities WHERE id = ${gameId} AND school_id IS NULL`);
@@ -299,9 +490,21 @@ export class StoriesService {
       VALUES (${this.ctx.publisherId}, ${id}, ${g.title}, ${gameId}, (SELECT coalesce(max(sort), 0) + 1 FROM story_resources WHERE story_id = ${id}))`);
     return this.get(id);
   }
-  async updateResource(rid: string, d: { title?: string; audience?: 'ALL' | 'TEACHER'; main?: boolean }) {
-    const [r] = await this.rows(sql`SELECT r.story_id, COALESCE(a.ext, CASE WHEN r.package_id IS NOT NULL THEN 'app' END) AS ext FROM story_resources r LEFT JOIN digital_assets a ON a.id = r.asset_id WHERE r.id = ${rid}`);
+  async updateResource(rid: string, d: { title?: string; audience?: 'ALL' | 'TEACHER'; main?: boolean; section?: Section; level?: number }) {
+    const [r] = await this.rows(sql`SELECT r.story_id, r.path, r.is_main, COALESCE(a.ext, CASE WHEN r.package_id IS NOT NULL THEN 'app' END) AS ext FROM story_resources r LEFT JOIN digital_assets a ON a.id = r.asset_id WHERE r.id = ${rid}`);
     if (!r) throw new NotFoundException('Resource not found');
+    if (d.section !== undefined || d.level !== undefined) {
+      if (r.is_main) throw new BadRequestException('The story itself has no section');
+      if (d.section !== undefined && !SECTIONS.includes(d.section)) throw new BadRequestException('Unknown section');
+      if (d.section !== undefined) await this.q.execute(sql`UPDATE story_resources SET section = ${d.section} WHERE id = ${rid}`);
+      if (d.level !== undefined) {
+        const n = Math.max(1, Math.min(99, Math.round(d.level)));
+        await this.q.execute(sql`INSERT INTO story_levels (publisher_id, story_id, n, title) VALUES (${this.ctx.publisherId}, ${r.story_id}, ${n}, ${`Level ${n}`}) ON CONFLICT DO NOTHING`);
+        await this.q.execute(sql`UPDATE story_resources SET level = ${n} WHERE id = ${rid}`);
+        await this.dropEmptyLevels(r.story_id);
+      }
+    }
+    if (d.main && (r.path || r.is_main)) d.main = undefined;
     if (d.main) {
       if (!MAIN_EXTS.includes(r.ext)) throw new BadRequestException('Only a video, SWF, PDF, PowerPoint, audio or HTML file can be the story itself.');
       await this.q.execute(sql`UPDATE story_resources SET is_main = false WHERE story_id = ${r.story_id}`);
@@ -312,13 +515,16 @@ export class StoriesService {
     return this.get(r.story_id);
   }
   async removeResource(rid: string) {
-    const [pkg] = await this.rows<{ id: string }>(sql`SELECT package_id AS id FROM story_resources WHERE id = ${rid} AND package_id IS NOT NULL`);
+    const [pkg] = await this.rows<{ id: string }>(sql`SELECT package_id AS id FROM story_resources WHERE id = ${rid} AND package_id IS NOT NULL AND path IS NULL`);
     const files = pkg ? await this.flip.packageFiles([pkg.id]) : [];
     const [r] = await this.rows(sql`DELETE FROM story_resources WHERE id = ${rid} RETURNING story_id, is_main`);
     if (!r) throw new NotFoundException('Resource not found');
     if (pkg) { await this.q.execute(sql`DELETE FROM flipbooks WHERE id = ${pkg.id}`); this.flip.dropFiles(files); }
-    // a story without its story file cannot stay published
-    if (r.is_main) await this.q.execute(sql`UPDATE stories SET published = false WHERE id = ${r.story_id}`);
+    // a story without its story file cannot stay published (a pack without its files is no pack)
+    if (r.is_main) {
+      await this.q.execute(sql`UPDATE stories SET published = false WHERE id = ${r.story_id}`);
+      if (pkg) await this.dropPack(r.story_id);
+    } else await this.dropEmptyLevels(r.story_id);
     return this.get(r.story_id);
   }
   async reorder(id: string, ids: string[]) {
@@ -373,7 +579,20 @@ export class StoriesService {
       // app / CD packages keep their own files too (xml, js, css, fonts …)
       const allow = (n: string) => !!FILE_TYPES[extOf(n)] || !!FLIP_MIME[extOf(n)] || /\.csv$/i.test(n);
       const { files } = await safeUnzip(zip.path, dir, { maxFiles: 20000, maxBytes: 8 * 1024 ** 3, allow });
-      const found = findStories(dir, files.map((f) => f.path), zip.originalname);
+      const all = files.map((f) => f.path);
+      if (!all.some((f) => /(^|\/)META-INF\/AIR\/application\.xml$/i.test(f))) {
+        // one story with its puzzles, games, activities and flashcards: one story pack
+        const plan = packPlan(dir, all);
+        if (isPack(plan, true)) {
+          const title = prettyName(zip.originalname);
+          const s = await this.create({ title, language: d.language ?? 'English', level: d.level ?? '', tags: d.tags ?? [], emoji: '📚' });
+          const cp = (rel: string) => { const p = path.join(dir, ...rel.split('/')); const tmp = `${p}.${randomBytes(4).toString('hex')}`; fs.copyFileSync(p, tmp); return { path: tmp, originalname: path.posix.basename(rel), size: fs.statSync(tmp).size }; };
+          const r = await this.importPack(s.id, dir, all, plan, zip.originalname, cp);
+          await this.audit.log('stories.import', 'story', s.id, `Imported the story pack “${zip.originalname}” (${r.levels} levels, ${r.items} items)`);
+          return { created: [{ id: s.id, title, file: zip.originalname, resources: r.items - r.pages, needs: [], pages: r.pages, levels: r.levels, items: r.items }], skipped: [] };
+        }
+      }
+      const found = findStories(dir, all, zip.originalname);
       if (!found.stories.length) throw new BadRequestException(`No story SWF files were found in the zip${found.skipped.length ? ` (${found.skipped.length} SWF files looked like menus or buttons)` : ''}.`);
       const created: { id: string; title: string; file: string; resources: number; needs: string[]; pages?: number }[] = [];
       const colors = ['#fef3c7', '#dbeafe', '#dcfce7', '#fce7f3', '#e0e7ff', '#ffedd5', '#ccfbf1', '#f3e8ff'];
@@ -518,6 +737,8 @@ export class StoriesService {
     const mine = this.ctx.schoolId && this.is('STUDENT')
       ? (await this.rows(sql`SELECT percent, finished_at AS "finishedAt" FROM story_progress WHERE user_id = ${this.ctx.userId} AND story_id = ${id}`))[0] ?? null : null;
     const { coverAssetId: _c, ...rest } = s;
-    return { ...rest, main: list.find((r: any) => r.isMain) ?? null, resourcesList: list.filter((r: any) => !r.isMain), progress: mine };
+    const [pk] = await this.rows(sql`SELECT 1 FROM story_levels WHERE story_id = ${id} LIMIT 1`);
+    // a pack's items are shown by the pack itself (with its levels): the list keeps the other resources only
+    return { ...rest, pack: !!pk, main: list.find((r: any) => r.isMain) ?? null, resourcesList: list.filter((r: any) => !r.isMain && r.level == null && r.section !== 'HIDDEN'), progress: mine };
   }
 }

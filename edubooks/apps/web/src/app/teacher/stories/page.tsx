@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookHeart, Send, Users, X } from 'lucide-react';
+import { BookHeart, CalendarClock, Send, Users, X } from 'lucide-react';
 import { api, fmtDay } from '@/lib/api';
 import { Button, Card, Dialog, EmptyState, Field, Input, PageLoader, Select, Textarea } from '@/components/ui';
 import { PageHeader } from '@/components/common';
@@ -13,7 +13,7 @@ const clsName = (c: any) => `${c.name}${c.section ? ` ${c.section}` : ''}`;
 
 export default function TeacherStories() {
   const q = useQuery({ queryKey: ['teacherStories'], queryFn: () => api.get<any[]>('/teacher/stories') });
-  const [classId, setClassId] = useState(''); const [assign, setAssign] = useState<any>(null); const [results, setResults] = useState<any>(null);
+  const [classId, setClassId] = useState(''); const [assign, setAssign] = useState<any>(null); const [results, setResults] = useState<any>(null); const [plan, setPlan] = useState<any>(null);
   const qc = useQueryClient(); const toast = useToast();
   useEffect(() => { if (!classId && q.data?.length) setClassId((q.data.find((c) => c.stories.length) ?? q.data[0]).id); }, [q.data, classId]);
   if (!q.data) return <PageLoader />;
@@ -39,12 +39,14 @@ export default function TeacherStories() {
                   <Link href={`/teacher/stories/${s.id}`} className="focus-ring inline-flex h-8 items-center rounded-lg bg-brand-600 px-3 text-sm font-medium text-white hover:bg-brand-700">Show in class</Link>
                   <Button size="sm" variant="secondary" onClick={() => setAssign(s)}><Send className="size-4" />{s.assignmentId ? 'Change' : 'Assign'}</Button>
                   <Button size="sm" variant="ghost" onClick={() => setResults(s)} aria-label="Who finished"><Users className="size-4" /></Button>
+                  {s.mainExt === 'pack' && <Button size="sm" variant="secondary" onClick={() => setPlan(s)}><CalendarClock className="size-4" />Plan levels</Button>}
                 </div>
               </div>
             </Card>))}
         </div>)}
       {assign && c && <Assign s={assign} cls={c} onClose={() => setAssign(null)} />}
       {results && c && <Results s={results} cls={c} onClose={() => setResults(null)} />}
+      {plan && c && <PlanLevels s={plan} cls={c} onClose={() => setPlan(null)} />}
     </div>
   );
 }
@@ -80,6 +82,68 @@ function Results({ s, cls, onClose }: { s: any; cls: any; onClose: () => void })
             <span className="w-24 text-right text-xs text-slate-500">{r.finishedAt ? '⭐ Finished' : r.percent ? `${r.percent}%` : 'Not started'}</span>
           </li>)}
         </ul>)}
+    </Dialog>
+  );
+}
+
+type PlanRow = { n: number; title: string; date: string; after: boolean; items: number; started: number; finished: number };
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * A story pack's levels for one class: the day each level opens (empty = open now), and whether it waits until the
+ * student has done the level before it. Students cannot open a level before then — not even with a copied link.
+ */
+function PlanLevels({ s, cls, onClose }: { s: any; cls: any; onClose: () => void }) {
+  const toast = useToast(); const [busy, setBusy] = useState(false);
+  const q = useQuery({ queryKey: ['storyPlan', s.id, cls.id], queryFn: () => api.get<{ students: number; levels: any[] }>(`/teacher/stories/${s.id}/plan?classId=${cls.id}`) });
+  const [rows, setRows] = useState<PlanRow[] | null>(null);
+  const [from, setFrom] = useState(ymd(new Date())); const [every, setEvery] = useState('7');
+  useEffect(() => {
+    if (q.data && !rows) setRows(q.data.levels.map((l) => ({ n: l.n, title: l.title, date: l.opensAt ? ymd(new Date(l.opensAt)) : '', after: l.afterPrevious, items: l.items, started: l.started, finished: l.finished })));
+  }, [q.data, rows]);
+  const set = (n: number, d: Partial<PlanRow>) => setRows((r) => r!.map((x) => (x.n === n ? { ...x, ...d } : x)));
+  const fill = () => {
+    const start = new Date(`${from}T00:00:00`);
+    setRows((r) => r!.map((x, i) => ({ ...x, date: ymd(new Date(start.getTime() + i * Number(every) * 86400_000)) })));
+  };
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.put(`/teacher/stories/${s.id}/plan`, { classId: cls.id, levels: rows!.map((x) => ({ n: x.n, opensAt: x.date ? new Date(`${x.date}T00:00:00`).toISOString() : null, afterPrevious: x.after })) });
+      toast(`Level plan saved for ${clsName(cls)}`); onClose();
+    } catch (e: any) { toast(e.message, 'err'); } finally { setBusy(false); }
+  };
+  const today = ymd(new Date());
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`Plan the levels of “${s.title}”`} description={`${clsName(cls)}: when each level opens for the students. A level without a date is open now.`}>
+      {!rows || !q.data ? <PageLoader /> : (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end gap-2 rounded-xl bg-brand-50 p-3">
+            <Field label="First level opens"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+            <Field label="Then one level"><Select value={every} onChange={(e) => setEvery(e.target.value)}>
+              <option value="1">every day</option><option value="2">every 2 days</option><option value="3">every 3 days</option><option value="7">every week</option><option value="14">every 2 weeks</option>
+            </Select></Field>
+            <Button variant="secondary" onClick={fill}><CalendarClock className="size-4" />Fill in the dates</Button>
+          </div>
+          <ul className="max-h-[50vh] space-y-2 overflow-auto">
+            {rows.map((x) => { const openNow = (!x.date || x.date <= today) && !x.after; return (
+              <li key={x.n} className="rounded-xl border border-slate-200 p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-600 text-sm font-bold text-white">{x.n}</span>
+                  <span className="min-w-0 flex-1 truncate font-semibold text-slate-900">{x.title}</span>
+                  <span className={openNow ? 'rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800' : 'rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800'}>
+                    {openNow ? 'Open' : x.date && x.date > today ? `🔒 Opens ${fmtDay(`${x.date}T00:00:00`)}` : '🔒 After the level before'}</span>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
+                  <Input type="date" value={x.date} onChange={(e) => set(x.n, { date: e.target.value })} aria-label={`Level ${x.n} opens on`} className="h-9 w-44" />
+                  {x.n > 1 && <label className="flex items-center gap-1.5 text-slate-700"><input type="checkbox" checked={x.after} onChange={(e) => set(x.n, { after: e.target.checked })} />only after level {x.n - 1} is done</label>}
+                  {!openNow && <button className="text-brand-700 underline" onClick={() => set(x.n, { date: '', after: false })}>Open now</button>}
+                  <span className="ml-auto text-xs text-slate-500">{x.items} items · {x.finished} of {q.data!.students} students finished{x.started > x.finished ? ` · ${x.started - x.finished} started` : ''}</span>
+                </div>
+              </li>); })}
+          </ul>
+          <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save the plan</Button></div>
+        </div>)}
     </Dialog>
   );
 }

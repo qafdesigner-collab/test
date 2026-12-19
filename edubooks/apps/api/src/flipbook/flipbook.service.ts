@@ -136,13 +136,16 @@ export class FlipbookService {
     return id;
   }
 
-  /** Signed address of a story package and its files (the caller has checked that the story may be opened). */
-  async packageLink(id: string) {
+  /**
+   * Signed address of a story package and its files (the caller has checked that the story may be opened).
+   * `levels`: for a story pack opened by a student, the levels open to them — the pages of the other levels are refused.
+   */
+  async packageLink(id: string, levels: number[] | null = null) {
     const [f] = await this.q.select().from(flipbooks).where(eq(flipbooks.id, id));
     if (!f || !f.storyId) throw new NotFoundException('This story package was not found');
     const step = 3 * 3600; const exp = (Math.floor(Date.now() / 1000 / step) + 1) * step + (TOKEN_HOURS - 3) * 3600;
     const prot = await protectionFor(this.db);
-    const token = this.sign(f.id, f.publisherId, exp, prot.protect ? prot.watermark || ' ' : '', this.db.ctx.userId);
+    const token = this.sign(f.id, f.publisherId, exp, prot.protect ? prot.watermark || ' ' : '', this.db.ctx.userId, levels);
     const files = await this.q.select({ path: flipbookFiles.path, size: flipbookFiles.sizeBytes }).from(flipbookFiles).where(eq(flipbookFiles.flipbookId, f.id));
     const url = (p: string) => `/api/flip/${token}/${p.split('/').map(encodeURIComponent).join('/')}`;
     return { entry: f.entry, kind: f.kind, expiresAt: new Date(exp * 1000), files: files.map((x) => ({ path: x.path, size: Number(x.size) })), url };
@@ -269,8 +272,10 @@ export class FlipbookService {
   }
 
   private mac(payload: string) { return createHmac('sha256', config.fileUrlSecret).update(`flip:${payload}`).digest('base64url').slice(0, 32); }
-  private sign(id: string, pub: string, exp: number, watermark = '', userId = '') {
-    const payload = Buffer.from(`${id}.${pub}.${exp}.u:${userId}${watermark ? `.${Buffer.from(watermark).toString('base64url')}` : ''}`).toString('base64url');
+  private sign(id: string, pub: string, exp: number, watermark = '', userId = '', levels: number[] | null = null) {
+    // levels: a bit for each open level (1…99) in base 36
+    const lv = levels ? `.l:${levels.reduce((m, n) => m | (1n << BigInt(n)), 0n).toString(36)}` : '';
+    const payload = Buffer.from(`${id}.${pub}.${exp}.u:${userId}${lv}${watermark ? `.${Buffer.from(watermark).toString('base64url')}` : ''}`).toString('base64url');
     return `${payload}.${this.mac(payload)}`;
   }
   verify(token: string) {
@@ -280,8 +285,14 @@ export class FlipbookService {
     if (a.length !== b.length || !timingSafeEqual(a, b)) throw new NotFoundException();
     const [id, pub, exp, ...rest] = Buffer.from(payload, 'base64url').toString().split('.');
     if (!id || !pub || Number(exp) < Date.now() / 1000) throw new NotFoundException('This link has expired. Reopen the book.');
-    const user = rest[0]?.startsWith('u:') ? rest.shift()!.slice(2) : ''; const wm = rest[0];
-    return { id, pub, user, protect: wm !== undefined, watermark: wm ? Buffer.from(wm, 'base64url').toString().trim() : '' };
+    const user = rest[0]?.startsWith('u:') ? rest.shift()!.slice(2) : '';
+    let levels: number[] | null = null;
+    if (rest[0]?.startsWith('l:')) {
+      const m = [...rest.shift()!.slice(2)].reduce((v, c) => v * 36n + BigInt(parseInt(c, 36)), 0n);
+      levels = Array.from({ length: 99 }, (_, i) => i + 1).filter((n) => (m >> BigInt(n)) & 1n);
+    }
+    const wm = rest[0];
+    return { id, pub, user, levels, protect: wm !== undefined, watermark: wm ? Buffer.from(wm, 'base64url').toString().trim() : '' };
   }
 
   /** Finds one file of a flipbook (RLS: inside the flipbook's publisher). */
@@ -301,6 +312,12 @@ export class FlipbookService {
           ?? rows.sort((a, b) => a.path.split('/').length - b.path.split('/').length)[0];
       }
       if (!file) throw new NotFoundException();
+      // a story pack: a page of a level that is not open (yet) for this student is refused
+      if (f.storyId && t.levels) {
+        const [lock] = await this.q.execute(sql`SELECT level FROM story_resources WHERE package_id = ${t.id} AND path = ${file.path}
+          AND section <> 'HIDDEN' AND level IS NOT NULL AND NOT (level = ANY(${`{${t.levels.join(',')}}`}::int[])) LIMIT 1`).then((r) => r.rows);
+        if (lock) throw new NotFoundException('This level is not open yet');
+      }
       return { key: `${f.prefix}/${file.path}`, path: file.path, mime: file.mimeType, size: file.sizeBytes, kind: f.kind, entry: f.entry, story: !!f.storyId };
     });
   }

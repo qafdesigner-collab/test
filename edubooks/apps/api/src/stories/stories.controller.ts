@@ -11,6 +11,7 @@ import { StorageModule } from '../storage/storage.module';
 import { AssetsService } from '../storage/assets.service';
 import { ChunkedUploads } from '../storage/chunked.controller';
 import { StoriesService } from './stories.service';
+import { SECTIONS, Section } from './story-import';
 import { FlipbookModule } from '../flipbook/flipbook.controller';
 
 class StoryDto {
@@ -43,7 +44,17 @@ class ResourceDto {
   @IsOptional() @IsString() @Length(1, 160) title?: string;
   @IsOptional() @IsIn(['ALL', 'TEACHER']) audience?: 'ALL' | 'TEACHER';
   @IsOptional() @IsBoolean() main?: boolean;
+  @IsOptional() @IsIn([...SECTIONS]) section?: Section;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(99) level?: number;
 }
+class LevelNameDto { @Type(() => Number) @IsInt() @Min(1) @Max(99) n!: number; @IsString() @Length(1, 80) title!: string; }
+class LevelsDto { @IsArray() @ArrayMaxSize(99) @ValidateNested({ each: true }) @Type(() => LevelNameDto) levels!: LevelNameDto[]; }
+class PlanLevelDto {
+  @Type(() => Number) @IsInt() @Min(1) @Max(99) n!: number;
+  @IsOptional() @IsDateString() opensAt?: string | null;
+  @IsOptional() @IsBoolean() afterPrevious?: boolean;
+}
+class PlanDto { @IsUUID() classId!: string; @IsArray() @ArrayMaxSize(99) @ValidateNested({ each: true }) @Type(() => PlanLevelDto) levels!: PlanLevelDto[]; }
 class ReorderDto { @IsArray() @ArrayMaxSize(200) @IsUUID('4', { each: true }) ids!: string[]; }
 class SchoolAccessDto { @IsUUID() schoolId!: string; @IsArray() @ArrayMaxSize(100) @IsUUID('4', { each: true }) gradeIds!: string[]; }
 class AccessDto {
@@ -94,6 +105,7 @@ export class StoriesController {
   @Roles(...PUBLISHER_STAFF) @Post('publishing/stories/:id/games') addGame(@Param('id', Id()) id: string, @Body() d: GameDto) { return this.svc.addGame(id, d.gameId); }
   @Roles(...PUBLISHER_STAFF) @Put('publishing/stories/:id/order') reorder(@Param('id', Id()) id: string, @Body() d: ReorderDto) { return this.svc.reorder(id, d.ids); }
   @Roles(...PUBLISHER_STAFF) @Patch('publishing/story-resources/:id') updRes(@Param('id', Id()) id: string, @Body() d: ResourceDto) { return this.svc.updateResource(id, d); }
+  @Roles(...PUBLISHER_STAFF) @Put('publishing/stories/:id/levels') levels(@Param('id', Id()) id: string, @Body() d: LevelsDto) { return this.svc.setLevels(id, d.levels); }
   @Roles(...PUBLISHER_STAFF) @Delete('publishing/story-resources/:id') delRes(@Param('id', Id()) id: string) { return this.svc.removeResource(id); }
 
   // ---------- school admin ----------
@@ -105,6 +117,9 @@ export class StoriesController {
   @Roles('TEACHER') @Get('teacher/stories') teacherList() { return this.svc.teacherList(); }
   @Roles('TEACHER') @Post('teacher/stories/:id/assign') assign(@Param('id', Id()) id: string, @Body() d: AssignDto) { return this.svc.assign(id, d.classId, d.dueAt, d.note); }
   @Roles('TEACHER') @Delete('teacher/story-assignments/:id') unassign(@Param('id', Id()) id: string) { return this.svc.unassign(id); }
+  /** A story pack's levels for a class: when each opens. */
+  @Roles('TEACHER') @Get('teacher/stories/:id/plan') plan(@Param('id', Id()) id: string, @Query('classId', Id()) classId: string) { return this.svc.planGet(id, classId); }
+  @Roles('TEACHER') @Put('teacher/stories/:id/plan') setPlan(@Param('id', Id()) id: string, @Body() d: PlanDto) { return this.svc.planSet(id, d.classId, d.levels); }
   @Roles('TEACHER', 'SCHOOL_ADMIN') @Get('teacher/stories/:id/results') results(@Param('id', Id()) id: string, @Query('classId', Id()) classId: string) { return this.svc.results(id, classId); }
 
   // ---------- student ----------
@@ -115,6 +130,10 @@ export class StoriesController {
   // ---------- everyone who may open it ----------
   @Get('stories/:id') view(@Param('id', Id()) id: string) { return this.svc.view(id); }
   /** A story that is a whole app / CD: signed addresses of its pages, in order. */
+  /** A story pack: its levels and items (locked levels say when they open). */
+  @Get('stories/:id/pack') pack(@Param('id', Id()) id: string) { return this.svc.pack(id); }
+  @Get('story-resources/:id/open') openItem(@Param('id', Id()) id: string) { return this.svc.openItem(id); }
+  @Throttle({ default: { limit: 120, ttl: 60_000 } }) @Post('story-resources/:id/done') itemDone(@Param('id', Id()) id: string) { return this.svc.itemDone(id); }
   @Get('story-resources/:id/play') play(@Param('id', Id()) id: string) { return this.svc.packageLink(id); }
   @SkipThrottle() @Get('stories/:id/cover')
   async coverImg(@Param('id', Id()) id: string, @Query('v') v: string | undefined, @Res() res: Response) {

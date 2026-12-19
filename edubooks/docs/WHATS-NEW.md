@@ -1,3 +1,22 @@
+# What's new in Knowledge Gate 1.5.14
+
+## 📚 Story packs: a story with its puzzles, games, activities and flashcards, in levels
+Upload one zip with the story in parts and everything that goes with it (Story Library → **Upload many (zip)**, or **Upload the story** on a story's page). It becomes **one story pack**:
+- **Levels from the folders.** `Unit 1`, `Unit 2`, `Lesson 3`, `Level 4` or numbered folders become levels, in their number order. Rename them in the story's page.
+- **Sections from the names.** Story parts are read one after the other. Folders and files named puzzle / jigsaw / match go under 🧩 Puzzles, game / quiz / play under 🎮 Games, activity / exercise / workbook under ✏️ Activities, flashcards / cards / words / vocab under 🃏 Flashcards, and PDF, Word and PowerPoint files under 📄 Worksheets. HTML games (a folder with `index.html`) work too.
+- **Your logo opens and ends the story.** The zip's own logo, intro, start, end and menu files are left out. Each level's story starts with your opening screen (your logo from Branding) and ends with a **Well done!** screen with your logo, *Read again*, and the level's puzzles and games.
+- **Fix anything by hand.** In the story's page, the **Story pack** section lists every item by level. Change its section or level, rename it, make it teachers only, or put a left-out file back.
+- **Students** see the pack as levels: *Read the story*, then tiles for the activities, puzzles, games and flashcards, with a ✓ on what they did and a progress bar for the whole pack.
+
+## 🗓️ Teachers decide when each level opens
+On the teacher's **Stories** page, **Plan levels** on a story pack:
+- A date for each level, or **Fill in the dates**: the first level on a day, then one level every day, every few days, every week or every 2 weeks.
+- **Only after the level before is done**: the level opens when the student has done every item of the previous level.
+- **Open now**, to open a level early.
+- How many students finished each level.
+
+Students see 🔒 *Opens Sat, 26 Dec* or 🔒 *Finish level 1 first*. A locked level cannot be opened before its time, not even with a copied link.
+
 # What's new in Knowledge Gate 1.5.13
 
 ## 📦 A zip for one story: stories in units and parts

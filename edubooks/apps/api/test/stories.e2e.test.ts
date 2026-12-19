@@ -200,34 +200,35 @@ describe('Story library', () => {
     expect((await owner.query('SELECT count(*)::int AS n FROM flipbooks WHERE story_id = $1', [s.id])).rows[0].n).toBe(0);
     await owner.end();
   });
-  it('takes a zip for one story: a story in parts (units) is read page by page; a zip of resources adds them all', async () => {
+  it('takes a zip for one story: a story in parts (units) becomes a pack in levels; a zip of resources adds them all', async () => {
     const admin = await login(app, 'admin', 'Admin@12345');
     const fws = (text: string, n = 3000) => Buffer.concat([Buffer.from('FWS'), Buffer.from([10, 30, 0, 0, 0]), Buffer.from(text), Buffer.alloc(n)]);
     const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
     const s = (await admin.post('/api/publishing/stories').send({ title: 'The Camel and the Well' }).expect(201)).body;
-    // first an ordinary story file, then the zip replaces it (the old file stays as a resource)
+    // first an ordinary story file, then the zip replaces it (the old file stays as a resource, named after its file)
     await admin.post(`/api/publishing/stories/${s.id}/files`).send({ uploadId: await upload(admin, 'camel.mp4', mp4(3)), main: true }).expect(201);
     const zip = makeZip({
       'Unit 2/Part 1.swf': fws('u2p1'), 'Unit 1/Part 2.swf': fws('u1p2'), 'Unit 1/Part 1.swf': fws('u1p1'), 'Unit 10/Part 1.swf': fws('u10p1'),
-      'Unit 1/sounds.xml': '<x/>', 'Worksheet Unit 1.pdf': '%PDF-1.4 x', 'cover.png': png,
+      'Unit 1/sounds.xml': '<x/>', 'Unit 1/Worksheet Unit 1.pdf': '%PDF-1.4 x', 'cover.png': png,
     });
     const r = (await admin.post(`/api/publishing/stories/${s.id}/files`).send({ uploadId: await upload(admin, 'Camel parts.zip', zip), main: true }).expect(201)).body;
-    expect(r).toEqual({ pages: 4, resources: 1 });
+    expect(r).toEqual({ pages: 4, resources: 1, levels: 3, items: 5 });
     let st = (await admin.get(`/api/publishing/stories/${s.id}`).expect(200)).body;
-    expect(st.mainExt).toBe('app');
+    expect(st.mainExt).toBe('pack');
     expect(st.coverAssetId).toBeTruthy();
-    expect(st.resourcesList.map((x: any) => [x.title, x.isMain])).toEqual([['Story', true], ['camel', false], ['Worksheet Unit 1', false]]);
-    const main = st.resourcesList[0];
-    const play = (await admin.get(`/api/story-resources/${main.id}/play`).expect(200)).body;
-    expect(play.pages.map((p: any) => p.label)).toEqual(['Unit 1 · Part 1', 'Unit 1 · Part 2', 'Unit 2 · Part 1', 'Unit 10 · Part 1']);
-    // a new zip replaces the parts: the old package is removed, not left behind
+    expect(st.levels.map((l: any) => l.title)).toEqual(['Unit 1', 'Unit 2', 'Unit 10']);
+    expect(st.resourcesList.filter((x: any) => x.level == null).map((x: any) => [x.title, x.isMain])).toEqual([['Story', true], ['camel', false]]);
+    const pk = (await admin.get(`/api/stories/${s.id}/pack`).expect(200)).body;
+    expect(pk.levels.map((l: any) => l.items.map((i: any) => `${i.section}:${i.title}`))).toEqual([
+      ['STORY:Part 1', 'STORY:Part 2', 'WORKSHEET:Worksheet Unit 1'], ['STORY:Part 1'], ['STORY:Part 1']]);
+    // a new zip replaces the pack: the old package and levels are removed, not left behind
     const zip2 = makeZip({ 'a/1.swf': fws('one'), 'a/2.swf': fws('two') });
-    expect((await admin.post(`/api/publishing/stories/${s.id}/files`).send({ uploadId: await upload(admin, 'again.zip', zip2), main: true }).expect(201)).body).toEqual({ pages: 2, resources: 0 });
+    expect((await admin.post(`/api/publishing/stories/${s.id}/files`).send({ uploadId: await upload(admin, 'again.zip', zip2), main: true }).expect(201)).body).toEqual({ pages: 2, resources: 0, levels: 1, items: 2 });
     const owner = ownerPool();
     expect((await owner.query('SELECT count(*)::int AS n FROM flipbooks WHERE story_id = $1', [s.id])).rows[0].n).toBe(1);
+    const pk2 = (await admin.get(`/api/stories/${s.id}/pack`).expect(200)).body;
+    expect(pk2.levels.map((l: any) => [l.title, l.items.map((i: any) => i.title)])).toEqual([['Level 1', ['Part 1', 'Part 2']]]);
     st = (await admin.get(`/api/publishing/stories/${s.id}`).expect(200)).body;
-    const play2 = (await admin.get(`/api/story-resources/${st.resourcesList[0].id}/play`).expect(200)).body;
-    expect(play2.pages.map((p: any) => p.label)).toEqual(['Page 1', 'Page 2']);
     // a zip as resources: every file in it
     const zip3 = makeZip({ 'Unit 1/Worksheet.pdf': '%PDF-1.4 y', 'Unit 1/song.mp3': Buffer.concat([Buffer.from('ID3'), Buffer.alloc(50)]), 'picture.png': png });
     expect((await admin.post(`/api/publishing/stories/${s.id}/files`).send({ uploadId: await upload(admin, 'extras.zip', zip3), audience: 'TEACHER' }).expect(201)).body).toEqual({ resources: 3 });
@@ -239,5 +240,80 @@ describe('Story library', () => {
     await admin.delete(`/api/publishing/stories/${s.id}`).expect(200);
     expect((await owner.query('SELECT count(*)::int AS n FROM flipbooks WHERE story_id = $1', [s.id])).rows[0].n).toBe(0);
     await owner.end();
+  });
+  it('makes a story pack: levels from the unit folders, sections from the names; the teacher sets when each level opens', async () => {
+    const admin = await login(app, 'admin', 'Admin@12345');
+    const principal = await login(app, 'principal', 'School@12345', 'SUN01');
+    const teacher = await login(app, 'teacher1', 'Teacher@12345', 'SUN01');
+    const student = await login(app, 'student1', 'Student@123', 'SUN01');
+    const pool = ownerPool();
+    const { rows: [cls] } = await pool.query(`SELECT c.id, c.grade_id FROM classes c JOIN enrolments e ON e.class_id = c.id JOIN users u ON u.id = e.student_id
+      JOIN class_teachers t ON t.class_id = c.id JOIN users tu ON tu.id = t.user_id WHERE u.username = 'student1' AND tu.username = 'teacher1' AND c.grade_id IS NOT NULL LIMIT 1`);
+    const fws = (text: string, n = 3000) => Buffer.concat([Buffer.from('FWS'), Buffer.from([10, 30, 0, 0, 0]), Buffer.from(text), Buffer.alloc(n)]);
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
+    const zip = makeZip({
+      'Jungle/Logo.swf': fws('logo'), 'Jungle/Menu.swf': fws('menu part 1.swf puzzle.swf'), 'Jungle/End.swf': fws('the end'), 'Jungle/cover.png': png,
+      'Jungle/Unit 1/Part 1.swf': fws('u1 part one'), 'Jungle/Unit 1/Part 2.swf': fws('u1 part two'), 'Jungle/Unit 1/Puzzle.swf': fws('u1 puzzle'),
+      'Jungle/Unit 1/Flashcards/animals.swf': fws('u1 cards'),
+      'Jungle/Unit 2/Story.swf': fws('u2 story'), 'Jungle/Unit 2/Activity 1.swf': fws('u2 activity'), 'Jungle/Unit 2/Worksheet.pdf': '%PDF-1.4 w',
+      'Jungle/Unit 2/Games/memory/index.html': '<html><body>memory game</body></html>', 'Jungle/Unit 2/Games/memory/game.js': 'var a=1;',
+    });
+    // one zip in "Upload many": one pack (its own logo, menu and end are left out)
+    const r = (await admin.post('/api/publishing/stories-import').send({ uploadId: await upload(admin, 'Jungle_Pack.zip', zip) }).expect(201)).body;
+    expect(r.created).toHaveLength(1);
+    expect(r.created[0]).toMatchObject({ title: 'Jungle Pack', levels: 2, items: 8, pages: 7 });
+    const id = r.created[0].id;
+    let st = (await admin.get(`/api/publishing/stories/${id}`).expect(200)).body;
+    expect(st.coverAssetId).toBeTruthy();
+    expect(st.resourcesList.filter((x: any) => x.section === 'HIDDEN').map((x: any) => x.title).sort()).toEqual(['End', 'Logo', 'Menu']);
+    let pk = (await admin.get(`/api/stories/${id}/pack`).expect(200)).body;
+    expect(pk.levels.map((l: any) => [l.title, l.items.map((i: any) => `${i.section}:${i.title}`)])).toEqual([
+      ['Unit 1', ['STORY:Part 1', 'STORY:Part 2', 'PUZZLE:Puzzle', 'FLASHCARD:Animals']],
+      ['Unit 2', ['STORY:Story', 'ACTIVITY:Activity 1', 'GAME:Memory', 'WORKSHEET:Worksheet']]]);
+    // the publisher can move an item and name a level
+    const cards = pk.levels[0].items[3];
+    await admin.patch(`/api/publishing/story-resources/${cards.id}`).send({ section: 'GAME', level: 2 }).expect(200);
+    st = (await admin.put(`/api/publishing/stories/${id}/levels`).send({ levels: [{ n: 1, title: 'Unit 1 · The forest' }] }).expect(200)).body;
+    expect(st.levels.map((l: any) => l.title)).toEqual(['Unit 1 · The forest', 'Unit 2']);
+    pk = (await admin.get(`/api/stories/${id}/pack`).expect(200)).body;
+    expect(pk.levels[1].items.map((i: any) => i.title)).toContain('Animals');
+    // given to the school, turned on for the class
+    await admin.patch(`/api/publishing/stories/${id}`).send({ published: true }).expect(200);
+    await admin.put(`/api/publishing/stories/${id}/access`).send({ allSchools: true, gradeIds: [], schools: [] }).expect(200);
+    await principal.put(`/api/school/stories/${id}`).send({ grades: [{ gradeId: cls.grade_id, classIds: [cls.id] }] }).expect(200);
+    // the teacher: level 2 opens next week
+    const week = new Date(Date.now() + 7 * 86400_000).toISOString();
+    let plan = (await teacher.put(`/api/teacher/stories/${id}/plan`).send({ classId: cls.id, levels: [{ n: 2, opensAt: week }] }).expect(200)).body;
+    expect(plan.levels.map((l: any) => [l.n, !!l.opensAt, l.items])).toEqual([[1, false, 3], [2, true, 5]]);
+    // the student: level 1 open, level 2 locked with its date; the logo / end of the zip are not there
+    pk = (await student.get(`/api/stories/${id}/pack`).expect(200)).body;
+    expect(pk.levels.map((l: any) => [l.open, !!l.opensAt])).toEqual([[true, false], [false, true]]);
+    expect(pk.levels.flatMap((l: any) => l.items.map((i: any) => i.title))).not.toContain('Logo');
+    const [l1, l2] = pk.levels;
+    await student.get(`/api/story-resources/${l2.items[0].id}/open`).expect(403);
+    const sheet = l2.items.find((i: any) => i.section === 'WORKSHEET');
+    await student.get(`/api/assets/${sheet.assetId}/link`).expect(403);
+    const o = (await student.get(`/api/story-resources/${l1.items[0].id}/open`).expect(200)).body;
+    const bin = (res: any, cb: any) => { const c: Buffer[] = []; res.on('data', (d: Buffer) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); };
+    const page = await student.get(o.url).set('sec-fetch-dest', 'empty').buffer(true).parse(bin).expect(200);
+    expect((page.body as Buffer).toString('latin1')).toContain('u1 part one');
+    // the same link does not open a page of the locked level
+    await student.get(o.url.replace(/Unit%201\/Part%201\.swf$/, 'Unit%202/Story.swf')).set('sec-fetch-dest', 'empty').expect(404);
+    // level 2 now: as soon as level 1 is done
+    plan = (await teacher.put(`/api/teacher/stories/${id}/plan`).send({ classId: cls.id, levels: [{ n: 2, afterPrevious: true }] }).expect(200)).body;
+    pk = (await student.get(`/api/stories/${id}/pack`).expect(200)).body;
+    expect(pk.levels[1]).toMatchObject({ open: false, waitsForPrevious: true });
+    for (const it of pk.levels[0].items) await student.post(`/api/story-resources/${it.id}/done`).expect(201);
+    pk = (await student.get(`/api/stories/${id}/pack`).expect(200)).body;
+    expect(pk.levels.map((l: any) => [l.open, l.done, l.total])).toEqual([[true, 3, 3], [true, 0, 5]]);
+    await student.get(`/api/story-resources/${pk.levels[1].items[0].id}/open`).expect(200);
+    await student.get(`/api/assets/${sheet.assetId}/link`).expect(200);
+    const mine = (await student.get('/api/student/stories').expect(200)).body.find((x: any) => x.id === id);
+    expect(mine).toMatchObject({ mainExt: 'pack', percent: 38 });
+    plan = (await teacher.get(`/api/teacher/stories/${id}/plan?classId=${cls.id}`).expect(200)).body;
+    expect(plan.levels.map((l: any) => [l.started, l.finished])).toEqual([[1, 1], [0, 0]]);
+    await admin.delete(`/api/publishing/stories/${id}`).expect(200);
+    expect((await pool.query('SELECT count(*)::int AS n FROM story_levels WHERE story_id = $1', [id])).rows[0].n).toBe(0);
+    await pool.end();
   });
 });
