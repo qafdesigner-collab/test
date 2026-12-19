@@ -10,6 +10,7 @@ import { Badge, Button, Card, Confirm, ErrorBox, Field, Input, PageLoader, Selec
 import { useToast } from '@/components/ui/toast';
 import { COLORS, EMOJIS, KIND, LANGUAGES, StoryCover, kindOf, viewHref } from '@/components/stories';
 import { SECTION, SECTION_ORDER } from '@/components/story-pack';
+import { Switch } from '@/components/story-shop';
 
 const MAIN_ACCEPT = '.zip,.mp4,.webm,.swf,.pdf,.pptx,.ppsx,.mp3,.m4a,.html,.htm';
 
@@ -49,13 +50,13 @@ export default function StoryEditor({ params }: { params: Promise<{ id: string }
 
 function Details({ s, onSaved }: { s: any; onSaved: (s: any) => void }) {
   const toast = useToast();
-  const [d, setD] = useState({ title: s.title, summary: s.summary, language: s.language, level: s.level, minutes: s.minutes ?? '', tags: (s.tags ?? []).join(', '), emoji: s.emoji, color: s.color });
+  const [d, setD] = useState({ title: s.title, summary: s.summary, language: s.language, level: s.level, minutes: s.minutes ?? '', tags: (s.tags ?? []).join(', '), emoji: s.emoji, color: s.color, inShop: !!s.inShop, price: s.priceCents != null ? (s.priceCents / 100).toFixed(2) : '' });
   const [busy, setBusy] = useState(false); const [coverPct, setCoverPct] = useState<number | null>(null); const file = useRef<HTMLInputElement>(null);
-  useEffect(() => { setD({ title: s.title, summary: s.summary, language: s.language, level: s.level, minutes: s.minutes ?? '', tags: (s.tags ?? []).join(', '), emoji: s.emoji, color: s.color }); }, [s.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setD({ title: s.title, summary: s.summary, language: s.language, level: s.level, minutes: s.minutes ?? '', tags: (s.tags ?? []).join(', '), emoji: s.emoji, color: s.color, inShop: !!s.inShop, price: s.priceCents != null ? (s.priceCents / 100).toFixed(2) : '' }); }, [s.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     setBusy(true);
     try {
-      onSaved(await api.patch(`/publishing/stories/${s.id}`, { ...d, minutes: d.minutes === '' ? null : Number(d.minutes), tags: d.tags.split(',').map((t: string) => t.trim()).filter(Boolean) }));
+      onSaved(await api.patch(`/publishing/stories/${s.id}`, { ...d, minutes: d.minutes === '' ? null : Number(d.minutes), price: d.price === '' ? null : Number(d.price), tags: d.tags.split(',').map((t: string) => t.trim()).filter(Boolean) }));
       toast('Saved');
     } catch (e: any) { toast(e.message, 'err'); } finally { setBusy(false); }
   };
@@ -84,6 +85,11 @@ function Details({ s, onSaved }: { s: any; onSaved: (s: any) => void }) {
       </div>
       <Field label="Short summary"><Textarea rows={3} value={d.summary} onChange={(e) => setD({ ...d, summary: e.target.value })} placeholder="What the story is about, in one or two sentences." /></Field>
       <Field label="Tags" hint="separated by commas"><Input value={d.tags} onChange={(e) => setD({ ...d, tags: e.target.value })} placeholder="Friendship, Animals, Courage" /></Field>
+      <div className="flex flex-wrap items-end gap-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
+        <label className="flex items-center gap-2 text-sm font-medium text-slate-700"><Switch label="In the story shop" on={d.inShop} onChange={(v) => setD({ ...d, inShop: v })} />In the story shop</label>
+        <Field label="Price (AED)" hint="empty = families ask the school" className="w-40"><Input type="number" min={0} step="0.01" value={d.price} onChange={(e) => setD({ ...d, price: e.target.value })} placeholder="15.00" disabled={!d.inShop} /></Field>
+        <p className="min-w-[12rem] flex-1 text-xs text-slate-500">Students and parents see shop stories by level. They can ask their school for one, and parents can buy it online when payments are turned on (Payments page).</p>
+      </div>
       {!s.coverUrl && <>
         <Field label="Picture"><div className="flex flex-wrap gap-1">{EMOJIS.map((e) => <button key={e} type="button" onClick={() => setD({ ...d, emoji: e })} className={cn('size-8 rounded-lg text-lg', d.emoji === e ? 'bg-brand-100 ring-2 ring-brand-500' : 'hover:bg-slate-100')}>{e}</button>)}</div></Field>
         <Field label="Colour"><div className="flex gap-1.5">{COLORS.map((c) => <button key={c} type="button" aria-label={c} onClick={() => setD({ ...d, color: c })} className={cn('size-7 rounded-full ring-1 ring-slate-300', d.color === c && 'ring-2 ring-brand-600')} style={{ background: c }} />)}</div></Field>

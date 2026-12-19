@@ -792,6 +792,13 @@
       "when": 1800547200000,
       "tag": "0112_story_packs",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1800633600000,
+      "tag": "0113_story_shop_payments",
+      "breakpoints": true
     }
   ]
 }

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, fmtDay } from '@/lib/api';
 import { PageLoader } from '@/components/ui';
 import { StoryCover } from '@/components/stories';
+import { StoryShop } from '@/components/story-shop';
 import { useT } from '@/lib/i18n';
 
 export default function LearnStories() {
@@ -30,6 +31,7 @@ export default function LearnStories() {
       <Shelf title={t('💌 To read')} list={todo} color="text-pink-600" />
       <Shelf title={t('✨ More stories')} list={more} color="text-violet-600" />
       <Shelf title={t('⭐ Finished')} list={done} color="text-emerald-600" />
+      <StoryShop kid />
     </div>
   );
 }

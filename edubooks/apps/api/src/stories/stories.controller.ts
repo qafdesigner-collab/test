@@ -24,6 +24,10 @@ class StoryDto {
   @IsOptional() @IsHexColor() color?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(600) minutes?: number | null;
   @IsOptional() @IsBoolean() published?: boolean;
+  /** In the story shop: children and parents see it (by level) and can ask for it or buy it. */
+  @IsOptional() @IsBoolean() inShop?: boolean;
+  /** The price in the shop's currency (e.g. 15.50 AED); empty = not sold online (ask the school). */
+  @IsOptional() @Type(() => Number) @Min(0) @Max(1000000) price?: number | null;
 }
 class FileDto {
   @Matches(/^[a-f0-9]{32}$/) uploadId!: string;
@@ -143,7 +147,7 @@ export class StoriesController {
   }
 }
 
-@Module({ imports: [LmsModule, StorageModule, FlipbookModule], controllers: [StoriesController], providers: [StoriesService] })
+@Module({ imports: [LmsModule, StorageModule, FlipbookModule], controllers: [StoriesController], providers: [StoriesService], exports: [StoriesService] })
 export class StoriesModule implements OnModuleInit {
   constructor(private readonly assets: AssetsService, private readonly stories: StoriesService) {}
   onModuleInit() { this.assets.setAccessChecker((assetId) => this.stories.canAccessAsset(assetId)); }

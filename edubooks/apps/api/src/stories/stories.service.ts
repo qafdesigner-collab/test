@@ -16,7 +16,7 @@ import { FlipbookService, FLIP_MIME } from '../flipbook/flipbook.service';
 
 export interface StoryInput {
   title?: string; summary?: string; language?: string; level?: string; tags?: string[]; emoji?: string; color?: string;
-  minutes?: number | null; published?: boolean;
+  minutes?: number | null; published?: boolean; inShop?: boolean; price?: number | null;
 }
 export interface AccessInput { allSchools: boolean; gradeIds: string[]; schools: { schoolId: string; gradeIds: string[] }[] }
 
@@ -63,9 +63,19 @@ export class StoriesService {
     if (!c.schoolId) return [];
     if (this.is('SCHOOL_ADMIN')) return (await this.rows<{ id: string }>(sql`SELECT s.id FROM stories s WHERE ${this.offered(c.schoolId)}`)).map((r) => r.id);
     const classIds = [...(this.is('TEACHER') ? await this.access.teacherClassIds() : []), ...(this.is('STUDENT') ? await this.access.studentClassIds() : [])];
-    if (!classIds.length) return [];
-    return (await this.rows<{ id: string }>(sql`SELECT DISTINCT s.id FROM stories s, classes cl
-      WHERE cl.id = ANY(${uuidArr(classIds)}) AND NOT cl.archived AND ${this.onForClass(c.schoolId, sql`cl.id`, sql`cl.grade_id`)}`)).map((r) => r.id);
+    return this.idsFor(c.schoolId, classIds, this.is('STUDENT') ? c.userId : null);
+  }
+  /** The stories a student (of this school) can open: those on for their classes, and their own story licences (bought, or given by the school). */
+  async studentIds(studentId: string) {
+    return this.idsFor(this.sid(), await this.access.studentClassIds(studentId), studentId);
+  }
+  private async idsFor(sid: string, classIds: string[], studentId: string | null) {
+    const out = new Set<string>();
+    if (classIds.length) for (const r of await this.rows<{ id: string }>(sql`SELECT DISTINCT s.id FROM stories s, classes cl
+      WHERE cl.id = ANY(${uuidArr(classIds)}) AND NOT cl.archived AND ${this.onForClass(sid, sql`cl.id`, sql`cl.grade_id`)}`)) out.add(r.id);
+    if (studentId) for (const r of await this.rows<{ id: string }>(sql`SELECT g.story_id AS id FROM story_grants g JOIN stories s ON s.id = g.story_id
+      WHERE g.student_id = ${studentId} AND s.published`)) out.add(r.id);
+    return [...out];
   }
   /** For the file links: the file belongs to a story this user can open (students: not the teachers-only files). */
   async canAccessAsset(assetId: string) {
@@ -81,7 +91,7 @@ export class StoriesService {
   }
 
   private card() {
-    return sql`s.id, s.title, s.summary, s.language, s.level, s.tags, s.emoji, s.color, s.minutes, s.published, s.all_schools AS "allSchools", s.grade_ids AS "gradeIds",
+    return sql`s.id, s.title, s.summary, s.language, s.level, s.tags, s.emoji, s.color, s.minutes, s.published, s.in_shop AS "inShop", s.price_cents AS "priceCents", s.all_schools AS "allSchools", s.grade_ids AS "gradeIds",
       CASE WHEN s.cover_asset_id IS NOT NULL THEN '/api/stories/' || s.id || '/cover?v=' || left(s.cover_asset_id::text, 8) END AS "coverUrl",
       (SELECT count(*)::int FROM story_resources r WHERE r.story_id = s.id AND r.section <> 'HIDDEN' AND NOT r.is_main) AS resources,
       CASE WHEN EXISTS (SELECT 1 FROM story_levels l WHERE l.story_id = s.id) THEN 'pack' ELSE
@@ -133,13 +143,15 @@ export class StoriesService {
     if (d.color !== undefined) p.color = sql`${d.color}`;
     if (d.minutes !== undefined) p.minutes = sql`${d.minutes}`;
     if (d.published !== undefined) p.published = sql`${d.published}`;
+    if (d.inShop !== undefined) p.in_shop = sql`${d.inShop}`;
+    if (d.price !== undefined) p.price_cents = sql`${d.price == null ? null : Math.round(d.price * 100)}`;
     return p;
   }
   async create(d: StoryInput) {
     if (!d.title?.trim()) throw new BadRequestException('Give the story a title');
     const p = this.clean(d);
     const cols = Object.keys(p);
-    const names: Record<string, string> = { title: 'title', summary: 'summary', language: 'language', level: 'level', tags: 'tags', emoji: 'emoji', color: 'color', minutes: 'minutes', published: 'published' };
+    const names: Record<string, string> = { title: 'title', summary: 'summary', language: 'language', level: 'level', tags: 'tags', emoji: 'emoji', color: 'color', minutes: 'minutes', published: 'published', in_shop: 'in_shop', price_cents: 'price_cents' };
     const [s] = await this.rows<{ id: string; title: string }>(sql`INSERT INTO stories (publisher_id, created_by, ${sql.raw(cols.map((c) => names[c]).join(', '))})
       VALUES (${this.ctx.publisherId}, ${this.ctx.userId}, ${sql.join(cols.map((c) => p[c]), sql`, `)}) RETURNING id, title`);
     await this.audit.log('stories.create', 'story', s.id, `Created the story “${s.title}”`);

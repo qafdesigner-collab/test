@@ -1,5 +1,5 @@
 'use client';
-import { BookMarked, BookOpen, Trophy, LayoutDashboard, Library, Tags, ScrollText, Package, Building2, KeyRound, Sparkles, Receipt, Gamepad2, RefreshCw, DatabaseBackup, CalendarDays, MessageCircle, Palette, TrendingUp, GraduationCap, LineChart, FlaskConical, Building, Users, Mail, AtSign, UserCog, Presentation, FileSignature, BookHeart } from 'lucide-react';
+import { BookMarked, BookOpen, Trophy, LayoutDashboard, Library, Tags, ScrollText, Package, Building2, KeyRound, Sparkles, Receipt, Gamepad2, RefreshCw, DatabaseBackup, CalendarDays, MessageCircle, Palette, TrendingUp, GraduationCap, LineChart, FlaskConical, Building, Users, Mail, AtSign, UserCog, Presentation, FileSignature, BookHeart, Wallet } from 'lucide-react';
 import { Shell } from '@/components/shell';
 
 const A = 'PUBLISHER_ADMIN', E = 'PUBLISHER_EDITOR', S = 'PUBLISHER_SALES';
@@ -13,6 +13,7 @@ const NAV = [
   { href: '/admin/users', label: 'Users', icon: Users, roles: [A] },
   { href: '/admin/team', label: 'Team', icon: UserCog, roles: [A] },
   { href: '/admin/orders', label: 'Orders', icon: Receipt, roles: [A, S] },
+  { href: '/admin/payments', label: 'Payments', icon: Wallet, roles: [A, S] },
   { href: '/admin/sales', label: 'Sales', icon: TrendingUp, roles: [A, S] },
   { href: '/admin/insights', label: 'Usage Insights', icon: LineChart, roles: [A, E, S] },
   { href: '/admin/licences', label: 'Licences', icon: KeyRound, roles: [A, E, S] },

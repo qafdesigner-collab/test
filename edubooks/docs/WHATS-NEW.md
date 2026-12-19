@@ -1,3 +1,29 @@
+# What's new in Knowledge Gate 1.5.15
+
+## 🛍️ Story shop: children and parents see stories by level
+- In a story's page (Story Library), turn on **In the story shop** and give it a **price** (AED). With no price, families can only ask the school for it.
+- **Students** see a new shelf on their Stories page, **More stories to ask for**, grouped by level, with **🙋 Ask my school**.
+- **Parents** have a new **📚 Stories** page with the same stories for each of their children. They can **Ask the school** or **Buy** the story.
+- A story a child gets, whether bought or given by the school, is that child's own **story licence**. It opens on their Stories shelf like any other story.
+
+## 🙋 Asking the school
+The school admin sees **Story requests** on the school's Stories page. **Give the story** opens it for the student straight away, and it appears in the publisher's Payments page under *Given by schools* so the publisher can bill the school. **No** sends the family a reply.
+
+## 💳 Payments (UAE)
+The new **Payments** page for publisher admins and sales has two tabs.
+
+**Ways to pay.** Each option shows only when you turn it on:
+- **Bank transfer.** Enter your company account (account name, bank, IBAN, SWIFT); the IBAN is checked. The parent gets the account details and a payment reference (KG-XXXXXX) to write in the transfer. They then upload a photo or PDF of the receipt.
+- **Payment link.** A pay-by-link page from your bank or payment app. The parent pays there and uploads the receipt.
+- **Card, Apple Pay and Google Pay**, through **N-Genius (Network International)**, **Telr** or **Stripe**. The parent pays on the gateway's secure page and gets the story as soon as they come back. The gateway key is stored encrypted and only its last 4 characters are shown. Use test mode until the gateway approves your account, and **Test the saved keys** to check them.
+- **Ask the school.** On by default.
+
+**When online payment is off**, or no option is ready, parents see: *"Online payment is not available yet. Please contact your school, your teacher or the school admin."*
+
+**Payments.** Receipts to check come first. Open the **Proof**, check your bank account, then press **Money received**. The child gets the story and the parent is told. **Reject** sends the parent your reason. Card payments have a **Check** button that asks the gateway again.
+
+Publisher staff get a notification whenever a proof arrives.
+
 # What's new in Knowledge Gate 1.5.14
 
 ## 📚 Story packs: a story with its puzzles, games, activities and flashcards, in levels

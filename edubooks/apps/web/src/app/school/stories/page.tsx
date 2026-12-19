@@ -19,6 +19,7 @@ export default function SchoolStories() {
   return (
     <div className="space-y-5">
       <PageHeader title="Stories" sub="Extra stories from your publisher, outside the curriculum. Turn each one on for the grades — or single classes — that should read it." />
+      <StoryRequests />
       {!q.data.length ? <EmptyState icon={<BookHeart className="size-10" />} title="No stories yet">When your publisher gives your school stories, they appear here.</EmptyState> : <>
         <div className="rounded-xl bg-brand-50 p-4 text-sm text-brand-900">Your publisher has given your school <b>{q.data.length} {q.data.length === 1 ? 'story' : 'stories'}</b>. Turned on: {on.length}. Teachers of those classes can show and assign them; students find them on their Stories shelf.</div>
         <Tabs value={tab} onChange={setTab} tabs={[{ id: 'all', label: 'All stories', count: q.data.length }, { id: 'on', label: 'On', count: on.length }, { id: 'off', label: 'Not used yet', count: q.data.length - on.length }]} />
@@ -34,6 +35,35 @@ export default function SchoolStories() {
       </>}
       {edit && <TurnOn s={edit} opts={opts.data} onClose={() => setEdit(null)} />}
     </div>
+  );
+}
+
+/** Students and parents ask for shop stories: say yes (the school gives the story; the publisher bills the school) or no. */
+function StoryRequests() {
+  const q = useQuery({ queryKey: ['storyRequests'], queryFn: () => api.get<any[]>('/school/story-requests') });
+  const qc = useQueryClient(); const toast = useToast(); const [busy, setBusy] = useState('');
+  if (!q.data?.length) return null;
+  const decide = async (r: any, approve: boolean) => {
+    const reply = approve ? '' : (window.prompt('Reason (optional, the family sees it)') ?? null);
+    if (reply === null) return;
+    setBusy(r.id);
+    try { await api.post(`/school/story-requests/${r.id}/decide`, { approve, reply }); toast(approve ? `${r.studentName} has “${r.title}” now` : 'Request declined'); qc.invalidateQueries({ queryKey: ['storyRequests'] }); }
+    catch (e: any) { toast(e.message, 'err'); } finally { setBusy(''); }
+  };
+  return (
+    <section className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+      <h2 className="font-semibold text-slate-900">🙋 Story requests <Badge tone="info">{q.data.length}</Badge></h2>
+      <p className="text-sm text-slate-600">Students and parents asked for these stories from the story shop. If you say yes, the student gets the story now and your publisher bills the school for it.</p>
+      <Table head={['Story', 'For', 'Asked by', 'Message', '']}>
+        {q.data.map((r) => <tr key={r.id}>
+          <Td><span className="font-medium text-slate-900">{r.emoji} {r.title}</span><span className="block text-xs text-slate-500">{[r.level, r.priceCents ? `price ${(r.priceCents / 100).toFixed(2)}` : ''].filter(Boolean).join(' · ')}</span></Td>
+          <Td>{r.studentName}<span className="block text-xs text-slate-500">{r.className}</span></Td>
+          <Td className="text-slate-600">{r.byParent ? `${r.requestedBy} (parent)` : 'The student'}</Td>
+          <Td className="max-w-xs text-sm text-slate-600">{r.note}</Td>
+          <Td><div className="flex gap-2"><Button size="sm" loading={busy === r.id} onClick={() => decide(r, true)}>Give the story</Button><Button size="sm" variant="ghost" disabled={busy === r.id} onClick={() => decide(r, false)}>No</Button></div></Td>
+        </tr>)}
+      </Table>
+    </section>
   );
 }
 
