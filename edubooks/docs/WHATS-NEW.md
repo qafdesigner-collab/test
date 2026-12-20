@@ -1,3 +1,17 @@
+# What's new in Knowledge Gate 1.5.16
+
+## 🗂️ Tidier sidebars for super admin, sales, school admin and teacher
+The long menus are now sorted into groups that open and close. No page was removed or renamed.
+- **Super admin:** Dashboard, then Books & content · Schools & sales · Messages · Teachers & events · Reports · Settings. Settings holds users, team, company, branding, email, agreement, demo data, updates and backups.
+- **Sales:** the Sales page at the top, then Schools & sales · Catalogue · Messages · Help for schools · Reports.
+- **School admin:** Overview, then People · Daily school · Exams & results · Books & stories · Messages · Rewards & events · AI & training. Getting started is at the bottom.
+- **Teacher:** Dashboard, My books and Classes & reports at the top, then Teach · Tests & marks · My day · Messages · Rewards & events. Training, Our publisher and Getting started are at the bottom.
+
+How the menu works:
+- **Find a page:** type a few letters in the search box at the top of the menu.
+- **Groups:** the group with the page you're on opens by itself. Other groups stay open or closed as you left them on that device.
+- **Red counts:** a closed group shows a count when something inside needs you: payment proofs to check, story requests, unread messages or mail.
+
 # What's new in Knowledge Gate 1.5.15
 
 ## 🛍️ Story shop: children and parents see stories by level
