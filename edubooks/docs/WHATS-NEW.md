@@ -1,3 +1,41 @@
+# What's new in Knowledge Gate 1.6.0
+
+## 🎓 Teacher Academy: professional development for teachers
+A new **Teacher Academy** gives teachers 15 built-in courses (118 modules) on three levels, with lessons, practice tasks, quizzes, a final assessment, a practical assignment and a certificate.
+- **Level 1 · Essential:** Foundations of Effective Teaching · Classroom Management and Positive Behaviour · Lesson Planning · Assessment and Feedback · Safeguarding and Wellbeing · Inclusive Education.
+- **Level 2 · Specialist:** Early Years and Play · Literacy Across the Curriculum · Supporting Learners with Additional Needs · Digital Learning · Wellbeing, Communication and Parent Partnerships.
+- **Level 3 · Leadership & Management:** Instructional Leadership and Coaching · Leading Teams and Departments · School Improvement and Quality Assurance · Strategic Leadership and Governance.
+
+Every module has short lessons with classroom examples and strategies, a case study, an activity, a printable worksheet, reflective journal questions, a summary and a quiz.
+
+**Drafts until reviewed.** The built-in courses arrive as drafts. A publisher admin reads each one and presses **Approve and publish** before teachers can see it. Editors can change every part of a course: text, lessons, videos, PDF and PowerPoint files, questions and the assignment.
+
+**For teachers** (Teacher Academy at the bottom of the menu):
+- Courses are recommended for your role and career goals, and you can follow a four-stage career pathway.
+- Learn in order or freely. You carry on where you stopped.
+- Keep private notes and bookmarks.
+- Quizzes have multiple-choice, true/false, multiple-answer, matching, scenario and written questions. The pass mark is 70% unless you change it.
+- When you finish, you get a certificate with a unique number and a QR code. Anyone can check it at `/verify`.
+- **My portfolio** holds your certificates, journal and results, and you can download it as a PDF.
+
+**For school admins** (AI & training → Teacher Academy):
+- See which teachers have finished their mandatory training, and download it as Excel or PDF.
+- Assign courses to everyone, a department or one teacher, with a due date.
+- Mark written answers and assignments, and keep certificate records.
+- Hide a library course, or copy it to make your own version.
+- Write your own courses and questions.
+- Add **Local policies**: your own rules and contacts, shown next to the safeguarding and leadership courses. A policy is published only when it has a source and is marked as checked.
+
+**For publisher staff:** manage courses, the question bank, reports across schools, enrolments, certificate settings (signatures, wording) and local policies. You can remove a built-in course, and restore it later.
+
+**Sales team:** you see the Academy the way teachers do. There are no reports.
+
+## 👥 Sales team changes
+- Teacher Training shows for sales the way it shows for teachers, without the list of who completed it.
+- Audit Log and Usage Insights no longer show for sales.
+
+**Please note:** the Academy's own screens are in English, though course content can be in any language (Arabic courses show right-to-left). The certificates are the school's own records and are not accredited by any outside body. The built-in courses contain no videos or outside links; you can add your own.
+
 # What's new in Knowledge Gate 1.5.16
 
 ## 🗂️ Tidier sidebars for super admin, sales, school admin and teacher

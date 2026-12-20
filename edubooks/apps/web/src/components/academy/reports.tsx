@@ -107,7 +107,7 @@ export function Assignments() {
     <div className="space-y-6">
       <Card className="space-y-3 p-5">
         <h2 className="font-semibold">Assign a course</h2>
-        <form className="grid gap-3 md:grid-cols-[2fr_1fr_1.4fr_auto_auto_auto] md:items-end" onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <form className="grid gap-3 md:grid-cols-[2fr_minmax(10rem,1fr)_1.2fr_auto_auto_auto] md:items-end" onSubmit={(e) => { e.preventDefault(); add(); }}>
           <Field label="Course"><Select required value={f.courseId} onChange={(e) => setF({ ...f, courseId: e.target.value })}><option value="">Choose…</option>{visible.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.title}</option>)}</Select></Field>
           <Field label="To"><Select value={f.target} onChange={(e) => setF({ ...f, target: e.target.value, value: '' })}><option value="ALL">All teachers</option><option value="DEPARTMENT">A department</option><option value="USER">One teacher</option></Select></Field>
           {f.target === 'ALL' ? <div className="hidden md:block" /> : f.target === 'USER'
