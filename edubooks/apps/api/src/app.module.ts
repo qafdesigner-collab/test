@@ -28,6 +28,7 @@ import { SalesModule } from './sales/sales.controller';
 import { AttendanceModule } from './attendance/attendance.controller';
 import { ChecklistsModule } from './checklists/checklists.controller';
 import { TrainingModule } from './training/training.controller';
+import { AcademyModule } from './academy/academy.controller';
 import { AnalyticsModule } from './analytics/analytics.controller';
 import { PeopleModule } from './people/people.controller';
 import { TimelineModule } from './timeline/timeline.controller';
@@ -69,7 +70,7 @@ function sessionOrIp(req: any) {
       { name: 'ip', ttl: 60_000, limit: Number(process.env.RATE_LIMIT_PER_IP_PER_MIN || 5000), getTracker: (req: any) => req.ip },
     ]),
     DbModule, AuditModule, AuthModule, StorageModule, CatalogModule, PublishingModule,
-    CommerceModule, LicensingModule, SchoolsModule, SchoolAdminModule, LmsModule, AiModule, GamesModule, SystemModule, CalendarModule, FlipbookModule, NotificationsModule, ParentsModule, BrandingModule, SalesModule, AttendanceModule, ChecklistsModule, TrainingModule, AnalyticsModule, ExamsModule, GradingModule, SeatingModule, MessagingModule, ChatModule, AgreementModule, StoriesModule, PaymentsModule, WhiteboardModule, AudioModule, MailModule, MailAccountsModule, ProgressModule, SchoolBrandModule, DemoModule, CompanyModule, CoversModule, AppsModule, VoiceModule, GroupsModule, PeopleModule, TimelineModule, ClassroomModule,
+    CommerceModule, LicensingModule, SchoolsModule, SchoolAdminModule, LmsModule, AiModule, GamesModule, SystemModule, CalendarModule, FlipbookModule, NotificationsModule, ParentsModule, BrandingModule, SalesModule, AttendanceModule, ChecklistsModule, TrainingModule, AcademyModule, AnalyticsModule, ExamsModule, GradingModule, SeatingModule, MessagingModule, ChatModule, AgreementModule, StoriesModule, PaymentsModule, WhiteboardModule, AudioModule, MailModule, MailAccountsModule, ProgressModule, SchoolBrandModule, DemoModule, CompanyModule, CoversModule, AppsModule, VoiceModule, GroupsModule, PeopleModule, TimelineModule, ClassroomModule,
   ],
   controllers: [HealthController],
   providers: [
