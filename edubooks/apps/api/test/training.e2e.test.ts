@@ -49,6 +49,13 @@ describe('Teacher training', () => {
     expect(rep.schools.find((s: any) => s.name === 'Sunrise Grammar School').completed).toBeGreaterThanOrEqual(1);
     expect((await admin.get('/api/training/admin/courses')).body.find((x: any) => x.id === courseId)).toMatchObject({ learners: 1, completed: 1 });
     expect((await admin.delete(`/api/training/admin/courses/${courseId}`)).status).toBe(409);
+    // the sales team sees the courses as a teacher does, but not who finished them
+    const sales = await login(app, 'sales', 'Admin@12345');
+    expect((await sales.get('/api/training/courses')).body.find((x: any) => x.id === courseId)).toMatchObject({ lessons: 3, done: 0 });
+    expect((await sales.get(`/api/training/courses/${courseId}`)).body.lessons[0].quiz).toBeDefined();
+    expect((await sales.get('/api/training/admin/report')).status).toBe(403);
+    expect((await sales.get('/api/training/admin/courses')).status).toBe(403);
+    expect((await sales.get(`/api/training/admin/courses/${courseId}`)).status).toBe(403);
     const student = await login(app, 'student1', 'Student@123', 'SUN01');
     expect((await student.get('/api/training/courses')).status).toBe(403);
     expect((await admin.delete(`/api/training/admin/lessons/${videoId}`)).status).toBe(200);

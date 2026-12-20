@@ -8,13 +8,21 @@ import { api } from '@/lib/api';
 import { useMe } from '@/lib/session';
 import { Badge, Button, Card, Dialog, ErrorBox, Field, Input, PageLoader, Select, Textarea } from '@/components/ui';
 import { useToast } from '@/components/ui/toast';
-import { KIND_ICON, KIND_NAME, embedUrl } from '@/components/training';
+import { CoursePlayer, KIND_ICON, KIND_NAME, embedUrl } from '@/components/training';
+import { PageLoader as Loader } from '@/components/ui';
 
 const COLORS = ['#4f46e5', '#0f766e', '#b91c1c', '#c2410c', '#7c3aed', '#0e7490', '#be185d', '#334155'];
 
-export default function CourseEditor({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
-  const me = useMe().data as any; const canEdit = me?.roles?.some((r: string) => ['PUBLISHER_ADMIN', 'PUBLISHER_EDITOR'].includes(r));
+/** Sales open a course as a teacher would; authors get the editor. */
+export default function Page({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params); const me = useMe().data as any;
+  if (!me) return <Loader />;
+  if (!me.roles?.some((r: string) => ['PUBLISHER_ADMIN', 'PUBLISHER_EDITOR'].includes(r))) return <CoursePlayer id={id} back="/admin/training" />;
+  return <CourseEditor id={id} />;
+}
+
+function CourseEditor({ id }: { id: string }) {
+  const canEdit = true;
   const q = useQuery({ queryKey: ['training', 'admin', id], queryFn: () => api.get<any>(`/training/admin/courses/${id}`) });
   const qc = useQueryClient(); const toast = useToast(); const router = useRouter();
   const [f, setF] = useState<any>(null); const [edit, setEdit] = useState<any>(null); const [err, setErr] = useState<unknown>(null);

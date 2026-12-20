@@ -13,7 +13,7 @@ class AuditQuery extends PageQuery {
 }
 
 @ApiTags('audit')
-@Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'PUBLISHER_SALES', 'SCHOOL_ADMIN')
+@Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'SCHOOL_ADMIN')
 @Controller('audit')
 export class AuditController {
   constructor(private readonly audit: AuditService) {}

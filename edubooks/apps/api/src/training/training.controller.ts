@@ -146,7 +146,7 @@ export class TrainingService {
   // ---------------------------------------------------------------- learners
   private audienceFilter() {
     const roles = this.ctx.roles;
-    const aud = ['ALL', ...(roles.includes('TEACHER') ? ['TEACHER'] : []), ...(roles.includes('SCHOOL_ADMIN') ? ['SCHOOL_ADMIN', 'TEACHER'] : [])];
+    const aud = ['ALL', ...(roles.includes('TEACHER') || roles.includes('PUBLISHER_SALES') ? ['TEACHER'] : []), ...(roles.includes('SCHOOL_ADMIN') ? ['SCHOOL_ADMIN', 'TEACHER'] : [])];
     return sql`c.audience = ANY(${`{${aud.join(',')}}`}::text[])`;
   }
   courses() {
@@ -198,21 +198,22 @@ export class TrainingService {
 }
 
 const AUTHORS = ['PUBLISHER_ADMIN', 'PUBLISHER_EDITOR'];
-const LEARNERS = ['TEACHER', 'SCHOOL_ADMIN'];
+/** Sales see the courses exactly as teachers do (no reports on who finished). */
+const LEARNERS = ['TEACHER', 'SCHOOL_ADMIN', 'PUBLISHER_SALES'];
 @ApiTags('training')
 @Controller('training')
 export class TrainingController {
   constructor(private readonly svc: TrainingService) {}
-  @Roles(...AUTHORS, 'PUBLISHER_SALES') @Get('admin/courses') adminCourses() { return this.svc.adminCourses(); }
+  @Roles(...AUTHORS) @Get('admin/courses') adminCourses() { return this.svc.adminCourses(); }
   @Roles(...AUTHORS) @Post('admin/courses') createCourse(@Body() d: CourseDto) { return this.svc.createCourse(d); }
-  @Roles(...AUTHORS, 'PUBLISHER_SALES') @Get('admin/courses/:id') adminCourse(@Param('id', Id()) id: string) { return this.svc.adminCourse(id); }
+  @Roles(...AUTHORS) @Get('admin/courses/:id') adminCourse(@Param('id', Id()) id: string) { return this.svc.adminCourse(id); }
   @Roles(...AUTHORS) @Patch('admin/courses/:id') updateCourse(@Param('id', Id()) id: string, @Body() d: UpdateCourseDto) { return this.svc.updateCourse(id, d); }
   @Roles(...AUTHORS) @Delete('admin/courses/:id') deleteCourse(@Param('id', Id()) id: string) { return this.svc.deleteCourse(id); }
   @Roles(...AUTHORS) @Post('admin/courses/:id/lessons') addLesson(@Param('id', Id()) id: string, @Body() d: LessonDto) { return this.svc.addLesson(id, d); }
   @Roles(...AUTHORS) @Post('admin/courses/:id/reorder') reorder(@Param('id', Id()) id: string, @Body() d: ReorderDto) { return this.svc.reorder(id, d.ids); }
   @Roles(...AUTHORS) @Patch('admin/lessons/:id') updateLesson(@Param('id', Id()) id: string, @Body() d: UpdateLessonDto) { return this.svc.updateLesson(id, d); }
   @Roles(...AUTHORS) @Delete('admin/lessons/:id') deleteLesson(@Param('id', Id()) id: string) { return this.svc.deleteLesson(id); }
-  @Roles(...AUTHORS, 'PUBLISHER_SALES') @Get('admin/report') report() { return this.svc.report(); }
+  @Roles(...AUTHORS) @Get('admin/report') report() { return this.svc.report(); }
 
   @Roles(...LEARNERS) @Get('courses') courses() { return this.svc.courses(); }
   @Roles(...LEARNERS) @Get('courses/:id') course(@Param('id', Id()) id: string) { return this.svc.course(id); }

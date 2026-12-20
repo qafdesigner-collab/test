@@ -133,7 +133,7 @@ export class AnalyticsController {
   constructor(private readonly svc: AnalyticsService) {}
   @Roles('SCHOOL_ADMIN', 'TEACHER') @Get('classes/:id') cls(@Param('id', new ParseUUIDPipe()) id: string) { return this.svc.classInsights(id); }
   @Roles('SCHOOL_ADMIN') @Get('school') school() { return this.svc.school(); }
-  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR', 'PUBLISHER_SALES') @Get('publisher') publisher() { return this.svc.publisher(); }
+  @Roles('PUBLISHER_ADMIN', 'PUBLISHER_EDITOR') @Get('publisher') publisher() { return this.svc.publisher(); }
 }
 
 @Module({ imports: [LmsModule], controllers: [AnalyticsController], providers: [AnalyticsService] })

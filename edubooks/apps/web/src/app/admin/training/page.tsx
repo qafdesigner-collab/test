@@ -8,9 +8,20 @@ import { api, downloadCsv, fmtDay } from '@/lib/api';
 import { useMe } from '@/lib/session';
 import { PageHeader } from '@/components/common';
 import { Badge, Button, Card, Dialog, ErrorBox, Field, Input, PageLoader, Textarea, cn } from '@/components/ui';
+import { TrainingCourses } from '@/components/training';
 
-export default function AdminTraining() {
-  const me = useMe().data as any; const canEdit = me?.roles?.some((r: string) => ['PUBLISHER_ADMIN', 'PUBLISHER_EDITOR'].includes(r));
+const AUTHOR = ['PUBLISHER_ADMIN', 'PUBLISHER_EDITOR'];
+
+/** Sales see the courses the way teachers do; only authors see who has done what. */
+export default function Page() {
+  const me = useMe().data as any;
+  if (!me) return <PageLoader />;
+  if (!me.roles?.some((r: string) => AUTHOR.includes(r))) return <div className="space-y-6"><PageHeader title="Teacher training" sub="The courses teachers in your schools see. Open one to go through it as a teacher would." /><TrainingCourses base="/admin/training" /></div>;
+  return <AdminTraining />;
+}
+
+function AdminTraining() {
+  const canEdit = true;
   const q = useQuery({ queryKey: ['training', 'admin'], queryFn: () => api.get<any[]>('/training/admin/courses') });
   const rep = useQuery({ queryKey: ['training', 'report'], queryFn: () => api.get<any>('/training/admin/report') });
   const [tab, setTab] = useState<'courses' | 'report'>('courses'); const [adding, setAdding] = useState(false);

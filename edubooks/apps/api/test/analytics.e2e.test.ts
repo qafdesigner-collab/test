@@ -32,7 +32,11 @@ describe('Learning analytics', () => {
     const other = await login(app, 'principal', 'School@12345', 'GVS02');
     expect((await other.get(`/api/analytics/classes/${classId}`)).status).toBe(404);
     const sales = await login(app, 'sales', 'Admin@12345');
-    const pub = (await sales.get('/api/analytics/publisher')).body;
+    // usage insights and the audit log are for the publisher's admins and editors, not the sales team
+    expect((await sales.get('/api/analytics/publisher')).status).toBe(403);
+    expect((await sales.get('/api/audit')).status).toBe(403);
+    const admin = await login(app, 'admin', 'Admin@12345');
+    const pub = (await admin.get('/api/analytics/publisher')).body;
     expect(pub.trend).toHaveLength(60);
     expect(pub.schools.find((s: any) => s.name === 'Sunrise Grammar School').active30).toBeGreaterThanOrEqual(1);
     const student = await login(app, 'student1', 'Student@123', 'SUN01');
