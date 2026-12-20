@@ -1,6 +1,6 @@
 # Teacher Training (formerly Teacher Academy): completion report (version 1.6.0, updated for 1.6.1)
 
-> **1.6.1:** Teacher Academy and the older Teacher Training are now one menu item, **Teacher Training** (`/teacher/training`, `/school/training`, `/admin/training`). The professional development courses below live there; the short platform courses are in the *Using the platform* / *Platform courses* tab. Old `/…/academy` links redirect.
+> **1.6.1:** Teacher Academy and the older Teacher Training are now one menu item, **Teacher Training** (`/teacher/training`, `/school/training`, `/admin/training`). The professional development courses below live there; the short platform courses are in the *Using the platform* / *Platform courses* tab. Old `/…/academy` links redirect. Ten built-in platform courses (`apps/api/src/training/builtin-courses.ts`) are installed once per publisher, published; deleted ones are not reinstalled (`training_builtins`). Set `TRAINING_AUTO_INSTALL=off` to skip.
 
 ## What was built
 

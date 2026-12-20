@@ -1,4 +1,6 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Injectable, Logger, Module, NotFoundException, OnApplicationBootstrap, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { Pool } from 'pg';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { ApiTags, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
@@ -7,6 +9,8 @@ import { DbService } from '../db/db.service';
 import { AuditService } from '../audit/audit.service';
 import { Roles } from '../common/decorators';
 import { checkUrl } from '../common/urls';
+import { config } from '../config';
+import { BUILTIN_TRAINING } from './builtin-courses';
 
 const Id = () => new ParseUUIDPipe();
 const PASS = 70;
@@ -221,5 +225,41 @@ export class TrainingController {
   @Roles('SCHOOL_ADMIN') @Get('school') school() { return this.svc.school(); }
 }
 
-@Module({ controllers: [TrainingController], providers: [TrainingService] })
+type Exec = { execute: (q: ReturnType<typeof sql>) => Promise<{ rows: any[] }> };
+
+/** Gives a publisher the built-in platform courses it has not had yet (published). A course the publisher deletes is not put back. */
+export async function installPlatformCourses(db: Exec, publisherId: string) {
+  const had = new Set((await db.execute(sql`SELECT key FROM training_builtins WHERE publisher_id = ${publisherId}`)).rows.map((r) => r.key));
+  const sort0 = Number((await db.execute(sql`SELECT coalesce(max(sort), 0) AS m FROM training_courses WHERE publisher_id = ${publisherId}`)).rows[0]?.m ?? 0);
+  const added: string[] = [];
+  for (const [i, c] of BUILTIN_TRAINING.entries()) {
+    if (had.has(c.key)) continue;
+    const [row] = (await db.execute(sql`INSERT INTO training_courses (publisher_id, title, description, audience, status, color, sort)
+      VALUES (${publisherId}, ${c.title}, ${c.description}, ${c.audience}, 'PUBLISHED', ${c.color}, ${sort0 + i + 1}) RETURNING id`)).rows;
+    for (const [j, l] of c.lessons.entries())
+      await db.execute(sql`INSERT INTO training_lessons (publisher_id, course_id, sort, title, kind, body, quiz, minutes)
+        VALUES (${publisherId}, ${row.id}, ${j + 1}, ${l.title}, ${l.kind}, ${l.body ?? ''}, ${JSON.stringify(l.quiz ?? [])}::jsonb, ${l.minutes})`);
+    await db.execute(sql`INSERT INTO training_builtins (publisher_id, key) VALUES (${publisherId}, ${c.key}) ON CONFLICT DO NOTHING`);
+    added.push(c.key);
+  }
+  return { added };
+}
+
+class TrainingInstaller implements OnApplicationBootstrap {
+  private readonly log = new Logger('Training');
+  async onApplicationBootstrap() {
+    if (process.env.TRAINING_AUTO_INSTALL === 'off') return;
+    const pool = new Pool({ connectionString: config.databaseOwnerUrl, max: 1 });
+    try {
+      const db = drizzle(pool);
+      for (const p of (await db.execute(sql`SELECT id FROM publishers`)).rows as { id: string }[]) {
+        const r = await db.transaction((tx) => installPlatformCourses(tx as unknown as Exec, p.id));
+        if (r.added.length) this.log.log(`Installed ${r.added.length} built-in platform course(s)`);
+      }
+    } catch (e) { this.log.warn(`Platform courses not installed yet: ${(e as Error).message}`); }
+    finally { await pool.end(); }
+  }
+}
+
+@Module({ controllers: [TrainingController], providers: [TrainingService, TrainingInstaller] })
 export class TrainingModule {}

@@ -8,6 +8,11 @@ The menu now has a single **Teacher Training** item for teachers, school admins,
 - Old Teacher Academy links and bookmarks still work: they open the same page in Teacher Training.
 - The default programme name on certificates is now “Teacher Training” and the first signer is the “Training Director”. If you changed these in the certificate settings, your own wording stays.
 
+## 📘 10 new platform courses
+Short courses on using the books and Knowledge Gate, each with reading lessons and a quick check (quiz). They are added for every publisher, already published. Publisher admins can edit, unpublish or delete any of them under **Teacher Training → Platform courses**. A course you delete is not added again.
+- **For teachers (school admins see them too):** Your day on Knowledge Gate · Teaching from your digital books · Planning your lessons and week · Homework, tests and exams · Using the AI helpers well · Your classes: attendance, reports and insights · Motivating learners: games, rewards and competitions.
+- **For school admins only:** Setting up your school · Book licences and transfers · Running learning and school life.
+
 # What's new in Knowledge Gate 1.6.0
 
 ## 🎓 Teacher Academy: professional development for teachers
