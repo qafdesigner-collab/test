@@ -9,5 +9,5 @@ import { CourseEditor } from '@/components/academy/manage';
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params); const me = useMe().data as any;
   if (!me) return <PageLoader />;
-  return me.roles?.some((r: string) => ['PUBLISHER_ADMIN', 'PUBLISHER_EDITOR'].includes(r)) ? <CourseEditor id={id} back="/admin/academy" /> : <AcademyPlayer id={id} back="/admin/academy" />;
+  return me.roles?.some((r: string) => ['PUBLISHER_ADMIN', 'PUBLISHER_EDITOR'].includes(r)) ? <CourseEditor id={id} back="/admin/training" /> : <AcademyPlayer id={id} back="/admin/training" />;
 }

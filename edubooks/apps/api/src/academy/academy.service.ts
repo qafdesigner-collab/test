@@ -59,9 +59,9 @@ export class AcademyService {
     const s = await this.one(sql`SELECT academy_name AS "academyName", pass_mark AS "passMark", cert_title AS "certTitle", cert_line AS "certLine", cert_note AS "certNote",
         signer1_name AS "signer1Name", signer1_title AS "signer1Title", signer2_name AS "signer2Name", signer2_title AS "signer2Title", removed_codes AS "removedCodes"
       FROM academy_settings WHERE publisher_id = ${this.ctx.publisherId}`);
-    return s ?? { academyName: 'Teacher Professional Development Academy', passMark: 70, certTitle: 'Certificate of Completion', certLine: 'has successfully completed the professional development course',
+    return s ?? { academyName: 'Teacher Training', passMark: 70, certTitle: 'Certificate of Completion', certLine: 'has successfully completed the professional development course',
       certNote: 'This certificate records completion of an internal professional development course. It is not a government approval or an accredited qualification.',
-      signer1Name: '', signer1Title: 'Academy Director', signer2Name: '', signer2Title: 'Head of School', removedCodes: [] };
+      signer1Name: '', signer1Title: 'Training Director', signer2Name: '', signer2Title: 'Head of School', removedCodes: [] };
   }
   async saveSettings(d: D.SettingsDto) {
     await this.q.execute(sql`INSERT INTO academy_settings (publisher_id) VALUES (${this.ctx.publisherId}) ON CONFLICT DO NOTHING`);

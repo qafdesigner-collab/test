@@ -145,7 +145,7 @@ export function GettingStarted({ role, playful }: { role: GuideRole; playful?: b
             </div>);
         })}
       </div>
-      {role === 'TEACHER' && <Link href="/teacher/training" className="block rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900 hover:bg-amber-100">🎓 <b>{t('Teacher training courses')}</b> — {t('videos and lessons from your publisher. Finish them to get your certificate.')}</Link>}
+      {role === 'TEACHER' && <Link href="/teacher/training" className="block rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900 hover:bg-amber-100">🎓 <b>{t('Teacher Training')}</b> — {t('videos and lessons from your publisher. Finish them to get your certificate.')}</Link>}
       {count > 0 && <button type="button" onClick={reset} className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800"><RotateCcw className="size-3" />{t('Start my training again')}</button>}
     </div>
   );

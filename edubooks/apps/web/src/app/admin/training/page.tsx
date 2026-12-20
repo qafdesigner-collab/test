@@ -1,25 +1,52 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Download, Plus } from 'lucide-react';
 import { api, downloadCsv, fmtDay } from '@/lib/api';
 import { useMe } from '@/lib/session';
 import { PageHeader } from '@/components/common';
-import { Badge, Button, Card, Dialog, ErrorBox, Field, Input, PageLoader, Textarea, cn } from '@/components/ui';
+import { Badge, Button, Card, Dialog, ErrorBox, Field, Input, PageLoader, Tabs, Textarea, cn } from '@/components/ui';
 import { TrainingCourses } from '@/components/training';
+import { AcademyHome } from '@/components/academy/learn';
+import { CourseManager, QuestionBank } from '@/components/academy/manage';
+import { AdminAnalytics, AdminCertificates, Enrolments, Grading, LocalPolicies } from '@/components/academy/reports';
 
 const AUTHOR = ['PUBLISHER_ADMIN', 'PUBLISHER_EDITOR'];
 
-/** Sales see the courses the way teachers do; only authors see who has done what. */
+type T = 'courses' | 'bank' | 'analytics' | 'enrol' | 'marking' | 'certs' | 'policies' | 'platform';
+/** One place for teacher training. Publisher admins and editors manage it; the sales team sees it as teachers do. */
 export default function Page() {
   const me = useMe().data as any;
   if (!me) return <PageLoader />;
-  if (!me.roles?.some((r: string) => AUTHOR.includes(r))) return <div className="space-y-6"><PageHeader title="Teacher training" sub="The courses teachers in your schools see. Open one to go through it as a teacher would." /><TrainingCourses base="/admin/training" /></div>;
-  return <AdminTraining />;
+  if (!me.roles?.some((r: string) => AUTHOR.includes(r))) return <AcademyHome base="/admin/training/academy" portfolio="/admin/training/portfolio" platform={<TrainingCourses base="/admin/training" />} />;
+  return <Manage />;
 }
 
+function Manage() {
+  const [tab, setTab] = useState<T>('courses');
+  useEffect(() => { const t = new URLSearchParams(window.location.search).get('tab'); if (t === 'platform') setTab('platform'); }, []);
+  const g = useQuery({ queryKey: ['academy', 'grading'], queryFn: () => api.get<any>('/academy/grading') });
+  const toMark = g.data ? g.data.attempts.length + g.data.work.length : 0;
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Teacher Training" sub="Professional development courses for teachers in your schools: write and review courses, keep the question bank, follow training across schools and manage certificates. Platform courses are the short courses on using your books." />
+      <div className="overflow-x-auto"><Tabs value={tab} onChange={setTab} tabs={[{ id: 'courses', label: 'Courses' }, { id: 'bank', label: 'Question bank' }, { id: 'analytics', label: 'Schools & analytics' }, { id: 'enrol', label: 'Enrolments' },
+        ...(toMark ? [{ id: 'marking' as T, label: 'Marking', count: toMark }] : []), { id: 'certs', label: 'Certificates & settings' }, { id: 'policies', label: 'Local policies' }, { id: 'platform', label: 'Platform courses' }]} /></div>
+      {tab === 'courses' && <CourseManager base="/admin/training/academy" />}
+      {tab === 'bank' && <QuestionBank base="/admin/training/academy" />}
+      {tab === 'analytics' && <AdminAnalytics />}
+      {tab === 'enrol' && <Enrolments />}
+      {tab === 'marking' && <Grading />}
+      {tab === 'certs' && <AdminCertificates />}
+      {tab === 'policies' && <LocalPolicies />}
+      {tab === 'platform' && <AdminTraining />}
+    </div>
+  );
+}
+
+/** The short platform courses: videos, reading, links and quizzes on using the books. */
 function AdminTraining() {
   const canEdit = true;
   const q = useQuery({ queryKey: ['training', 'admin'], queryFn: () => api.get<any[]>('/training/admin/courses') });
@@ -29,9 +56,8 @@ function AdminTraining() {
   if (!q.data) return <PageLoader />;
   return (
     <div className="space-y-6">
-      <PageHeader title="Teacher training" sub="Short courses for teachers in your schools: videos, reading, links and quizzes. Teachers get a certificate when they finish.">
-        {canEdit && <Button onClick={() => setAdding(true)}><Plus className="size-4" />New course</Button>}
-      </PageHeader>
+      <div className="flex flex-wrap items-center gap-3"><p className="flex-1 text-sm text-slate-600">Short courses on using your books and the platform: videos, reading, links and quizzes. Teachers get a certificate when they finish.</p>
+        {canEdit && <Button onClick={() => setAdding(true)}><Plus className="size-4" />New course</Button>}</div>
       <div role="tablist" className="flex w-fit rounded-lg bg-slate-100 p-1 text-sm">{([['courses', 'Courses'], ['report', 'Who has done what']] as const).map(([k, l]) => (
         <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('rounded-md px-3 py-1.5 font-medium', tab === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600')}>{l}</button>))}</div>
       {tab === 'courses' ? (

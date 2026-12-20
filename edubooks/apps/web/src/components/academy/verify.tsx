@@ -6,7 +6,7 @@ import { BadgeCheck, Search, ShieldAlert, XCircle } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button, Card, Input, Spinner } from '@/components/ui';
 
-/** Public page: anyone can check a Teacher Academy certificate by its number (the QR code on the certificate opens it). */
+/** Public page: anyone can check a Teacher Training certificate by its number (the QR code on the certificate opens it). */
 export function VerifyCertificate({ number }: { number?: string }) {
   const q = useQuery({ queryKey: ['verify', number], queryFn: () => api.get<any>(`/academy/verify/${encodeURIComponent(number!)}`), enabled: !!number, retry: false });
   const [n, setN] = useState(number ?? ''); const router = useRouter();

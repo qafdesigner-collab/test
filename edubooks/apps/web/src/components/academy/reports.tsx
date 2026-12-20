@@ -119,7 +119,7 @@ export function Assignments() {
         </form>
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-sm text-slate-600">
           <Button size="sm" variant="secondary" onClick={async () => { const r = await api.post<any>('/academy/school/assign/suggested'); refresh(); toast(`${r.assigned} suggested mandatory course(s) assigned to all teachers`); }}><Wand2 className="size-4" />Assign all suggested mandatory courses to everyone</Button>
-          Optional courses stay in every teacher’s catalogue; assigned ones appear at the top of their academy page.
+          Optional courses stay in every teacher’s catalogue; assigned ones appear at the top of their Teacher Training page.
         </div>
       </Card>
       <Card className="overflow-x-auto"><h2 className="border-b border-slate-100 px-5 py-3 font-semibold">Current assignments</h2>
@@ -241,7 +241,7 @@ export function LocalPolicies({ school }: { school?: boolean }) {
         <div key={p.id} className="flex flex-wrap items-center gap-3 p-4 text-sm"><div className="min-w-0 flex-1"><p className="font-medium">{p.title}</p><p className="text-xs text-slate-500">{[p.region, p.topic].filter(Boolean).join(' · ')}{p.verifiedAt ? ` · checked by ${p.verifiedBy} on ${fmtDay(p.verifiedAt)}` : ''}</p></div>
           <Badge tone={p.status}>{p.status === 'PUBLISHED' ? 'Published' : 'Draft'}</Badge><Button size="sm" variant="secondary" onClick={() => setEdit(p)}>Edit</Button><Button size="sm" variant="ghost" aria-label="Delete" onClick={() => setDel(p)}><Trash2 className="size-4" /></Button></div>))}
         {!mine.length && <p className="p-5 text-sm text-slate-600">No local policies yet.</p>}</Card>
-      {school && q.data.some((p) => !p.schoolId) && <Card className="p-4 text-sm"><h3 className="mb-2 font-semibold">From the academy</h3>{q.data.filter((p) => !p.schoolId).map((p) => <p key={p.id}>{p.title}{p.region ? ` · ${p.region}` : ''}</p>)}</Card>}
+      {school && q.data.some((p) => !p.schoolId) && <Card className="p-4 text-sm"><h3 className="mb-2 font-semibold">From the publisher</h3>{q.data.filter((p) => !p.schoolId).map((p) => <p key={p.id}>{p.title}{p.region ? ` · ${p.region}` : ''}</p>)}</Card>}
       {edit && <PolicyDialog p={edit} onClose={() => { setEdit(null); qc.invalidateQueries({ queryKey: ['academy', 'policies'] }); }} />}
       <Confirm open={!!del} onOpenChange={() => setDel(null)} danger title={`Delete ${del?.title}?`} confirmLabel="Delete" body="Teachers will no longer see it." onConfirm={async () => { await api.del(`/academy/policies/${del.id}`); setDel(null); qc.invalidateQueries({ queryKey: ['academy', 'policies'] }); }} />
     </div>
@@ -282,11 +282,11 @@ export function AdminAnalytics() {
         <Stat label="Certificates" value={totals.certs} /><Stat label="Training hours" value={totals.hours} tone="brand" />
       </div>
       <Card className="overflow-x-auto"><div className="flex items-center justify-between border-b border-slate-100 px-5 py-3"><h2 className="font-semibold">By school</h2>
-        <Exports name="academy-schools" title="Academy: school-wise report" head={['School', 'City', 'Teachers', 'Learners', 'Completed', 'Certificates', 'Hours', 'Own courses']} rows={r.schools.map((s: any) => [s.name, s.city ?? '', s.teachers, s.learners, s.completed, s.certificates, s.hours, s.ownCourses])} /></div>
+        <Exports name="training-schools" title="Teacher Training: school-wise report" head={['School', 'City', 'Teachers', 'Learners', 'Completed', 'Certificates', 'Hours', 'Own courses']} rows={r.schools.map((s: any) => [s.name, s.city ?? '', s.teachers, s.learners, s.completed, s.certificates, s.hours, s.ownCourses])} /></div>
         <table className="w-full text-sm"><thead className="bg-slate-50 text-left text-xs text-slate-600"><tr><th className="px-4 py-2">School</th><th className="px-4 py-2">Teachers</th><th className="px-4 py-2">Learning</th><th className="px-4 py-2">Completed</th><th className="hidden px-4 py-2 sm:table-cell">Certificates</th><th className="hidden px-4 py-2 sm:table-cell">Hours</th></tr></thead>
           <tbody className="divide-y divide-slate-100">{r.schools.map((s: any) => <tr key={s.id}><td className="px-4 py-2 font-medium">{s.name}<span className="block text-xs font-normal text-slate-500">{s.city}</span></td><td className="px-4 py-2">{s.teachers}</td><td className="px-4 py-2">{s.learners}</td><td className="px-4 py-2">{s.completed}</td><td className="hidden px-4 py-2 sm:table-cell">{s.certificates}</td><td className="hidden px-4 py-2 sm:table-cell">{s.hours}</td></tr>)}</tbody></table></Card>
       <Card className="overflow-x-auto"><div className="flex items-center justify-between border-b border-slate-100 px-5 py-3"><h2 className="font-semibold">Training analytics by course</h2>
-        <Exports name="academy-courses" title="Academy: course analytics" head={['Code', 'Course', 'Level', 'Status', 'Enrolled', 'Completed', 'Avg final %', 'Rating', 'Ratings']} rows={r.courses.map((c: any) => [c.code, c.title, c.level, c.status, c.enrolled, c.completed, c.avgFinal ?? '', c.rating ?? '', c.ratings])} /></div>
+        <Exports name="training-courses" title="Teacher Training: course analytics" head={['Code', 'Course', 'Level', 'Status', 'Enrolled', 'Completed', 'Avg final %', 'Rating', 'Ratings']} rows={r.courses.map((c: any) => [c.code, c.title, c.level, c.status, c.enrolled, c.completed, c.avgFinal ?? '', c.rating ?? '', c.ratings])} /></div>
         <table className="w-full text-sm"><thead className="bg-slate-50 text-left text-xs text-slate-600"><tr><th className="px-4 py-2">Course</th><th className="px-4 py-2">Enrolled</th><th className="px-4 py-2">Completed</th><th className="hidden px-4 py-2 sm:table-cell">Avg final</th><th className="hidden px-4 py-2 sm:table-cell">Rating</th></tr></thead>
           <tbody className="divide-y divide-slate-100">{r.courses.map((c: any) => <tr key={c.id}><td className="px-4 py-2">{c.title}<span className="block text-xs text-slate-500">{c.code} · {c.status.toLowerCase()}</span></td><td className="px-4 py-2">{c.enrolled}</td><td className="px-4 py-2">{c.completed}</td><td className="hidden px-4 py-2 sm:table-cell">{pct(c.avgFinal)}</td><td className="hidden px-4 py-2 sm:table-cell"><Stars value={c.rating} n={c.ratings} /></td></tr>)}</tbody></table></Card>
       {!!r.reviews.length && <Card className="p-5"><h2 className="mb-2 font-semibold">Latest reviews</h2><ul className="divide-y divide-slate-100 text-sm">{r.reviews.slice(0, 15).map((v: any, i: number) => <li key={i} className="py-2"><Stars value={v.stars} /> <b>{v.course}</b><p className="text-slate-700">{v.text}</p></li>)}</ul></Card>}
@@ -301,7 +301,7 @@ export function Enrolments() {
   return (
     <Card className="overflow-x-auto">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3"><Input className="max-w-xs" placeholder="Search…" aria-label="Search enrolments" value={f} onChange={(e) => setF(e.target.value)} />
-        <Exports name="academy-enrolments" title="Academy enrolments" head={['Teacher', 'School', 'Course', 'Started', 'Progress %', 'Completed']} rows={rows.map((e: any) => [e.name, e.school ?? '', e.course, fmtDay(e.startedAt), e.completedAt ? 100 : e.lessons ? Math.round((e.done / e.lessons) * 100) : 0, e.completedAt ? fmtDay(e.completedAt) : ''])} /></div>
+        <Exports name="training-enrolments" title="Teacher Training enrolments" head={['Teacher', 'School', 'Course', 'Started', 'Progress %', 'Completed']} rows={rows.map((e: any) => [e.name, e.school ?? '', e.course, fmtDay(e.startedAt), e.completedAt ? 100 : e.lessons ? Math.round((e.done / e.lessons) * 100) : 0, e.completedAt ? fmtDay(e.completedAt) : ''])} /></div>
       <table className="w-full text-sm"><thead className="bg-slate-50 text-left text-xs text-slate-600"><tr><th className="px-4 py-2">Teacher</th><th className="px-4 py-2">Course</th><th className="px-4 py-2">Progress</th><th className="px-4 py-2" /></tr></thead>
         <tbody className="divide-y divide-slate-100">{rows.map((e: any, i: number) => {
           const p = e.completedAt ? 100 : e.lessons ? Math.round((e.done / e.lessons) * 100) : 0;
@@ -329,10 +329,10 @@ function CertificateTemplate() {
   const save = async () => { setBusy(true); try { const { removedCodes, ...body } = v; await api.patch('/academy/settings', body); qc.invalidateQueries({ queryKey: ['academy', 'settings'] }); setF(null); toast('Saved'); } catch (e: any) { toast(e.message, 'err'); } finally { setBusy(false); } };
   return (
     <Card className="p-5">
-      <h2 className="font-semibold">Academy settings and certificate template</h2>
+      <h2 className="font-semibold">Training settings and certificate template</h2>
       <p className="mb-3 text-sm text-slate-600">Shown on every certificate. Do not describe certificates as government-approved or accredited unless that has been independently confirmed.</p>
       <form className="grid gap-3 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <Field label="Academy name"><Input value={v.academyName} onChange={s('academyName')} /></Field>
+        <Field label="Programme name (on certificates)"><Input value={v.academyName} onChange={s('academyName')} /></Field>
         <Field label="Default pass mark (%)"><Input type="number" min={1} max={100} value={v.passMark} onChange={s('passMark')} /></Field>
         <Field label="Certificate title"><Input value={v.certTitle} onChange={s('certTitle')} /></Field>
         <Field label="Line before the course name"><Input value={v.certLine} onChange={s('certLine')} /></Field>

@@ -99,7 +99,7 @@ export function Catalogue({ courses, base, meta }: { courses: any[]; base: strin
         <Select className="w-auto" aria-label="Difficulty" value={f.difficulty} onChange={(e) => setF({ ...f, difficulty: e.target.value })}><option value="">Any difficulty</option>{Object.entries(DIFFICULTY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
         <Select className="w-auto" aria-label="Progress" value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })}><option value="">Any progress</option><option value="assigned">Assigned to me</option><option value="todo">Not started</option><option value="doing">In progress</option><option value="done">Completed</option></Select>
       </div>
-      {!list.length ? <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-600">{courses.length ? 'No course matches these filters.' : 'No courses are available yet. Your academy team is preparing them.'}</p> : (
+      {!list.length ? <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-600">{courses.length ? 'No course matches these filters.' : 'No courses are available yet. Your publisher is preparing them.'}</p> : (
         [1, 2, 3].map((lv) => {
           const cs = list.filter((c) => c.level === lv); if (!cs.length) return null;
           return (

@@ -1,7 +1,8 @@
 'use client';
-import { PageHeader } from '@/components/common';
+import { AcademyHome } from '@/components/academy/learn';
 import { TrainingCourses } from '@/components/training';
 
+/** One place for all teacher training: professional development courses and the short platform courses. */
 export default function Page() {
-  return <div className="space-y-6"><PageHeader title="Training" sub="Short courses on teaching with your books and this platform. Finish a course to print your certificate." /><TrainingCourses base="/teacher/training" /></div>;
+  return <AcademyHome base="/teacher/training/academy" portfolio="/teacher/training/portfolio" platform={<TrainingCourses base="/teacher/training" />} />;
 }

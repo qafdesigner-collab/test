@@ -29,7 +29,6 @@ const NAV: NavItem[] = [
   { href: '/admin/mail', label: 'Mail', icon: Mail, roles: [A, E, S], group: 'talk', badge: 'mail' },
   { href: '/admin/messages', label: 'Messages', icon: MessageCircle, roles: [A], group: 'talk', badge: 'messages' },
   { href: '/admin/training', label: 'Teacher Training', icon: GraduationCap, roles: [A, E, S], group: (r) => (r.includes(A) || r.includes(E) ? 'teachers' : 'help') },
-  { href: '/admin/academy', label: 'Teacher Academy', icon: BookOpen, roles: [A, E, S], group: (r) => (r.includes(A) || r.includes(E) ? 'teachers' : 'help') },
   { href: '/admin/competitions', label: 'Competitions', icon: Trophy, roles: [A], group: 'teachers' },
   { href: '/admin/calendar', label: 'Academic Calendar', icon: CalendarDays, roles: [A, E, S], group: (r) => (r.includes(A) || r.includes(E) ? 'teachers' : 'help') },
   { href: '/admin/ai', label: 'AI Assistant', icon: Sparkles, roles: [A, E, S], group: (r) => (r.includes(A) || r.includes(E) ? 'teachers' : 'help') },

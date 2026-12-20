@@ -17,7 +17,7 @@ const COLORS = ['#4f46e5', '#0f766e', '#b91c1c', '#c2410c', '#7c3aed', '#0e7490'
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params); const me = useMe().data as any;
   if (!me) return <Loader />;
-  if (!me.roles?.some((r: string) => ['PUBLISHER_ADMIN', 'PUBLISHER_EDITOR'].includes(r))) return <CoursePlayer id={id} back="/admin/training" />;
+  if (!me.roles?.some((r: string) => ['PUBLISHER_ADMIN', 'PUBLISHER_EDITOR'].includes(r))) return <CoursePlayer id={id} back="/admin/training?tab=platform" />;
   return <CourseEditor id={id} />;
 }
 
@@ -35,13 +35,13 @@ function CourseEditor({ id }: { id: string }) {
   const move = (i: number, d: number) => { const ids = lessons.map((l) => l.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; act(() => api.post(`/training/admin/courses/${id}/reorder`, { ids }), 'Order saved'); };
   return (
     <div className="space-y-6">
-      <Link href="/admin/training" className="text-sm text-slate-600 hover:text-slate-900">← Training</Link>
+      <Link href="/admin/training?tab=platform" className="text-sm text-slate-600 hover:text-slate-900">← Platform courses</Link>
       <div className="flex flex-wrap items-center gap-3"><h1 className="text-2xl font-semibold text-slate-900">{c.title}</h1><Badge tone={c.status}>{c.status.toLowerCase()}</Badge>
         {canEdit && <div className="ml-auto flex gap-2">
           {c.status !== 'PUBLISHED' && <Button onClick={() => act(() => api.patch(`/training/admin/courses/${id}`, { status: 'PUBLISHED' }), 'Published — teachers can see it now')}>Publish</Button>}
           {c.status === 'PUBLISHED' && <Button variant="secondary" onClick={() => act(() => api.patch(`/training/admin/courses/${id}`, { status: 'DRAFT' }), 'Hidden from teachers')}>Unpublish</Button>}
           {c.status !== 'ARCHIVED' && <Button variant="secondary" onClick={() => act(() => api.patch(`/training/admin/courses/${id}`, { status: 'ARCHIVED' }), 'Archived')}>Archive</Button>}
-          <Button variant="ghost" onClick={() => confirm('Delete this course?') && act(async () => { await api.del(`/training/admin/courses/${id}`); router.push('/admin/training'); }, 'Deleted')}><Trash2 className="size-4" />Delete</Button>
+          <Button variant="ghost" onClick={() => confirm('Delete this course?') && act(async () => { await api.del(`/training/admin/courses/${id}`); router.push('/admin/training?tab=platform'); }, 'Deleted')}><Trash2 className="size-4" />Delete</Button>
         </div>}</div>
       {err ? <ErrorBox error={err} /> : null}
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">

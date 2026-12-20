@@ -1,3 +1,13 @@
+# What's new in Knowledge Gate 1.6.1
+
+## 🎓 Teacher Academy and Teacher Training are now one place: Teacher Training
+The menu now has a single **Teacher Training** item for teachers, school admins, the publisher team and the sales team.
+- **Teachers and the sales team:** the professional development courses, your portfolio and certificates are on the same page. The short courses on using your books are in the new **Using the platform** tab.
+- **School admins:** compliance, courses, assigning, marking, certificates, your questions and local policies, plus a **Platform courses** tab with who has done the short courses and the Getting started progress.
+- **Publisher admins and editors:** the courses, question bank, analytics, enrolments, marking, certificates and settings, plus a **Platform courses** tab where you write the short courses and see who has done them.
+- Old Teacher Academy links and bookmarks still work: they open the same page in Teacher Training.
+- The default programme name on certificates is now “Teacher Training” and the first signer is the “Training Director”. If you changed these in the certificate settings, your own wording stays.
+
 # What's new in Knowledge Gate 1.6.0
 
 ## 🎓 Teacher Academy: professional development for teachers

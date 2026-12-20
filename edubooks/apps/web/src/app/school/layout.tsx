@@ -1,5 +1,5 @@
 'use client';
-import { Compass, ArrowLeftRight, School, GraduationCap, KeyRound, LayoutDashboard, Users, CalendarDays, HeartHandshake, UserCheck, Clock, Award, LineChart, FileText, MessagesSquare, Bird, Building, Mail , ListChecks, Sparkles, BarChart3, Newspaper, Trophy, Landmark, Medal, Calculator, Armchair, FileSignature, BookHeart } from 'lucide-react';
+import { Compass, ArrowLeftRight, School, GraduationCap, KeyRound, LayoutDashboard, Users, CalendarDays, HeartHandshake, UserCheck, Clock, LineChart, FileText, MessagesSquare, Bird, Building, Mail , ListChecks, Sparkles, BarChart3, Newspaper, Trophy, Landmark, Medal, Calculator, Armchair, FileSignature, BookHeart } from 'lucide-react';
 import { AgreementGate } from '@/components/agreement';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -38,8 +38,7 @@ const NAV: NavItem[] = [
   { href: '/school/competitions', label: 'Competitions', icon: Medal, group: 'events' },
   { href: '/school/ai', label: 'AI', icon: Sparkles, group: 'ai' },
   { href: '/school/tutor', label: 'Ask Owl (AI tutor)', icon: Bird, group: 'ai' },
-  { href: '/school/academy', label: 'Teacher Academy', icon: GraduationCap, group: 'ai' },
-  { href: '/school/training', label: 'Teacher training', icon: Award, group: 'ai' },
+  { href: '/school/training', label: 'Teacher Training', icon: GraduationCap, group: 'ai' },
   { href: '/school/start', label: 'Getting started', icon: Compass, foot: true },
 ];
 

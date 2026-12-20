@@ -342,7 +342,7 @@ export function printSeatingPlan(d: { title: string; className?: string; svg: st
   return openDoc(`${d.title} — seating plan`, css, body, true);
 }
 
-// ---------------------------------------------------------------- Teacher Academy
+// ---------------------------------------------------------------- Teacher Training (academy)
 export interface AcademyCert { number: string; name: string; course: string; code: string; hours: number; school?: string; issuedAt: string; score?: number | null }
 export interface AcademySettings { academyName: string; certTitle: string; certLine: string; certNote: string; signer1Name: string; signer1Title: string; signer2Name: string; signer2Title: string }
 /** Landscape A4 professional development certificate with a QR code that opens the public check page. */

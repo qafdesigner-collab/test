@@ -1,5 +1,5 @@
 'use client';
-import { Compass, BookMarked, ClipboardList, Gamepad2, Library, LayoutDashboard, NotebookPen, Sparkles, Users, CalendarDays, UserCheck, Clock, GraduationCap, LineChart, FileText, MessagesSquare, Bird, Building, Presentation, Mail, ListChecks, BarChart3, Palette, Newspaper, Trophy, Landmark, Medal, Calculator, Armchair, BookHeart, Award } from 'lucide-react';
+import { Compass, BookMarked, ClipboardList, Gamepad2, Library, LayoutDashboard, NotebookPen, Sparkles, Users, CalendarDays, UserCheck, Clock, GraduationCap, LineChart, FileText, MessagesSquare, Bird, Building, Presentation, Mail, ListChecks, BarChart3, Palette, Newspaper, Trophy, Landmark, Medal, Calculator, Armchair, BookHeart } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { NavGroup, NavItem, Shell } from '@/components/shell';
@@ -36,8 +36,7 @@ const NAV: NavItem[] = [
   { href: '/teacher/rewards', label: 'Class rewards', icon: Trophy, group: 'events' },
   { href: '/teacher/fame', label: 'Hall of Fame', icon: Landmark, group: 'events' },
   { href: '/teacher/competitions', label: 'Competitions', icon: Medal, group: 'events' },
-  { href: '/teacher/academy', label: 'Teacher Academy', icon: Award, foot: true },
-  { href: '/teacher/training', label: 'Training', icon: GraduationCap, foot: true },
+  { href: '/teacher/training', label: 'Teacher Training', icon: GraduationCap, foot: true },
   { href: '/teacher/publisher', label: 'Our publisher', icon: Building, foot: true },
   { href: '/teacher/start', label: 'Getting started', icon: Compass, foot: true },
 ];

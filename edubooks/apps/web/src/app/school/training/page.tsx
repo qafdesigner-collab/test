@@ -1,16 +1,43 @@
 'use client';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { PageHeader } from '@/components/common';
-import { Card, ErrorBox, PageLoader, cn } from '@/components/ui';
+import { Card, ErrorBox, PageLoader, Tabs, cn } from '@/components/ui';
+import { CourseManager, QuestionBank } from '@/components/academy/manage';
+import { Assignments, Grading, LocalPolicies, SchoolCertificates, SchoolOverview } from '@/components/academy/reports';
 import { TrainingCourses } from '@/components/training';
 import { GUIDES } from '@/lib/guides';
 
+type T = 'overview' | 'courses' | 'assign' | 'marking' | 'certs' | 'bank' | 'policies' | 'platform';
+/** One place for teacher training: professional development courses and the short platform courses. */
 export default function SchoolTraining() {
+  const [tab, setTab] = useState<T>('overview');
+  useEffect(() => { const t = new URLSearchParams(window.location.search).get('tab'); if (t === 'platform') setTab('platform'); }, []);
+  const g = useQuery({ queryKey: ['academy', 'grading'], queryFn: () => api.get<any>('/academy/grading') });
+  const toMark = g.data ? g.data.attempts.length + g.data.work.length : undefined;
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Teacher Training" sub="Professional development for your teachers: assign courses, follow training compliance, mark written work and keep certificate records. The platform courses show how to use your books." />
+      <div className="overflow-x-auto"><Tabs value={tab} onChange={setTab} tabs={[{ id: 'overview', label: 'Compliance' }, { id: 'courses', label: 'Courses' }, { id: 'assign', label: 'Assign & staff' }, { id: 'marking', label: 'Marking', count: toMark || undefined },
+        { id: 'certs', label: 'Certificates' }, { id: 'bank', label: 'Our questions' }, { id: 'policies', label: 'Local policies' }, { id: 'platform', label: 'Platform courses' }]} /></div>
+      {tab === 'overview' && <SchoolOverview />}
+      {tab === 'courses' && <CourseManager base="/school/training/academy" school />}
+      {tab === 'assign' && <Assignments />}
+      {tab === 'marking' && <Grading />}
+      {tab === 'certs' && <SchoolCertificates />}
+      {tab === 'bank' && <QuestionBank base="/school/training/academy" />}
+      {tab === 'policies' && <LocalPolicies school />}
+      {tab === 'platform' && <PlatformCourses />}
+    </div>
+  );
+}
+
+/** The short courses on using the books and the platform: who has done them, and the courses themselves. */
+function PlatformCourses() {
   const q = useQuery({ queryKey: ['training', 'school'], queryFn: () => api.get<any>('/training/school') });
   return (
     <div className="space-y-6">
-      <PageHeader title="Teacher training" sub="See how far each teacher has got, and take the courses yourself." />
       {q.error ? <ErrorBox error={q.error} /> : !q.data ? <PageLoader /> : (
         <Card className="overflow-hidden">
           <div className="border-b border-slate-100 px-5 py-3 font-semibold text-slate-900">Your teachers</div>
@@ -24,7 +51,7 @@ export default function SchoolTraining() {
             </table></div>)}
         </Card>)}
       <GuideProgress />
-      <h2 className="text-lg font-semibold text-slate-900">Courses</h2>
+      <h2 className="text-lg font-semibold text-slate-900">Platform courses</h2>
       <TrainingCourses base="/school/training" />
     </div>
   );

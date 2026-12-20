@@ -18,17 +18,19 @@ import { OfficeDoc } from '@/components/office-doc';
 import { Catalogue, CourseCard, DIFFICULTY, LEVELS, Progress, Prose, Stars, label, useMeta } from './common';
 
 // ================================================================ dashboard
-export function AcademyHome({ base, portfolio }: { base: string; portfolio: string }) {
+/** `platform` holds the short courses on using the books and the platform: shown in their own tab. */
+export function AcademyHome({ base, portfolio, platform }: { base: string; portfolio: string; platform?: React.ReactNode }) {
   const d = useQuery({ queryKey: ['academy', 'dashboard'], queryFn: () => api.get<any>('/academy/me/dashboard') });
   const cat = useQuery({ queryKey: ['academy', 'catalogue'], queryFn: () => api.get<any[]>('/academy/catalogue') });
   const meta = useMeta().data;
-  const [tab, setTab] = useState<'home' | 'all'>('home'); const [edit, setEdit] = useState(false);
+  const [tab, setTab] = useState<'home' | 'all' | 'platform'>('home'); const [edit, setEdit] = useState(false);
+  useEffect(() => { const t = new URLSearchParams(window.location.search).get('tab'); if (t === 'platform') setTab('platform'); }, []);
   if (d.error || cat.error) return <ErrorBox error={d.error || cat.error} />;
   if (!d.data || !cat.data) return <PageLoader />;
   const x = d.data; const p = x.profile;
   return (
     <div className="space-y-6">
-      <PageHeader title="Teacher Academy" sub="Professional development courses for your role. Learn at your own pace, keep a reflective journal and earn certificates for your portfolio.">
+      <PageHeader title="Teacher Training" sub="Professional development courses for your role, and short courses on using your books and the platform. Learn at your own pace, keep a reflective journal and earn certificates for your portfolio.">
         <Link href={portfolio}><Button variant="secondary"><Award className="size-4" />My portfolio</Button></Link>
       </PageHeader>
       <Card className="flex flex-wrap items-center gap-4 p-4">
@@ -47,8 +49,8 @@ export function AcademyHome({ base, portfolio }: { base: string; portfolio: stri
         <Stat label="Training hours" value={x.hours} sub="from certificates" tone="brand" />
         <Stat label="Certificates" value={x.certificates.length} />
       </div>
-      <div className="overflow-x-auto"><Tabs value={tab} onChange={setTab} tabs={[{ id: 'home', label: 'My learning' }, { id: 'all', label: 'All courses', count: cat.data.length }]} /></div>
-      {tab === 'all' ? <Catalogue courses={cat.data} base={base} meta={meta} /> : (
+      <div className="overflow-x-auto"><Tabs value={tab} onChange={setTab} tabs={[{ id: 'home', label: 'My learning' }, { id: 'all', label: 'All courses', count: cat.data.length }, ...(platform ? [{ id: 'platform' as const, label: 'Using the platform' }] : [])]} /></div>
+      {tab === 'platform' ? platform : tab === 'all' ? <Catalogue courses={cat.data} base={base} meta={meta} /> : (
         <div className="space-y-8">
           <Shelf title="Assigned to me" empty="Your school has not assigned any courses yet." list={x.assigned} base={base} />
           <Shelf title="Continue learning" empty="Courses you start appear here, so you can carry on where you stopped." list={x.inProgress.filter((c: any) => !c.assigned)} base={base} hideEmpty={!!x.inProgress.length} />
@@ -154,7 +156,7 @@ export function AcademyPlayer({ id, back }: { id: string; back: string }) {
 
   return (
     <div className="space-y-4" dir={c.lang === 'ar' ? 'rtl' : undefined}>
-      <Link href={back} className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline"><ArrowLeft className="size-4" />Teacher Academy</Link>
+      <Link href={back} className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline"><ArrowLeft className="size-4" />Teacher Training</Link>
       <Card className="flex flex-wrap items-center gap-4 p-4">
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{c.code} · {LEVELS[c.level]?.name}</p>
@@ -240,7 +242,7 @@ function Overview({ c, start }: { c: any; start: () => void }) {
 function Policies({ list }: { list: any[] }) {
   return (
     <div className="rounded-lg border border-amber-200 bg-amber-50 p-4"><h3 className="flex items-center gap-2 font-semibold text-amber-900"><Flag className="size-4" />Local policies that apply to you</h3>
-      <p className="mb-2 text-xs text-amber-900/80">Written and checked by your school or academy. Always follow your school’s current policy.</p>
+      <p className="mb-2 text-xs text-amber-900/80">Written and checked by your school or publisher. Always follow your school’s current policy.</p>
       {list.map((p) => <details key={p.id} className="border-t border-amber-200 py-2"><summary className="cursor-pointer text-sm font-medium text-amber-950">{p.title}{p.region ? ` · ${p.region}` : ''}</summary>
         <Prose text={p.body} className="mt-2 text-sm" />{p.source && <p className="mt-1 text-xs text-slate-600">Source: {p.source}</p>}</details>)}
     </div>);
@@ -454,7 +456,7 @@ export function PrintCertificate({ id, small }: { id: string; small?: boolean })
 }
 
 // ================================================================ portfolio
-export function Portfolio({ base }: { base: string }) {
+export function Portfolio({ base, home = base }: { base: string; home?: string }) {
   const d = useQuery({ queryKey: ['academy', 'dashboard'], queryFn: () => api.get<any>('/academy/me/dashboard') });
   const notes = useQuery({ queryKey: ['academy', 'notes'], queryFn: () => api.get<any[]>('/academy/me/notes') });
   const brand = useBranding(); const [tab, setTab] = useState<'certs' | 'journal' | 'results'>('certs');
@@ -464,7 +466,7 @@ export function Portfolio({ base }: { base: string }) {
   const rows = x.certificates.map((c: any) => [c.course, c.code, fmtDay(c.issuedAt), c.hours, c.number]);
   return (
     <div className="space-y-6">
-      <Link href={base} className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline"><ArrowLeft className="size-4" />Teacher Academy</Link>
+      <Link href={home} className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline"><ArrowLeft className="size-4" />Teacher Training</Link>
       <PageHeader title="My professional development portfolio" sub="Your certificates, learning hours, journal and assessment results in one place.">
         <Button variant="secondary" disabled={!rows.length} onClick={() => downloadCsv('my-cpd-portfolio.csv', x.certificates.map((c: any) => ({ course: c.course, code: c.code, completed: fmtDay(c.issuedAt), hours: c.hours, certificate: c.number })))}><Download className="size-4" />Excel (CSV)</Button>
         <Button variant="secondary" disabled={!rows.length} onClick={() => printTableReport({ title: 'Professional development record', sub: x.certificates[0]?.name, head: ['Course', 'Code', 'Completed', 'Hours', 'Certificate no.'], rows, summary: [['Courses completed', x.completed.length], ['Learning hours', x.hours], ['Certificates', x.certificates.length]] }, brand)}><Printer className="size-4" />PDF</Button>

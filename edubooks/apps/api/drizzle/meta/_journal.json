@@ -806,6 +806,20 @@
       "when": 1800720000000,
       "tag": "0114_teacher_academy",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1800806400000,
+      "tag": "0115_teacher_training_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1800892800000,
+      "tag": "0116_training_builtins",
+      "breakpoints": true
     }
   ]
 }

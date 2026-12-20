@@ -1,4 +1,6 @@
-# Teacher Academy: completion report (version 1.6.0)
+# Teacher Training (formerly Teacher Academy): completion report (version 1.6.0, updated for 1.6.1)
+
+> **1.6.1:** Teacher Academy and the older Teacher Training are now one menu item, **Teacher Training** (`/teacher/training`, `/school/training`, `/admin/training`). The professional development courses below live there; the short platform courses are in the *Using the platform* / *Platform courses* tab. Old `/…/academy` links redirect.
 
 ## What was built
 
@@ -88,7 +90,7 @@ Each school can add its own rules and contacts. A policy is published only when 
 - All built-in content starts as a draft until it has been reviewed.
 
 ## How to roll it out
-1. **Publisher admin:** open Teacher Academy and read each course. Edit anything that does not fit your schools. Then press **Approve and publish**.
+1. **Publisher admin:** open Teacher Training and read each course. Edit anything that does not fit your schools. Then press **Approve and publish**.
 2. **Publisher admin:** under Certificates & settings, set the certificate wording and the signatures.
 3. **Each school admin:** add Local policies (safeguarding contacts, reporting routes) and mark them as checked.
 4. **Each school admin:** set teachers' roles and departments, then use **Assign suggested** or assign courses one by one.
@@ -99,6 +101,6 @@ Each school can add its own rules and contacts. A policy is published only when 
 - **No made-up statistics, research citations or outside links.** The two percentages in the courses are worked examples about reading data with care, not claims about the real world.
 - **No videos.** Lessons are text. Editors can add a video link, a PDF or a PowerPoint to any lesson.
 - **Certificates are not accredited.** They are the school's own records. They make no accreditation or CPD-hours claim from any outside body.
-- **The Academy screens are in English.** Course content can be written in any language, and Arabic content is shown right to left. The screens are not translated.
+- **The Teacher Training screens are in English.** Course content can be written in any language, and Arabic content is shown right to left. The screens are not translated.
 - **PDF export uses the browser.** It works through the browser's "Save as PDF" option. Excel export downloads a real .xlsx file.
 - **No automatic reminders.** Due dates are shown, but no emails are sent when they are close.

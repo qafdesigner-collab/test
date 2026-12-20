@@ -54,8 +54,8 @@ export const GUIDES: Record<GuideRole, { home: string; start: string; intro: str
         { href: `${T}/rewards`, title: 'Class rewards', text: 'Set class goals and rewards the class works towards together.' },
         { href: `${T}/competitions`, title: 'Competitions', text: 'See who entered school competitions and vote.' },
       ] },
-      { id: 'training', emoji: '🎓', title: 'Teacher training courses', go: `${T}/training`, text: 'Videos and lessons from your publisher on teaching with the books.', steps: [
-        { href: `${T}/training`, title: 'Training', text: 'Courses from your publisher. Finish them to get your certificate.' },
+      { id: 'training', emoji: '🎓', title: 'Teacher Training', go: `${T}/training`, text: 'Professional development courses, and short courses from your publisher on teaching with the books.', steps: [
+        { href: `${T}/training`, title: 'Teacher Training', text: 'Professional development courses and short courses on using the platform. Finish a course to get your certificate.' },
         { href: `${T}/publisher`, title: 'Our publisher', text: 'Contact details and documents from your publisher.' },
       ] },
     ],
@@ -99,8 +99,8 @@ export const GUIDES: Record<GuideRole, { home: string; start: string; intro: str
         { href: `${S}/competitions`, title: 'Competitions', text: 'Start singing, art or spelling competitions. Students enter, people vote, you announce winners.' },
         { href: `${S}/messages`, title: 'Messages & mail', text: 'Talk to teachers and parents.' },
       ] },
-      { id: 'training', emoji: '🎓', title: 'Teacher training', go: `${S}/training`, text: 'Check that your teachers complete their training.', steps: [
-        { href: `${S}/training`, title: 'Teacher training', text: 'Courses from your publisher, and how far each teacher has got with them and with “Getting started”.' },
+      { id: 'training', emoji: '🎓', title: 'Teacher Training', go: `${S}/training`, text: 'Check that your teachers complete their training.', steps: [
+        { href: `${S}/training`, title: 'Teacher Training', text: 'Assign courses, follow training compliance and mark written work. The Platform courses tab shows how far each teacher has got with the short courses and with “Getting started”.' },
         { href: `${S}/publisher`, title: 'Our publisher', text: 'Contact details and documents from your publisher.' },
       ] },
     ],

@@ -55,7 +55,7 @@ export function CourseManager({ base, school }: { base: string; school?: boolean
       {!school && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">New and built-in content stays in <b>Draft</b> until an academic admin (publisher admin) reviews it and presses <b>Approve and publish</b>. Teachers only see published courses.</p>}
       {school ? (<>
         <section className="space-y-2"><h2 className="font-semibold">Our school’s courses</h2>{table(own, 'No courses of your own yet. Copy a library course to adapt it, or make a new one.')}</section>
-        <section className="space-y-2"><h2 className="font-semibold">Academy library</h2><p className="text-sm text-slate-600">Published by the academy. Hide a course you do not want your teachers to see, or copy it to edit your own version.</p>{table(lib, 'The academy has not published any courses yet.')}</section>
+        <section className="space-y-2"><h2 className="font-semibold">Publisher library</h2><p className="text-sm text-slate-600">Published by your publisher. Hide a course you do not want your teachers to see, or copy it to edit your own version.</p>{table(lib, 'Your publisher has not published any courses yet.')}</section>
       </>) : table(own, 'No courses yet.')}
       {adding && <NewCourse base={base} onClose={() => setAdding(false)} />}
     </div>
@@ -115,7 +115,7 @@ export function CourseEditor({ id, back }: { id: string; back: string }) {
           </div>
         </div>
       </Card>
-      {!ed && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">This is an academy library course, shown read-only. Copy it to make your own version you can change.</p>}
+      {!ed && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">This is a publisher library course, shown read-only. Copy it to make your own version you can change.</p>}
       <div className="overflow-x-auto"><Tabs value={tab} onChange={setTab} tabs={[{ id: 'modules', label: 'Modules & lessons', count: c.modules.length }, { id: 'assess', label: 'Assessments', count: questions }, { id: 'work', label: 'Practical assignment' }, { id: 'details', label: 'Course details' }]} /></div>
       {tab === 'details' && <Details c={c} ed={ed} />}
       {tab === 'modules' && <Modules c={c} ed={ed} />}
@@ -169,7 +169,7 @@ function Details({ c, ed }: { c: any; ed: boolean }) {
           <Field label="Learning outcomes" hint="One per line"><Textarea rows={5} value={f.outcomes} onChange={s('outcomes')} /></Field>
           <Field label="Prerequisites" hint="One per line"><Textarea rows={5} value={f.prerequisites} onChange={s('prerequisites')} /></Field>
           <Field label="Estimated learning hours"><Input type="number" min={0.5} max={500} step={0.5} value={f.hours} onChange={s('hours')} /></Field>
-          <Field label="Pass mark (%)" hint="Empty = the academy default"><Input type="number" min={1} max={100} value={f.passMark} onChange={s('passMark')} /></Field>
+          <Field label="Pass mark (%)" hint="Empty = the default pass mark"><Input type="number" min={1} max={100} value={f.passMark} onChange={s('passMark')} /></Field>
           <Field label="Learning mode"><Select value={f.mode} onChange={s('mode')}><option value="SEQUENTIAL">Sequential: lessons open in order</option><option value="FLEXIBLE">Flexible: any order</option></Select></Field>
           <Field label="Content language"><Select value={f.lang} onChange={s('lang')}><option value="en">English</option><option value="ar">Arabic (right to left)</option><option value="fr">French</option><option value="ur">Urdu</option><option value="hi">Hindi</option></Select></Field>
           <label className="flex items-center gap-2 text-sm md:col-span-2"><input type="checkbox" checked={f.mandatory} onChange={s('mandatory')} />Suggest as mandatory (school admins can assign all suggested mandatory courses in one click)</label>
@@ -294,7 +294,7 @@ function Assessments({ c, ed }: { c: any; ed: boolean }) {
   const groups = [...c.modules.map((m: any, i: number) => ({ id: m.id, title: `Module ${i + 1} quiz: ${m.title}`, qs: m.questions })), { id: null, title: 'Final assessment', qs: c.final }];
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-600">Objective questions are marked automatically. Written reflections in the final assessment are marked by the school admin (or the academy for teachers without a school). Pass mark: {c.passMark ?? 'academy default'}{c.passMark ? '%' : ''}.</p>
+      <p className="text-sm text-slate-600">Objective questions are marked automatically. Written reflections in the final assessment are marked by the school admin (or the publisher for teachers without a school). Pass mark: {c.passMark ?? 'the default'}{c.passMark ? '%' : ''}.</p>
       {groups.map((g) => (
         <Card key={g.id ?? 'final'} className="overflow-hidden">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><h3 className="font-semibold" dir="auto">{g.title}</h3>{ed && <Button size="sm" variant="secondary" onClick={() => setEdit({ moduleId: g.id, kind: 'MCQ', prompt: '', options: ['', ''], answer: 0, explanation: '', points: 1 })}><Plus className="size-4" />Question</Button>}</div>
