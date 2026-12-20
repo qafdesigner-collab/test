@@ -15,7 +15,8 @@ function ParentStories() {
   const mine = useQuery({ queryKey: ['myPayments'], queryFn: () => api.get<any[]>('/shop/purchases') });
   const [showing, setShowing] = useState<any>(null); const [checking, setChecking] = useState(false);
   // back from the card payment page: ask the gateway whether it went through
-  const back = params.get('purchase'); const done = useRef(false);
+  // the gateway may add its own values to the address (N-Genius adds ?ref=…): keep just the payment id
+  const back = (params.get('purchase') ?? '').match(/^[0-9a-f-]{36}/i)?.[0] ?? null; const done = useRef(false);
   useEffect(() => {
     if (!back || done.current || !/^[0-9a-f-]{36}$/i.test(back)) return;
     done.current = true; setChecking(true);
