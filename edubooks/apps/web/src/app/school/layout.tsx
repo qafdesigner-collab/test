@@ -38,6 +38,7 @@ const NAV: NavItem[] = [
   { href: '/school/competitions', label: 'Competitions', icon: Medal, group: 'events' },
   { href: '/school/ai', label: 'AI', icon: Sparkles, group: 'ai' },
   { href: '/school/tutor', label: 'Ask Owl (AI tutor)', icon: Bird, group: 'ai' },
+  { href: '/school/academy', label: 'Teacher Academy', icon: GraduationCap, group: 'ai' },
   { href: '/school/training', label: 'Teacher training', icon: Award, group: 'ai' },
   { href: '/school/start', label: 'Getting started', icon: Compass, foot: true },
 ];

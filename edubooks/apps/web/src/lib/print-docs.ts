@@ -341,3 +341,63 @@ export function printSeatingPlan(d: { title: string; className?: string; svg: st
     ${missing.length ? `<div class="miss">Without a seat: ${missing.map((s) => esc(s.name)).join(', ')}</div>` : ''}</div>`;
   return openDoc(`${d.title} — seating plan`, css, body, true);
 }
+
+// ---------------------------------------------------------------- Teacher Academy
+export interface AcademyCert { number: string; name: string; course: string; code: string; hours: number; school?: string; issuedAt: string; score?: number | null }
+export interface AcademySettings { academyName: string; certTitle: string; certLine: string; certNote: string; signer1Name: string; signer1Title: string; signer2Name: string; signer2Title: string }
+/** Landscape A4 professional development certificate with a QR code that opens the public check page. */
+export function printAcademyCertificate(c: AcademyCert, s: AcademySettings, brand: Branding, qr: string, verifyUrl: string) {
+  const p = palette(brand.primaryColor);
+  const css = `
+    .sheet{padding:9mm}
+    .frame{height:100%;border:1.2mm solid ${p[700]};outline:.4mm solid ${p[700]};outline-offset:-3.2mm;position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:13mm 22mm 10mm;
+      background:linear-gradient(135deg, ${p[50]} 0 18%, #fff 18% 82%, ${p[50]} 82%)}
+    .head{display:flex;align-items:center;gap:3mm;font-weight:700;color:${p[800]};font-size:14px;letter-spacing:.04em;text-transform:uppercase} .logo{height:12mm;max-width:46mm;object-fit:contain} .logo-txt{font-size:24px}
+    h1{font-family:Georgia,"Times New Roman",serif;font-size:36px;margin:7mm 0 1mm;color:${p[800]}}
+    .pre{font-size:14px;color:#475569;margin-top:5mm} .name{font-family:Georgia,"Times New Roman",serif;font-size:38px;font-style:italic;color:#0f172a;border-bottom:1px solid #94a3b8;padding:0 14mm 1mm;margin:2mm 0 3mm}
+    .line{font-size:15px;color:#334155} .course{font-size:21px;font-weight:700;color:${p[700]};margin-top:2mm;max-width:220mm}
+    .meta{display:flex;gap:9mm;justify-content:center;font-size:12.5px;color:#334155;margin-top:4mm} .meta b{display:block;font-size:14px;color:#0f172a}
+    .foot{display:grid;grid-template-columns:1fr auto 1fr;gap:12mm;width:100%;margin-top:auto;align-items:end;font-size:11.5px;color:#475569}
+    .sig{border-top:1px solid #94a3b8;padding-top:1.5mm;min-height:10mm} .sig b{display:block;color:#0f172a;font-size:13px;min-height:4.5mm}
+    .qr{text-align:center;font-size:9.5px;color:#475569} .qr img{width:26mm;height:26mm;display:block;margin:0 auto 1mm}
+    .note{font-size:9.5px;color:#64748b;margin-top:3mm;max-width:230mm}`;
+  const body = `<section class="sheet"><div class="frame">
+      <div class="head">${brandHead(brand)}<span>${esc(s.academyName)}</span></div>
+      <h1>${esc(s.certTitle)}</h1>
+      <div class="pre">This is to certify that</div><div class="name">${esc(c.name)}</div>
+      <div class="line">${esc(s.certLine)}</div><div class="course">${esc(c.course)} <span style="font-weight:400;color:#64748b">(${esc(c.code)})</span></div>
+      <div class="meta"><div>Completed on<b>${esc(new Date(c.issuedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }))}</b></div>
+        <div>Learning hours<b>${esc(c.hours)}</b></div>${c.school ? `<div>School<b>${esc(c.school)}</b></div>` : ''}<div>Certificate no.<b>${esc(c.number)}</b></div></div>
+      <div class="foot"><div class="sig"><b>${esc(s.signer1Name)}</b>${esc(s.signer1Title)}</div>
+        <div class="qr"><img src="${qr}" alt="QR code">Scan to check<br>${esc(verifyUrl.replace(/^https?:\/\//, ''))}</div>
+        <div class="sig"><b>${esc(s.signer2Name)}</b>${esc(s.signer2Title)}</div></div>
+      <div class="note">${esc(s.certNote)}</div>
+    </div></section>`;
+  return openDoc(`${s.certTitle} — ${c.course}`, css, body, true);
+}
+
+/** A module worksheet / template to print or save as PDF, with space to write. */
+export function printWorksheet(o: { course: string; module: string; title: string; items: string[]; journal?: string[] }, brand: Branding) {
+  const p = palette(brand.primaryColor);
+  const css = `.sheet{padding:16mm 16mm 12mm;height:auto;min-height:297mm} .head{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid ${p[600]};padding-bottom:3mm;color:${p[800]};font-weight:700}
+    .logo{height:10mm} .logo-txt{font-size:20px} h1{font-size:22px;margin:6mm 0 1mm;color:#0f172a} .sub{color:#64748b;font-size:13px;margin-bottom:5mm}
+    .row{border:1px solid #cbd5e1;border-radius:2mm;padding:2.5mm 3mm;margin-bottom:3mm;break-inside:avoid} .row b{font-size:13px;color:#0f172a} .lines{height:22mm;background:repeating-linear-gradient(#fff 0 6.6mm,#e2e8f0 6.6mm 6.9mm)}
+    h2{font-size:15px;margin:6mm 0 2mm;color:${p[700]}} .name{display:flex;gap:6mm;font-size:12px;color:#475569;margin-bottom:4mm} .name span{flex:1;border-bottom:1px solid #94a3b8;padding-bottom:1mm}`;
+  const box = (t: string) => `<div class="row"><b>${esc(t)}</b><div class="lines"></div></div>`;
+  const body = `<section class="sheet"><div class="head">${brandHead(brand)}<span>${esc(o.course)}</span></div>
+    <h1>${esc(o.title)}</h1><div class="sub">${esc(o.module)}</div><div class="name"><span>Name:</span><span>Date:</span><span>Class / group:</span></div>
+    ${o.items.map(box).join('')}${o.journal?.length ? `<h2>Reflective journal</h2>${o.journal.map(box).join('')}` : ''}</section>`;
+  return openDoc(o.title, css, body);
+}
+
+/** A simple table report (for "Save as PDF"). */
+export function printTableReport(o: { title: string; sub?: string; head: string[]; rows: (string | number | null | undefined)[][]; summary?: [string, string | number][] }, brand: Branding) {
+  const p = palette(brand.primaryColor);
+  const css = `.sheet{padding:12mm;height:auto;min-height:210mm} .head{display:flex;gap:3mm;align-items:center;color:${p[800]};font-weight:700} .logo{height:9mm} .logo-txt{font-size:18px}
+    h1{font-size:20px;margin:4mm 0 0} .sub{color:#64748b;font-size:12px;margin-bottom:4mm} .sum{display:flex;gap:4mm;margin:3mm 0 5mm} .sum div{border:1px solid #cbd5e1;border-radius:2mm;padding:2mm 4mm;font-size:11px;color:#475569} .sum b{display:block;font-size:16px;color:#0f172a}
+    table{width:100%;border-collapse:collapse;font-size:11px} th{background:${p[50]};color:${p[800]};text-align:left;padding:2mm;border-bottom:1px solid #cbd5e1} td{padding:1.8mm 2mm;border-bottom:1px solid #e2e8f0} tr{break-inside:avoid}`;
+  const body = `<section class="sheet"><div class="head">${brandHead(brand)}<span>${esc(brand.name)}</span></div><h1>${esc(o.title)}</h1><div class="sub">${esc(o.sub ?? '')} · ${esc(today())}</div>
+    ${o.summary ? `<div class="sum">${o.summary.map(([k, v]) => `<div>${esc(k)}<b>${esc(v)}</b></div>`).join('')}</div>` : ''}
+    <table><thead><tr>${o.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${o.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
+  return openDoc(o.title, css, body, true);
+}
