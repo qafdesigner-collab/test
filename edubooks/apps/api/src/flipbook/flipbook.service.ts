@@ -341,7 +341,7 @@ export class FlipbookService {
     // the player comes from one fixed address (not inside the signed link), so the browser keeps it and does not download 14 MB again
     void base;
     const pub = `/api/ruffle/v${RUFFLE_VERSION}/`;
-    const tag = `<script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config=Object.assign({publicPath:${JSON.stringify(pub)},autoplay:"on",unmuteOverlay:"hidden",splashScreen:false,warnOnUnsupportedContent:false,letterbox:"on",allowScriptAccess:true,openUrlMode:"allow",contextMenu:"off"},window.RufflePlayer.config||{});(function(){var o=window.open;window.open=function(u){if(u&&!/^[a-z]+:/i.test(String(u))){if(window.kgGo)window.kgGo(u);else location.href=u;return null}return o.apply(window,arguments)}})();${AUDIO_UNLOCK}</script><script src="${pub}ruffle.js"></script>`;
+    const tag = `<script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config=Object.assign({publicPath:${JSON.stringify(pub)},autoplay:(navigator.maxTouchPoints>0?"auto":"on"),unmuteOverlay:"hidden",splashScreen:false,warnOnUnsupportedContent:false,letterbox:"on",allowScriptAccess:true,openUrlMode:"allow",contextMenu:"off"},window.RufflePlayer.config||{});(function(){var o=window.open;window.open=function(u){if(u&&!/^[a-z]+:/i.test(String(u))){if(window.kgGo)window.kgGo(u);else location.href=u;return null}return o.apply(window,arguments)}})();${AUDIO_UNLOCK}</script><script src="${pub}ruffle.js"></script>`;
     return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + tag) : tag + html;
   }
 }
@@ -354,19 +354,28 @@ export class FlipbookService {
  * - keeps that one unlocked sound for every SWF opened later on the same page (a new player would start silent again);
  * - window.kgAudio.ready() says whether sound can play now, so the page can ask for a tap before the lesson starts.
  */
+/** A quarter second of silence (WAV): played in a loop on iPads without audioSession, so the mute switch does not silence Flash. */
+const SILENT_WAV = (() => {
+  const n = 2000; const b = Buffer.alloc(44 + n, 0x80); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8);
+  b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34);
+  b.write('data', 36); b.writeUInt32LE(n, 40); return `data:audio/wav;base64,${b.toString('base64')}`;
+})();
 export const AUDIO_UNLOCK = `(function(){if(window.kgAudio)return;var A=window.AudioContext||window.webkitAudioContext;var touch=(navigator.maxTouchPoints||0)>0;
-var K={touch:touch,shared:null,all:[],ready:function(){return !A||!touch||!!(K.shared&&K.shared.state==='running')}};window.kgAudio=K;if(!A)return;
-try{if(touch&&navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
-function keep(c){if(!c.__kg){c.__kg=1;c.close=function(){return Promise.resolve()}}return c}
-function W(o){if(K.shared&&K.shared.state!=='closed')return K.shared;var c=o===undefined?new A():new A(o);K.all.push(c);K.shared=keep(c);return c}
+var K={touch:touch,shared:null,all:[],log:[],taps:0,ready:function(){return !A||!touch||!!(K.shared&&K.shared.state==='running')}};window.kgAudio=K;
+function note(m){try{K.log.push((performance.now()/1000).toFixed(1)+'s '+m);if(K.log.length>40)K.log.shift()}catch(e){}}
+if(!A){note('this browser has no Web Audio');return}
+try{if(navigator.audioSession){navigator.audioSession.type='playback';note('audio session: playback')}}catch(e){note('audio session: '+e)}
+function keep(c){if(!c.__kg){c.__kg=1;c.close=function(){return Promise.resolve()};try{c.addEventListener('statechange',function(){note('sound engine: '+c.state)})}catch(e){}}return c}
+function W(o){if(K.shared&&K.shared.state!=='closed'){note('player uses the unlocked sound ('+K.shared.state+')');return K.shared}var c=o===undefined?new A():new A(o);K.all.push(c);K.shared=keep(c);note('player made its sound engine: '+c.state);return c}
 W.prototype=A.prototype;try{Object.setPrototypeOf(W,A)}catch(e){}window.AudioContext=W;if('webkitAudioContext' in window)window.webkitAudioContext=W;
-var played=!touch;function wake(c){if(c.state!=='running'&&c.state!=='closed'){try{var p=c.resume();if(p&&p.catch)p.catch(function(){})}catch(e){}}}
-function unlock(){if(K.shared&&K.shared.state==='running'&&played&&K.all.every(function(c){return c.state==='running'||c.state==='closed'}))return;
-if(!K.shared){try{K.shared=keep(new A());K.all.push(K.shared)}catch(e){}}K.all.forEach(wake);
-if(K.shared){try{var b=K.shared.createBuffer(1,1,22050),s=K.shared.createBufferSource();s.buffer=b;s.connect(K.shared.destination);s.start(0)}catch(e){}}
-if(!played){played=true;try{var a=new Audio('data:audio/wav;base64,UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQgAAACAgICAgICAgA==');a.playsInline=true;var q=a.play();if(q&&q.catch)q.catch(function(){played=false})}catch(e){played=false}}}
-['touchend','pointerup','mouseup','click','keydown'].forEach(function(t){document.addEventListener(t,unlock,true)});
-document.addEventListener('visibilitychange',function(){if(!document.hidden)K.all.forEach(wake)});K.unlock=unlock;})();`;
+var loop=null;function silent(){if(!touch||navigator.audioSession||loop)return;try{loop=new Audio(${JSON.stringify(SILENT_WAV)});loop.loop=true;loop.setAttribute('playsinline','');var q=loop.play();if(q&&q.then)q.then(function(){note('silent loop on')},function(){loop=null})}catch(e){loop=null}}
+function wake(c){if(c.state==='running'||c.state==='closed')return;try{var p=c.resume();if(p&&p.then)p.then(function(){note('resumed: '+c.state)},function(e){note('resume refused: '+e)})}catch(e){note('resume failed: '+e)}
+try{var b=c.createBuffer(1,Math.max(1,Math.round(c.sampleRate/20)),c.sampleRate),s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start(0)}catch(e){}}
+function unlock(ev){K.taps++;silent();if(K.shared&&K.all.every(function(c){return c.state==='running'||c.state==='closed'}))return;
+if(!K.shared){try{K.shared=keep(new A());K.all.push(K.shared);note('tap ('+(ev&&ev.type)+') made the sound engine: '+K.shared.state)}catch(e){note('sound engine failed: '+e)}}
+K.all.forEach(wake)}
+['touchend','click','keydown'].forEach(function(t){document.addEventListener(t,unlock,true)});
+document.addEventListener('visibilitychange',function(){if(!document.hidden)K.all.forEach(wake)});K.unlock=unlock;K.note=note;})();`;
 
 /** Version of the Flash player files: part of their address, so browsers keep them for a year and fetch them again only after an update. */
 export const RUFFLE_VERSION = (() => { try { return String(JSON.parse(fs.readFileSync(path.join(RUFFLE_DIR, 'package.json'), 'utf8')).version).replace(/[^\w.-]/g, ''); } catch { return '1'; } })();

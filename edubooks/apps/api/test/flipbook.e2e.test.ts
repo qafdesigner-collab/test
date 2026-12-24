@@ -99,6 +99,13 @@ describe('Flipbooks (HTML zip and Flash/SWF)', () => {
     // the sound helper for iPad (the platform's own Flash viewer loads it before the player)
     const ka = await http().get('/api/ruffle/kg-audio.js');
     expect(ka.status).toBe(200); expect(ka.headers['content-type']).toMatch(/javascript/); expect(ka.text).toContain("audioSession.type='playback'");
+    // Sound check page for tablets: three tests, the real lesson player (same sandbox) and a small Flash tune
+    const sc = await http().get('/api/ruffle/sound-check');
+    expect(sc.status).toBe(200); expect(sc.text).toContain('Sound check'); expect(sc.text).toContain('/api/ruffle/sound-check-player');
+    const sp = await http().get('/api/ruffle/sound-check-player');
+    expect(sp.status).toBe(200); expect(sp.headers['content-security-policy']).toMatch(/sandbox allow-scripts/); expect(sp.text).toContain('kg-tone.swf'); expect(sp.text).toContain('Tap to start');
+    const tone = await http().get('/api/ruffle/kg-tone.swf').buffer(true).parse((r, cb) => { const d: Buffer[] = []; r.on('data', (x: Buffer) => d.push(x)); r.on('end', () => cb(null, Buffer.concat(d))); });
+    expect(tone.status).toBe(200); expect((tone.body as Buffer).subarray(0, 3).toString()).toBe('FWS');
     const rjs = await http().get(base + '__ruffle/ruffle.js');
     expect([rjs.status, rjs.headers['content-type']]).toEqual([200, 'text/javascript; charset=utf-8']);
     const sw = await http().get(base + 'Grade_1_Book.swf');

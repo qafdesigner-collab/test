@@ -1,3 +1,12 @@
+# What's new in Knowledge Gate 1.6.4
+
+## 🔊 Flash sound on iPad: stronger fix and a Sound check page
+Some iPads still had no Flash sound after 1.6.3. This update makes turning the sound on sturdier, and adds a page that shows exactly where the sound stops.
+- **Sound check:** open **your-site/api/ruffle/sound-check** on the tablet (no login needed). It has three short tests: web sound, sound like a video, and a Flash tune in the real lesson player. Mark what you hear and send a screenshot of the result box to support.
+- **Turning the sound on** now waits for a real tap (the kind of touch Safari accepts for sound) and starts the sound right then.
+- **Mute switch / silent mode on older iPads** (before iPadOS 17): a silent sound now keeps playing in the background while a lesson is open, so Flash sound is not muted.
+- **Flash inside a book page** (an HTML page with Flash in it): on a tablet the lesson waits for a press of its ▶ button, so its first sound is not lost.
+
 # What's new in Knowledge Gate 1.6.3
 
 ## 🔊 Flash (SWF) sound on iPad and iPhone

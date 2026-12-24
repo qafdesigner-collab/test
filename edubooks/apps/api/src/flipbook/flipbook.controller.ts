@@ -21,6 +21,9 @@ import { DbService } from '../db/db.service';
 import { LmsModule } from '../lms/lms.module';
 import { StorageModule } from '../storage/storage.module';
 import { AUDIO_UNLOCK, FlipbookService, playerPage } from './flipbook.service';
+import { SOUND_PROBE, TONE_SWF, soundCheckPage } from './sound-check';
+
+const API_VERSION = (() => { try { return String(JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'package.json'), 'utf8')).version); } catch { return ''; } })();
 import { appTmp } from '../common/tmp';
 
 const TMP = appTmp('uploads');
@@ -112,6 +115,14 @@ export class FlipbookController {
   @Public() @SkipThrottle() @ManualTx() @Get('ruffle/:file')
   ruffle(@Param('file') file: string, @Req() req: Request, @Res() res: Response) {
     // sound for Flash on iPad / iPhone (see AUDIO_UNLOCK); loaded before ruffle.js
+    // Sound check: a page to open on a tablet when Flash lessons are silent (see sound-check.ts)
+    if (file === 'sound-check') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); return void res.end(soundCheckPage(API_VERSION)); }
+    if (file === 'sound-check-player') {
+      // the same player and the same sandbox as a real lesson, with the sound meter added
+      const html = this.svc.injectRuffle(playerPage('/api/ruffle/kg-tone.swf', undefined, { prefetch: true }), '').replace(/<head[^>]*>/i, (m) => `${m}<script>${SOUND_PROBE}</script>`);
+      flipHeaders(res, 'text/html; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); return void res.end(html);
+    }
+    if (file === 'kg-tone.swf') { res.setHeader('Content-Type', 'application/x-shockwave-flash'); res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Cache-Control', 'public, max-age=3600'); return void res.end(TONE_SWF); }
     if (file === 'kg-audio.js') { res.setHeader('Content-Type', 'text/javascript; charset=utf-8'); res.setHeader('Cache-Control', 'public, max-age=3600'); return void res.end(AUDIO_UNLOCK); }
     sendRuffle(this.svc, file, req, res, 'public, max-age=604800');
   }
