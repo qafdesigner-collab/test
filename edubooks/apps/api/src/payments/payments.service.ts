@@ -214,17 +214,7 @@ export class PaymentsService {
     const [p] = await this.rows<{ id: string }>(sql`INSERT INTO story_purchases (publisher_id, school_id, payer_id, student_id, story_id, title, amount_cents, currency, method, provider, reference, payer_note)
       VALUES (${this.ctx.publisherId}, ${sid}, ${this.ctx.userId}, ${kid}, ${s.id}, ${s.title.slice(0, 200)}, ${s.priceCents}, ${set.currency}, ${d.method},
         ${d.method === 'CARD' ? set.card_provider : null}, ${reference}, ${str(d.note, 500)}) RETURNING id`);
-    if (d.method === 'CARD') {
-      const g = this.gateway(set)!;
-      const back = `${origin}/parent/stories?purchase=${p.id}`;
-      try {
-        const c = await createCheckout(g.provider, g.conf, { reference, amountCents: s.priceCents, currency: set.currency, title: s.title, returnUrl: back, cancelUrl: `${back}&cancelled=1` });
-        await this.q.execute(sql`UPDATE story_purchases SET provider_ref = ${c.providerRef}, checkout_url = ${c.url}, updated_at = now() WHERE id = ${p.id}`);
-      } catch (e: any) {
-        await this.q.execute(sql`UPDATE story_purchases SET status = 'FAILED', review_note = ${String(e?.message ?? e).slice(0, 500)}, updated_at = now() WHERE id = ${p.id}`);
-        throw new BadRequestException(e instanceof GatewayError ? 'The card payment could not be started. Please try again later, or use another way to pay.' : 'The card payment could not be started');
-      }
-    }
+    if (d.method === 'CARD') await this.startCard(p.id, set, { reference, amountCents: s.priceCents, title: s.title, back: `${origin}/parent/stories?purchase=${p.id}` });
     await this.audit.log('payments.start', 'story_purchase', p.id, `Started paying ${money(s.priceCents, set.currency)} for “${s.title}” (${d.method}, ${reference})`, undefined, undefined, sid);
     return this.purchase(p.id);
   }
@@ -246,7 +236,7 @@ export class PaymentsService {
   }
   private view(p: any, set: any, full: boolean) {
     const out: any = {
-      id: p.id, reference: p.reference, title: p.title, storyId: p.story_id, studentId: p.student_id, studentName: p.student_name, payerName: p.payer_name, schoolName: p.school_name,
+      id: p.id, reference: p.reference, title: p.title, kind: p.product_id ? 'BOOK' : 'STORY', storyId: p.story_id, productId: p.product_id, bookGiven: !!p.pool_id, studentId: p.student_id, studentName: p.student_name, payerName: p.payer_name, schoolName: p.school_name,
       amountCents: p.amount_cents, currency: p.currency, amount: money(p.amount_cents, p.currency), method: p.method, provider: p.provider, status: p.status,
       payerNote: p.payer_note, reviewNote: p.review_note, hasProof: p.has_proof, paidAt: p.paid_at, createdAt: p.created_at, updatedAt: p.updated_at,
     };
@@ -325,9 +315,127 @@ export class PaymentsService {
       reviewed_at = ${this.ctx.staff ? sql`now()` : null}, review_note = CASE WHEN ${note} = '' THEN review_note ELSE ${note} END, updated_at = now() WHERE id = ${p.id}`);
     if (p.story_id) await this.q.execute(sql`INSERT INTO story_grants (publisher_id, school_id, student_id, story_id, source, purchase_id, request_id)
       VALUES (${p.publisher_id}, ${p.school_id}, ${p.student_id}, ${p.story_id}, ${p.method === 'SCHOOL' ? 'SCHOOL' : 'PURCHASE'}, ${p.id}, ${p.request_id}) ON CONFLICT (student_id, story_id) DO NOTHING`);
+    const book = !!p.product_version_id;
+    let given = true;
+    if (book) {
+      const [g] = await this.rows(sql`SELECT grant_parent_book(${p.id}) AS pool`);
+      given = !!g?.pool;
+      if (!given) await this.notes.notify(await this.staffIds(), { kind: 'payment_proof', title: `Book not given yet: ${p.reference}`,
+        body: `“${p.title}” was paid for ${p.student_name}, but ${p.school_name} has no school year set up. Add the school year, then press Money received again on this payment.`, link: '/admin/payments' });
+    }
     await this.audit.log('payments.paid', 'story_purchase', p.id, `Payment ${p.reference} (${money(p.amount_cents, p.currency)}, “${p.title}”) marked paid`, undefined, undefined, p.school_id);
-    if (p.payer_id && p.method !== 'SCHOOL') await this.notes.notify([{ id: p.payer_id }], { kind: 'payment_paid', title: `Payment received: ${p.title}`, body: `${p.student_name} can read “${p.title}” now. Reference ${p.reference}.`, link: '/parent/stories' }, { schoolId: p.school_id });
-    await this.notes.notify([{ id: p.student_id }], { kind: 'story_new', title: `New story for you: ${p.title}`, body: 'Find it in your stories.', link: '/learn/stories' }, { schoolId: p.school_id });
+    const link = book ? '/parent/books' : '/parent/stories';
+    if (p.payer_id && p.method !== 'SCHOOL') await this.notes.notify([{ id: p.payer_id }], { kind: 'payment_paid', title: `Payment received: ${p.title}`,
+      body: book ? (given ? `${p.student_name} can open “${p.title}” now in My books. Reference ${p.reference}.` : `Thank you. The school will give “${p.title}” to ${p.student_name} shortly. Reference ${p.reference}.`)
+        : `${p.student_name} can read “${p.title}” now. Reference ${p.reference}.`, link }, { schoolId: p.school_id });
+    if (given) await this.notes.notify([{ id: p.student_id }], book ? { kind: 'book_new', title: `New book for you: ${p.title}`, body: 'Find it in My books.', link: '/learn/books' }
+      : { kind: 'story_new', title: `New story for you: ${p.title}`, body: 'Find it in your stories.', link: '/learn/stories' }, { schoolId: p.school_id });
+  }
+
+  // ===================== books for parents =====================
+  /** The books the child can open now (their live book licences). */
+  private async kidEditions(kid: string) {
+    const rows = await this.rows<{ edition_id: string }>(sql`SELECT DISTINCT e.edition_id FROM access_entitlements e
+      JOIN license_assignments a ON a.id = e.assignment_id AND a.status = 'ACTIVE'
+      JOIN license_pools p ON p.id = a.pool_id AND p.status = 'ACTIVE' AND p.valid_until > now()
+      WHERE e.user_id = ${kid} AND e.active AND e.valid_until > now()`);
+    return new Set(rows.map((r) => r.edition_id));
+  }
+  /** The school year a bought book is given for: the current one, or the next one that has not ended. */
+  private async bookYear(schoolId: string) {
+    const [y] = await this.rows(sql`SELECT id, name, ends_on AS "endsOn" FROM academic_years WHERE school_id = ${schoolId} AND ends_on > current_date
+      ORDER BY (starts_on <= current_date) DESC, starts_on LIMIT 1`);
+    return y ?? null;
+  }
+  /** Books on sale to parents, with the active version (what is bought) and its books. */
+  private saleBooks(productId?: string) {
+    return this.rows(sql`SELECT pr.id, pr.name, pr.description, pr.parent_price_cents AS "priceCents", pr.grade_id AS "gradeId", g.name AS grade, v.id AS "versionId",
+        coalesce((SELECT array_agg(b.edition_id::text) FROM bundle_items b WHERE b.product_version_id = v.id), '{}') AS editions,
+        (SELECT bp.id FROM bundle_items b JOIN book_editions be ON be.id = b.edition_id JOIN book_packages bp ON bp.id = be.package_id
+          WHERE b.product_version_id = v.id ORDER BY (bp.id = pr.package_id) DESC, bp.title LIMIT 1) AS "packageId"
+      FROM products pr JOIN product_versions v ON v.product_id = pr.id AND v.status = 'ACTIVE' LEFT JOIN grades g ON g.id = pr.grade_id
+      WHERE pr.parent_on AND NOT pr.archived AND coalesce(pr.parent_price_cents, 0) > 0 ${productId ? sql`AND pr.id = ${productId}` : sql``}
+      ORDER BY g.sort NULLS LAST, pr.name LIMIT 1000`);
+  }
+  async bookShop(studentId?: string) {
+    if (!this.is('PARENT')) throw new ForbiddenException('For parents');
+    const sid = this.sid(); const kid = await this.childOf(studentId);
+    const has = await this.kidEditions(kid);
+    const blocked = new Set((await this.rows<{ id: string }>(sql`SELECT package_id AS id FROM school_book_blocks WHERE school_id = ${sid}`)).map((r) => r.id));
+    const [cls] = await this.rows(sql`SELECT c.grade_id AS "gradeId" FROM enrolments e JOIN classes c ON c.id = e.class_id WHERE e.student_id = ${kid} AND NOT c.archived AND c.grade_id IS NOT NULL LIMIT 1`);
+    const open_ = await this.rows(sql`SELECT DISTINCT ON (product_id) product_id AS "productId", id, status FROM story_purchases
+      WHERE student_id = ${kid} AND product_id IS NOT NULL AND status IN ('PENDING', 'PROOF_SENT') ORDER BY product_id, created_at DESC`);
+    const list = (await this.saleBooks()).filter((b: any) => !(b.packageId && blocked.has(b.packageId)) && b.editions.length);
+    const covers = list.length ? await this.rows(sql`SELECT id, cover_version AS v, cover_color AS color FROM book_packages
+      WHERE id = ANY(${`{${list.map((b: any) => b.packageId).filter(Boolean).join(',')}}`}::uuid[])`) : [];
+    const books = list.map((b: any) => {
+      const c = covers.find((x: any) => x.id === b.packageId);
+      return { id: b.id, name: b.name, description: b.description, grade: b.grade, priceCents: b.priceCents, forGrade: !!cls && b.gradeId === cls.gradeId,
+        coverUrl: c?.v ? `/api/covers/${c.id}?v=${c.v}` : null, coverColor: c?.color ?? null,
+        owned: b.editions.every((e: string) => has.has(e)), openPurchase: open_.find((o: any) => o.productId === b.id) ?? null };
+    }).sort((a, b) => Number(b.forGrade) - Number(a.forGrade));
+    const [school] = await this.rows(sql`SELECT name FROM schools WHERE id = ${sid}`);
+    const year = await this.bookYear(sid);
+    return { studentId: kid, children: await this.children(), school: school?.name ?? '', pay: await this.payInfo(), year: year ? { name: year.name, endsOn: year.endsOn } : null, books };
+  }
+
+  /** A parent pays for a book for their child. Once paid, the child gets it for the school year. */
+  async buyBook(d: { studentId: string; productId: string; method: Method; note?: string }, origin: string) {
+    if (!this.is('PARENT')) throw new ForbiddenException('Parents can buy books');
+    const sid = this.sid(); const kid = await this.childOf(d.studentId);
+    const [b] = await this.saleBooks(d.productId);
+    if (!b || !b.editions.length) throw new NotFoundException('This book is not sold online: ask the school');
+    const [blocked] = await this.rows(sql`SELECT 1 FROM school_book_blocks WHERE school_id = ${sid} AND package_id = ${b.packageId}`);
+    if (blocked) throw new BadRequestException('This book is not available at your child’s school: ask the school');
+    if (!(await this.bookYear(sid))) throw new BadRequestException('The school has not set up its school year yet. Please ask the school before paying.');
+    const has = await this.kidEditions(kid);
+    if (b.editions.every((e: string) => has.has(e))) throw new BadRequestException('Your child already has this book');
+    const set = await this.raw();
+    if (!this.ready(set).includes(d.method)) throw new BadRequestException(NOT_AVAILABLE);
+    const [o] = await this.rows(sql`SELECT id FROM story_purchases WHERE product_id = ${b.id} AND student_id = ${kid} AND method = ${d.method} AND status IN ('PENDING', 'PROOF_SENT') LIMIT 1`);
+    if (o && d.method !== 'CARD') return this.purchase(o.id);
+    if (o) await this.q.execute(sql`UPDATE story_purchases SET status = 'CANCELLED', updated_at = now() WHERE id = ${o.id}`);
+    const reference = await this.newReference(); const title = String(b.name).slice(0, 200);
+    const [p] = await this.rows<{ id: string }>(sql`INSERT INTO story_purchases (publisher_id, school_id, payer_id, student_id, product_id, product_version_id, title, amount_cents, currency, method, provider, reference, payer_note)
+      VALUES (${this.ctx.publisherId}, ${sid}, ${this.ctx.userId}, ${kid}, ${b.id}, ${b.versionId}, ${title}, ${b.priceCents}, ${set.currency}, ${d.method},
+        ${d.method === 'CARD' ? set.card_provider : null}, ${reference}, ${str(d.note, 500)}) RETURNING id`);
+    if (d.method === 'CARD') await this.startCard(p.id, set, { reference, amountCents: b.priceCents, title, back: `${origin}/parent/books?purchase=${p.id}` });
+    await this.audit.log('payments.start', 'story_purchase', p.id, `Started paying ${money(b.priceCents, set.currency)} for the book “${title}” (${d.method}, ${reference})`, undefined, undefined, sid);
+    return this.purchase(p.id);
+  }
+  private async startCard(id: string, set: any, o: { reference: string; amountCents: number; title: string; back: string }) {
+    const g = this.gateway(set)!;
+    try {
+      const c = await createCheckout(g.provider, g.conf, { reference: o.reference, amountCents: o.amountCents, currency: set.currency, title: o.title, returnUrl: o.back, cancelUrl: `${o.back}&cancelled=1` });
+      await this.q.execute(sql`UPDATE story_purchases SET provider_ref = ${c.providerRef}, checkout_url = ${c.url}, updated_at = now() WHERE id = ${id}`);
+    } catch (e: any) {
+      await this.q.execute(sql`UPDATE story_purchases SET status = 'FAILED', review_note = ${String(e?.message ?? e).slice(0, 500)}, updated_at = now() WHERE id = ${id}`);
+      throw new BadRequestException(e instanceof GatewayError ? 'The card payment could not be started. Please try again later, or use another way to pay.' : 'The card payment could not be started');
+    }
+  }
+
+  // ---------- publisher: which books parents can buy, and for how much ----------
+  async parentBooks() {
+    const set = await this.raw();
+    const rows = await this.rows(sql`SELECT pr.id, pr.name, pr.sku, pr.parent_on AS "on", pr.parent_price_cents AS "priceCents", g.name AS grade,
+        (pr.package_id IS NULL) AS bundle, v.price_minor AS "schoolPrice", v.currency AS "schoolCurrency",
+        (SELECT count(*) FROM story_purchases p WHERE p.product_id = pr.id AND p.status = 'PAID')::int AS sold
+      FROM products pr JOIN product_versions v ON v.product_id = pr.id AND v.status = 'ACTIVE' LEFT JOIN grades g ON g.id = pr.grade_id
+      WHERE NOT pr.archived ORDER BY g.sort NULLS LAST, pr.name LIMIT 2000`);
+    return { currency: set?.currency ?? 'AED', online: this.ready(set).length > 0, books: rows };
+  }
+  async setParentBook(productId: string, d: { on?: boolean; priceCents?: number | null }) {
+    const [pr] = await this.rows(sql`SELECT id, name, parent_on, parent_price_cents FROM products WHERE id = ${productId} AND NOT archived`);
+    if (!pr) throw new NotFoundException('Product not found');
+    const priceCents = d.priceCents !== undefined ? d.priceCents : pr.parent_price_cents;
+    const on = d.on ?? pr.parent_on;
+    if (on && !(priceCents > 0)) throw new BadRequestException('Set a price first');
+    const [v] = await this.rows(sql`SELECT 1 FROM product_versions WHERE product_id = ${productId} AND status = 'ACTIVE'`);
+    if (on && !v) throw new BadRequestException('This product has no active version to sell');
+    await this.q.execute(sql`UPDATE products SET parent_on = ${on}, parent_price_cents = ${priceCents ?? null}, updated_at = now() WHERE id = ${productId}`);
+    const cur = (await this.raw())?.currency ?? 'AED';
+    await this.audit.log('payments.book', 'product', productId, `${on ? 'Sold' : 'Not sold'} to parents: “${pr.name}”${priceCents ? ` at ${money(priceCents, cur)}` : ''}`);
+    return { ok: true, on, priceCents };
   }
 
   // ===================== publisher: the payments =====================
@@ -345,6 +453,7 @@ export class PaymentsService {
   }
   async approve(id: string, note?: string) {
     const p = await this.row(id);
+    if (p.status === 'PAID' && p.product_version_id && !p.pool_id) { await this.markPaid(p, ''); return this.purchase(id); } // the book could not be given before
     if (!['PENDING', 'PROOF_SENT', 'BILL_SCHOOL', 'FAILED'].includes(p.status)) throw new BadRequestException('This payment is already closed');
     await this.markPaid(p, str(note, 500) || (p.method === 'SCHOOL' ? 'The school paid' : 'Money received'));
     return this.purchase(id);
@@ -355,7 +464,7 @@ export class PaymentsService {
     const why = str(note, 500) || 'The money did not arrive';
     await this.q.execute(sql`UPDATE story_purchases SET status = 'REJECTED', reviewed_by = ${this.ctx.userId}, reviewed_at = now(), review_note = ${why}, updated_at = now() WHERE id = ${id}`);
     await this.audit.log('payments.reject', 'story_purchase', id, `Rejected payment ${p.reference}: ${why}`, undefined, undefined, p.school_id);
-    if (p.payer_id && p.method !== 'SCHOOL') await this.notes.notify([{ id: p.payer_id }], { kind: 'payment_rejected', title: `Payment not accepted: ${p.title}`, body: `${why}. Reference ${p.reference}. Please contact the school if you think this is wrong.`, link: '/parent/stories' }, { schoolId: p.school_id });
+    if (p.payer_id && p.method !== 'SCHOOL') await this.notes.notify([{ id: p.payer_id }], { kind: 'payment_rejected', title: `Payment not accepted: ${p.title}`, body: `${why}. Reference ${p.reference}. Please contact the school if you think this is wrong.`, link: p.product_id ? '/parent/books' : '/parent/stories' }, { schoolId: p.school_id });
     return this.purchase(id);
   }
 

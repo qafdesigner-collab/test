@@ -3,7 +3,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsObject, IsOptional, IsString, IsUUID, Length, MaxLength, ValidateNested } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Response } from 'express';
 import { memoryStorage } from 'multer';
 import { ManualTx, Roles } from '../common/decorators';
@@ -43,6 +43,8 @@ class SettingsDto {
 }
 class RequestDto { @IsOptional() @IsUUID() studentId?: string; @IsUUID() storyId!: string; @IsOptional() @IsString() @MaxLength(500) note?: string; }
 class BuyDto { @IsUUID() studentId!: string; @IsUUID() storyId!: string; @IsIn(METHODS) method!: Method; @IsOptional() @IsString() @MaxLength(500) note?: string; }
+class BuyBookDto { @IsUUID() studentId!: string; @IsUUID() productId!: string; @IsIn(METHODS) method!: Method; @IsOptional() @IsString() @MaxLength(500) note?: string; }
+class ParentBookDto { @IsOptional() @IsBoolean() on?: boolean; @IsOptional() @IsInt() @Min(0) @Max(100000000) priceCents?: number | null; }
 class NoteDto { @IsOptional() @IsString() @MaxLength(500) note?: string; }
 class DecideDto { @IsBoolean() approve!: boolean; @IsOptional() @IsString() @MaxLength(500) reply?: string; }
 const Id = () => new ParseUUIDPipe();
@@ -67,6 +69,8 @@ export class PaymentsController {
   @Roles(...MONEY) @Get('publishing/payment-settings') settings() { return this.svc.settings(); }
   @Roles('PUBLISHER_ADMIN') @Put('publishing/payment-settings') save(@Body() d: SettingsDto) { return this.svc.saveSettings(d); }
   @Roles('PUBLISHER_ADMIN') @Throttle({ default: { limit: 10, ttl: 60_000 } }) @Post('publishing/payment-settings/test') @HttpCode(200) test() { return this.svc.testCard(); }
+  @Roles(...MONEY) @Get('publishing/parent-books') parentBooks() { return this.svc.parentBooks(); }
+  @Roles('PUBLISHER_ADMIN') @Put('publishing/parent-books/:id') setParentBook(@Param('id', Id()) id: string, @Body() d: ParentBookDto) { return this.svc.setParentBook(id, d); }
   @Roles(...MONEY) @Get('publishing/payments') list(@Query('status') status?: string) { return this.svc.list(status?.slice(0, 20)); }
   @Roles(...MONEY) @Post('publishing/payments/:id/approve') @HttpCode(200) approve(@Param('id', Id()) id: string, @Body() d: NoteDto) { return this.svc.approve(id, d.note); }
   @Roles(...MONEY) @Post('publishing/payments/:id/reject') @HttpCode(200) reject(@Param('id', Id()) id: string, @Body() d: NoteDto) { return this.svc.reject(id, d.note ?? ''); }
@@ -79,6 +83,8 @@ export class PaymentsController {
   @Roles('STUDENT', 'PARENT') @Get('shop/stories') shop(@Query('studentId') studentId?: string) { return this.svc.shop(studentId && /^[0-9a-f-]{36}$/i.test(studentId) ? studentId : undefined); }
   @Roles('STUDENT', 'PARENT') @Throttle({ default: { limit: 20, ttl: 60_000 } }) @Post('shop/requests') @HttpCode(200) request(@Body() d: RequestDto) { return this.svc.request(d); }
   @Roles('PARENT') @Throttle({ default: { limit: 20, ttl: 60_000 } }) @Post('shop/purchases') @HttpCode(200) buy(@Body() d: BuyDto, @Req() req: any) { return this.svc.buy(d, originOf(req)); }
+  @Roles('PARENT') @Get('shop/books') books(@Query('studentId') studentId?: string) { return this.svc.bookShop(studentId && /^[0-9a-f-]{36}$/i.test(studentId) ? studentId : undefined); }
+  @Roles('PARENT') @Throttle({ default: { limit: 20, ttl: 60_000 } }) @Post('shop/book-purchases') @HttpCode(200) buyBook(@Body() d: BuyBookDto, @Req() req: any) { return this.svc.buyBook(d, originOf(req)); }
   @Roles('PARENT') @Get('shop/purchases') mine() { return this.svc.myPurchases(); }
   @Roles('PARENT', ...MONEY) @Get('shop/purchases/:id') one(@Param('id', Id()) id: string) { return this.svc.purchase(id); }
   @Roles('PARENT') @Post('shop/purchases/:id/cancel') @HttpCode(200) cancel(@Param('id', Id()) id: string) { return this.svc.cancel(id); }

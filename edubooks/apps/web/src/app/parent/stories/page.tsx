@@ -30,10 +30,10 @@ function ParentStories() {
         <p className="text-sm text-slate-500">{t('Stories for your child, by level. Ask the school for a story, or buy it here when online payment is available.')}</p></div>
       {checking && <p className="flex items-center gap-2 rounded-xl bg-sky-50 p-4 text-sky-800"><Spinner className="size-4" />{t('Checking your card payment…')}</p>}
       <StoryShop asParent />
-      {!!mine.data?.length && (
+      {!!mine.data?.some((p) => p.kind !== 'BOOK') && (
         <section className="space-y-2"><h2 className="text-lg font-bold text-slate-800">{t('My payments')}</h2>
           <div className="divide-y divide-slate-100 overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
-            {mine.data.map((p) => (
+            {mine.data.filter((p) => p.kind !== 'BOOK').map((p) => (
               <button key={p.id} type="button" onClick={() => setShowing(p)} className="focus-ring flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-slate-50">
                 <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-slate-800">{p.title}</span>
                   <span className="text-xs text-slate-500">{p.studentName} · {METHOD_LABEL[p.method]} · {p.reference} · {fmtDay(p.createdAt)}</span>

@@ -1,3 +1,14 @@
+# What's new in Knowledge Gate 1.6.2
+
+## 📘 Parents can buy books online
+Parents can now buy their child's school books online, the same way they buy stories.
+- **Parents:** a new **Books** page shows the books on sale, with the books for the child's class first. Choose **Buy**, then pay by bank transfer (and send a photo of the receipt), by payment link, or by card, Apple Pay or Google Pay. A parent with more than one child chooses who the book is for.
+- **When the payment is received** (the publisher presses **Money received**, or the card payment goes through), the child gets the book at once in **My books**, for the current school year. Parent and child are told.
+- **Publisher:** the **Payments** page has a new **Books for parents** tab. Turn a book or bundle on and set its price for parents. Sales can see this tab; only publisher admins change it. Book payments appear in the Payments list with the stories.
+- **Schools:** a bought book is the child's own. It is kept apart from the school's licences on the Book licences page, and the school cannot take it back or move it to another student (the publisher can).
+- **Safety checks:** a book can't be bought twice for the same child, or when the school has blocked it, or when the school has no school year set up. If a payment is received but the school has no school year yet, the publisher is told and can press **Give the book** once the year is added.
+- When online payment is off, parents see the books with the message *"Online payment is not available yet. Please contact your school, your teacher or the school admin."*
+
 # What's new in Knowledge Gate 1.6.1
 
 ## 🎓 Teacher Academy and Teacher Training are now one place: Teacher Training

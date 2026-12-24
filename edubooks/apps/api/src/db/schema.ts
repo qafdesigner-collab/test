@@ -327,7 +327,7 @@ export const poolStatusEnum = pgEnum('pool_status', ['ACTIVE', 'SUSPENDED', 'EXP
 export const seatStatusEnum = pgEnum('seat_status', ['AVAILABLE', 'ASSIGNED', 'REVOKED']);
 export const assignmentStatusEnum = pgEnum('assignment_status', ['ACTIVE', 'SUSPENDED', 'REVOKED', 'EXPIRED', 'TRANSFERRED', 'RELEASED']);
 export const transferStatusEnum = pgEnum('transfer_status', ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']);
-export const adjustmentKindEnum = pgEnum('adjustment_kind', ['COMPLIMENTARY', 'TRIAL', 'CORRECTION']);
+export const adjustmentKindEnum = pgEnum('adjustment_kind', ['COMPLIMENTARY', 'TRIAL', 'CORRECTION', 'PARENT_PURCHASE']);
 const date = (n: string) => timestamp(n, { withTimezone: true });
 
 export const calendarKindEnum = pgEnum('calendar_kind', ['TERM', 'HOLIDAY', 'EXAM', 'EVENT', 'MEETING', 'SPORTS', 'OTHER']);
@@ -370,6 +370,9 @@ export const products = pgTable('products', {
   archived: boolean('archived').notNull().default(false),
   /** Set on the product made automatically for one book (every book is also sold on its own). */
   packageId: uuid('package_id').references(() => bookPackages.id, { onDelete: 'set null' }),
+  /** Parents may buy it online for their child, at this price (in the payment currency). */
+  parentOn: boolean('parent_on').notNull().default(false),
+  parentPriceCents: integer('parent_price_cents'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [uniqueIndex('products_sku_uq').on(t.publisherId, t.sku)]);

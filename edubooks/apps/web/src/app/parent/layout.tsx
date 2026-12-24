@@ -54,6 +54,7 @@ const NAV: { href: string; label: string; emoji: string; short?: string; exact?:
   { href: '/parent/week', label: 'This week', emoji: '📅' },
   { href: '/parent/messages', label: 'Messages', emoji: '💬', count: 'messages' },
   { href: '/parent/mail', label: 'Mail', emoji: '📬', count: 'mail' },
+  { href: '/parent/books', label: 'Books', emoji: '📘' },
   { href: '/parent/stories', label: 'Stories', emoji: '📚' },
   { href: '/parent/timeline', label: 'Timeline', emoji: '📰' },
   { href: '/parent/competitions', label: 'Competitions', short: 'Contests', emoji: '🏆' },
@@ -67,7 +68,7 @@ function ParentNav({ path }: { path: string }) {
   const counts = { messages: msgs.data?.unread ?? 0, mail: mail.data?.unread ?? 0 };
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] backdrop-blur md:static md:border-0 md:bg-transparent md:px-4 md:pb-0 md:pt-4 md:shadow-none">
-      <div className="mx-auto grid max-w-6xl grid-cols-7 gap-0.5 md:gap-2">
+      <div className="mx-auto grid max-w-6xl grid-cols-8 gap-0.5 md:gap-2">
         {NAV.map((n) => {
           const on = n.exact ? path === n.href : path.startsWith(n.href);
           const c = n.count ? counts[n.count] : 0;

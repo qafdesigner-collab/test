@@ -53,7 +53,7 @@ export function PurchaseDialog({ purchase, onClose }: { purchase: any; onClose: 
   const [p, setP] = useState(purchase);
   const [file, setFile] = useState<File | null>(null); const [note, setNote] = useState(''); const [pct, setPct] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['shop'] }); qc.invalidateQueries({ queryKey: ['myPayments'] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ['shop'] }); qc.invalidateQueries({ queryKey: ['bookShop'] }); qc.invalidateQueries({ queryKey: ['myPayments'] }); };
   const send = async () => {
     if (!file) return;
     const form = new FormData(); form.append('file', file); if (note.trim()) form.append('note', note.trim());
@@ -68,7 +68,7 @@ export function PurchaseDialog({ purchase, onClose }: { purchase: any; onClose: 
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2"><PayBadge s={p.status} />{p.paidAt && <span className="text-sm text-slate-500">on {fmtDay(p.paidAt)}</span>}</div>
         {p.reviewNote && p.status === 'REJECTED' && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{p.reviewNote}</p>}
-        {p.status === 'PAID' && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">The story is ready in {p.studentName}’s stories.</p>}
+        {p.status === 'PAID' && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{p.kind === 'BOOK' ? (p.bookGiven ? `The book is ready in ${p.studentName}’s books.` : `Thank you. The book will be given to ${p.studentName} shortly.`) : `The story is ready in ${p.studentName}’s stories.`}</p>}
         {open && (p.bank || p.link) && (
           <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2">
             <CopyRow label="Payment reference (write it in the transfer)" value={p.reference} big />
@@ -105,14 +105,16 @@ export function PurchaseDialog({ purchase, onClose }: { purchase: any; onClose: 
   );
 }
 
-function BuyDialog({ story, studentId, childName, pay, onClose, onStarted }: { story: any; studentId: string; childName: string; pay: any; onClose: () => void; onStarted: (p: any) => void }) {
+/** Choose how to pay for a story (`story`) or a book (`book`), then start the payment. */
+export function BuyDialog({ story, book, studentId, childName, pay, onClose, onStarted }: { story?: any; book?: any; studentId: string; childName: string; pay: any; onClose: () => void; onStarted: (p: any) => void }) {
   const [method, setMethod] = useState<string>(pay.methods[0]?.id ?? '');
-  const buy = useAction(() => api.post('/shop/purchases', { studentId, storyId: story.id, method }), {
-    keys: ['shop', 'myPayments'],
+  const item = book ? { title: book.name, priceCents: book.priceCents } : story;
+  const buy = useAction(() => (book ? api.post('/shop/book-purchases', { studentId, productId: book.id, method }) : api.post('/shop/purchases', { studentId, storyId: story.id, method })), {
+    keys: ['shop', 'bookShop', 'myPayments'],
     after: (p) => { if (p.method === 'CARD' && p.checkoutUrl) location.href = p.checkoutUrl; else onStarted(p); },
   });
   return (
-    <Dialog open onOpenChange={onClose} title={`Buy “${story.title}”`} description={`For ${childName} · ${price(story.priceCents, pay.currency)}`}>
+    <Dialog open onOpenChange={onClose} title={`Buy “${item.title}”`} description={`For ${childName} · ${price(item.priceCents, pay.currency)}`}>
       <div className="space-y-4">
         <div className="space-y-2" role="radiogroup" aria-label="How to pay">
           {pay.methods.map((m: any) => {

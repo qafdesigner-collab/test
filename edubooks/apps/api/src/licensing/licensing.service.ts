@@ -206,8 +206,11 @@ export class LicensingService implements OnModuleInit, OnModuleDestroy {
       WHERE c.school_id = ${schoolId} AND NOT c.archived AND current_date <= y.ends_on ORDER BY sort, grade, c.name, c.section`);
     const pools = [];
     const { rows: auto } = await this.q.execute(sql`SELECT pool_id FROM school_auto_books WHERE school_id = ${schoolId}`) as { rows: any[] };
+    const { rows: bought } = await this.q.execute(sql`SELECT p.id FROM license_pools p JOIN license_adjustments a ON a.id = p.adjustment_id
+      WHERE p.school_id = ${schoolId} AND a.kind = 'PARENT_PURCHASE'`) as { rows: any[] };
+    const parentPools = new Set(bought.map((b) => b.id)); // books parents bought for one child: not school licences to hand out
     for (const p of await this.listPools({ schoolId }) as any[]) {
-      if (!this.live(p)) continue;
+      if (!this.live(p) || parentPools.has(p.id)) continue;
       const g = await this.gradeSets({ id: p.id, schoolId, productVersionId: p.productVersionId });
       // How many people of each class already hold a seat of this licence.
       const { rows: held } = await this.q.execute(p.seatType === 'STUDENT'
@@ -434,8 +437,18 @@ export class LicensingService implements OnModuleInit, OnModuleDestroy {
     return { ok: true, seatsFreed: live.length, username: (rows[0] as any).anon, recordingsDeleted: clips.length };
   }
 
+  /** A seat a parent paid for online: the school cannot take it back or move it (the publisher can). */
+  private async parentBought(poolId: string) {
+    const { rows } = await this.q.execute(sql`SELECT 1 FROM license_pools p JOIN license_adjustments a ON a.id = p.adjustment_id WHERE p.id = ${poolId} AND a.kind = 'PARENT_PURCHASE'`);
+    return rows.length > 0;
+  }
+  private async guardParentSeat(poolId: string) {
+    if (this.ctx.schoolId && await this.parentBought(poolId)) throw new ForbiddenException('A parent bought this book for their child, so the school cannot take it back or move it. Contact your publisher.');
+  }
+
   async release(id: string, reason: string) {
     const { a } = await this.assignment(id);
+    await this.guardParentSeat(a.poolId);
     if (this.ctx.schoolId && a.poolId) {
       const [p] = await this.q.select({ seatType: licensePools.seatType }).from(licensePools).where(eq(licensePools.id, a.poolId));
       // a student seat given by mistake can be taken back within a few days; after that it moves only by a publisher-approved transfer
@@ -509,6 +522,7 @@ export class LicensingService implements OnModuleInit, OnModuleDestroy {
   // ---------- transfers (publisher approval required) ----------
   async requestTransfer(assignmentId: string, toUserId: string, reason: string) {
     const { a, pool, name } = await this.assignment(assignmentId);
+    await this.guardParentSeat(a.poolId);
     if (!LIVE.includes(a.status as any)) throw new ConflictException('Only a current seat can be transferred.');
     if (toUserId === a.userId) throw new BadRequestException('Choose a different person.');
     const [to] = await this.assertEligible(pool, [toUserId]);
