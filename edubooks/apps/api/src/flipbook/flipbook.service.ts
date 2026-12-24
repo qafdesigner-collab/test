@@ -22,7 +22,7 @@ export const FLIP_MIME: Record<string, string> = {
   html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', xhtml: 'application/xhtml+xml', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8',
   css: 'text/css; charset=utf-8', json: 'application/json', xml: 'application/xml', txt: 'text/plain; charset=utf-8', csv: 'text/csv',
   svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', ico: 'image/x-icon', avif: 'image/avif',
-  mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', mp4: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', m4v: 'video/mp4',
+  mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', mp4: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', m4v: 'video/mp4', flv: 'video/x-flv', f4v: 'video/mp4',
   woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf', eot: 'application/vnd.ms-fontobject',
   pdf: 'application/pdf', swf: 'application/x-shockwave-flash', wasm: 'application/wasm', map: 'application/json',
 };
@@ -341,10 +341,32 @@ export class FlipbookService {
     // the player comes from one fixed address (not inside the signed link), so the browser keeps it and does not download 14 MB again
     void base;
     const pub = `/api/ruffle/v${RUFFLE_VERSION}/`;
-    const tag = `<script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config=Object.assign({publicPath:${JSON.stringify(pub)},autoplay:"on",unmuteOverlay:"hidden",splashScreen:false,warnOnUnsupportedContent:false,letterbox:"on",allowScriptAccess:true,openUrlMode:"allow",contextMenu:"off"},window.RufflePlayer.config||{});(function(){var o=window.open;window.open=function(u){if(u&&!/^[a-z]+:/i.test(String(u))){location.href=u;return null}return o.apply(window,arguments)}})();</script><script src="${pub}ruffle.js"></script>`;
+    const tag = `<script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config=Object.assign({publicPath:${JSON.stringify(pub)},autoplay:"on",unmuteOverlay:"hidden",splashScreen:false,warnOnUnsupportedContent:false,letterbox:"on",allowScriptAccess:true,openUrlMode:"allow",contextMenu:"off"},window.RufflePlayer.config||{});(function(){var o=window.open;window.open=function(u){if(u&&!/^[a-z]+:/i.test(String(u))){if(window.kgGo)window.kgGo(u);else location.href=u;return null}return o.apply(window,arguments)}})();${AUDIO_UNLOCK}</script><script src="${pub}ruffle.js"></script>`;
     return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + tag) : tag + html;
   }
 }
+
+/**
+ * Sound for Flash on iPad / iPhone. Safari keeps Web Audio (which the Flash player uses) silent until the reader taps,
+ * and the ring / silent switch mutes it too. This script, run before the player:
+ * - asks for "playback" sound (plays even with the silent switch on; iPadOS 17+, older ones get a silent HTML sound on the first tap);
+ * - turns the sound on at the first tap, key or click anywhere (not only on the player's own area);
+ * - keeps that one unlocked sound for every SWF opened later on the same page (a new player would start silent again);
+ * - window.kgAudio.ready() says whether sound can play now, so the page can ask for a tap before the lesson starts.
+ */
+export const AUDIO_UNLOCK = `(function(){if(window.kgAudio)return;var A=window.AudioContext||window.webkitAudioContext;var touch=(navigator.maxTouchPoints||0)>0;
+var K={touch:touch,shared:null,all:[],ready:function(){return !A||!touch||!!(K.shared&&K.shared.state==='running')}};window.kgAudio=K;if(!A)return;
+try{if(touch&&navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+function keep(c){if(!c.__kg){c.__kg=1;c.close=function(){return Promise.resolve()}}return c}
+function W(o){if(K.shared&&K.shared.state!=='closed')return K.shared;var c=o===undefined?new A():new A(o);K.all.push(c);K.shared=keep(c);return c}
+W.prototype=A.prototype;try{Object.setPrototypeOf(W,A)}catch(e){}window.AudioContext=W;if('webkitAudioContext' in window)window.webkitAudioContext=W;
+var played=!touch;function wake(c){if(c.state!=='running'&&c.state!=='closed'){try{var p=c.resume();if(p&&p.catch)p.catch(function(){})}catch(e){}}}
+function unlock(){if(K.shared&&K.shared.state==='running'&&played&&K.all.every(function(c){return c.state==='running'||c.state==='closed'}))return;
+if(!K.shared){try{K.shared=keep(new A());K.all.push(K.shared)}catch(e){}}K.all.forEach(wake);
+if(K.shared){try{var b=K.shared.createBuffer(1,1,22050),s=K.shared.createBufferSource();s.buffer=b;s.connect(K.shared.destination);s.start(0)}catch(e){}}
+if(!played){played=true;try{var a=new Audio('data:audio/wav;base64,UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQgAAACAgICAgICAgA==');a.playsInline=true;var q=a.play();if(q&&q.catch)q.catch(function(){played=false})}catch(e){played=false}}}
+['touchend','pointerup','mouseup','click','keydown'].forEach(function(t){document.addEventListener(t,unlock,true)});
+document.addEventListener('visibilitychange',function(){if(!document.hidden)K.all.forEach(wake)});K.unlock=unlock;})();`;
 
 /** Version of the Flash player files: part of their address, so browsers keep them for a year and fetch them again only after an update. */
 export const RUFFLE_VERSION = (() => { try { return String(JSON.parse(fs.readFileSync(path.join(RUFFLE_DIR, 'package.json'), 'utf8')).version).replace(/[^\w.-]/g, ''); } catch { return '1'; } })();
@@ -404,9 +426,11 @@ export function playerPage(swf: string, home?: string, opts: { prefetch?: boolea
   const wasm = (() => { try { const w = fs.readdirSync(RUFFLE_DIR).filter((f) => f.endsWith('.wasm')); return w.find((f) => !/mvp/.test(f)) ?? w[0] ?? null; } catch { return null; } })();
   const pre = [...(opts.prefetch !== false ? [swf] : []), ...(wasm ? [`/api/ruffle/v${RUFFLE_VERSION}/${wasm}`] : [])];
   const loader = `<div id="kgload" role="status" aria-live="polite"><div class="disc"><span></span></div><div class="dots"><i></i><i></i><i></i></div>
-<p id="kgmsg">Loading…</p><div class="bar"><div id="kgbar"></div></div></div>`;
+<p id="kgmsg">Loading…</p><div class="bar"><div id="kgbar"></div></div><button type="button" id="kgtap" hidden>▶ Tap to start 🔊</button></div>`;
   const loaderCss = `#kgload{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 50% 40%,#4338ca,#1e1b4b 70%);color:#fff;font:700 18px system-ui,sans-serif;transition:opacity .4s}
 #kgload.done{opacity:0;pointer-events:none}
+#kgtap{margin-top:6px;padding:18px 34px;border:4px solid #fff;border-radius:99px;background:linear-gradient(135deg,#f97316,#ec4899);color:#fff;font:800 24px system-ui,sans-serif;cursor:pointer;box-shadow:0 8px 30px rgba(236,72,153,.6);animation:kgpulse 1.4s ease-in-out infinite}
+@keyframes kgpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
 #kgload .disc{width:92px;height:92px;border-radius:50%;background:conic-gradient(#f97316,#ec4899,#8b5cf6,#38bdf8,#22c55e,#facc15,#f97316);animation:kgspin 1.4s linear infinite;display:grid;place-items:center;box-shadow:0 0 40px rgba(236,72,153,.55)}
 #kgload .disc span{width:26px;height:26px;border-radius:50%;background:#1e1b4b;border:4px solid #e0e7ff}
 #kgload .dots{display:flex;gap:8px}#kgload .dots i{width:12px;height:12px;border-radius:50%;background:#facc15;animation:kgbounce 1s ease-in-out infinite}
@@ -415,17 +439,24 @@ export function playerPage(swf: string, home?: string, opts: { prefetch?: boolea
 #kgbar{height:100%;width:8%;border-radius:99px;background:linear-gradient(90deg,#facc15,#f472b6,#38bdf8);transition:width .3s}
 #kgbar.indef{width:35%;animation:kgslide 1.2s ease-in-out infinite}
 @keyframes kgspin{to{transform:rotate(360deg)}}@keyframes kgbounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}@keyframes kgslide{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
-@media (prefers-reduced-motion:reduce){#kgload .disc,#kgload .dots i,#kgbar.indef{animation:none}}`;
-  const nav = home ? `<nav id="kgnav"><a href=${JSON.stringify(home)} title="Home" aria-label="Home">🏠</a><button type="button" onclick="history.back()" title="Back" aria-label="Back">◀</button></nav>` : '';
+@media (prefers-reduced-motion:reduce){#kgload .disc,#kgload .dots i,#kgbar.indef,#kgtap{animation:none}}`;
+  // the 🏠 / ◀ buttons show on every SWF of a CD except its home
+  const nav = home ? `<nav id="kgnav"${swf === home ? ' hidden' : ''}><a href=${JSON.stringify(home)} onclick="return kgHome()" title="Home" aria-label="Home">🏠</a><button type="button" onclick="history.back()" title="Back" aria-label="Back">◀</button></nav>` : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CD</title>
 <style>html,body{margin:0;height:100%;background:#1e1b4b;overflow:hidden}#player{width:100%;height:100%}#player ruffle-player,#player ruffle-object,#player>*{width:100%!important;height:100%!important}
 #kgnav{position:fixed;left:10px;top:10px;z-index:10;display:flex;gap:6px;opacity:.55;transition:opacity .2s}#kgnav:hover{opacity:1}
 #kgnav a,#kgnav button{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;border:2px solid #fff;background:linear-gradient(135deg,#f97316,#ec4899);color:#fff;font:700 18px system-ui;text-decoration:none;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.35)}
 #kgnav button{background:linear-gradient(135deg,#38bdf8,#6366f1)}${loaderCss}</style></head>
 <body><div id="player"></div>${nav}${loader}<script>
-var HOME=${JSON.stringify(home ?? null)};
-function kgGo(u){if(!u)return;u=String(u).replace(/\\\\/g,'/').replace(/^\\.?\\//,'');if(/^[a-z]+:/i.test(u))return;location.href=u.split('/').map(encodeURIComponent).join('/');}
-var PRE=${JSON.stringify(pre)},L=document.getElementById('kgload'),M=document.getElementById('kgmsg'),BAR=document.getElementById('kgbar');
+var HOME=${JSON.stringify(home ?? null)},P=null,NAV=document.getElementById('kgnav');
+function kgSame(a,b){try{return decodeURIComponent(new URL(a,location.href).pathname)===decodeURIComponent(new URL(b,location.href).pathname)}catch(e){return a===b}}
+/* another SWF of the CD opens in this same player, so the sound that the reader's tap turned on stays on (on iPad a new page starts silent) */
+function kgLoad(u,push){if(push)history.pushState({kg:1},'',u);if(NAV)NAV.hidden=!HOME||kgSame(u,HOME);P.load({url:u}).catch(function(){})}
+function kgGo(u){if(!u)return;u=String(u).replace(/\\\\/g,'/').replace(/^\\.?\\//,'');if(/^[a-z]+:/i.test(u))return;var e=u.split('/').map(encodeURIComponent).join('/');
+if(P&&/\\.(swf|exe|app)$/i.test(u)){kgLoad(new URL(e.replace(/\\.(exe|app)$/i,'.swf'),location.href).href,true);return}location.href=e;}
+function kgHome(){if(P&&HOME){kgLoad(new URL(HOME,location.href).href,true);return false}return true}
+window.addEventListener('popstate',function(){if(P)kgLoad(location.href,false)});
+var PRE=${JSON.stringify(pre)},L=document.getElementById('kgload'),M=document.getElementById('kgmsg'),BAR=document.getElementById('kgbar'),TAP=document.getElementById('kgtap');
 function kgDone(){if(L&&!L.classList.contains('done')){L.classList.add('done');setTimeout(function(){L.remove()},500)}}
 function kgPct(n){BAR.classList.remove('indef');BAR.style.width=Math.max(8,Math.min(100,n))+'%';M.textContent='Loading… '+Math.round(n)+'%'}
 /* fetches the files with progress; the player then finds them in the browser's cache */
@@ -434,9 +465,13 @@ var got=PRE.map(function(){return 0}),tot=PRE.map(function(){return 0});
 function show(){var t=0,g=0;for(var i=0;i<PRE.length;i++){t+=tot[i]||0;g+=got[i]}if(t)kgPct(Math.min(99,g/t*100))}
 return Promise.all(PRE.map(function(u,i){return fetch(u,{credentials:'omit'}).then(function(r){tot[i]=+(r.headers.get('x-raw-length')||r.headers.get('content-length'))||0;if(!r.body||!tot[i])return r.arrayBuffer();var rd=r.body.getReader();
 function step(){return rd.read().then(function(x){if(x.done)return;got[i]+=x.value.length;show();return step()})}return step()}).catch(function(){})})).then(function(){kgPct(100);M.textContent='Starting…'})}
-window.addEventListener('load',function(){kgPrefetch().then(function(){var r=window.RufflePlayer.newest();var p=r.createPlayer();
-p.onFSCommand=function(c,a){c=String(c||'').toLowerCase();if(c==='exec'||c==='open'||c==='launch'||c==='run'){kgGo(a);return true}if(c==='quit'||c==='exit'||c==='home'){if(HOME)location.href=HOME;return true}return false};
+function kgStart(){var r=window.RufflePlayer.newest();var p=r.createPlayer();P=p;
+p.onFSCommand=function(c,a){c=String(c||'').toLowerCase();if(c==='exec'||c==='open'||c==='launch'||c==='run'){kgGo(a);return true}if(c==='quit'||c==='exit'||c==='home'){if(HOME&&!kgSame(location.href,HOME))kgHome();return true}return false};
 p.addEventListener('loadedmetadata',kgDone);p.addEventListener('loadeddata',kgDone);setTimeout(kgDone,45000);
-document.getElementById('player').appendChild(p);p.load({url:${JSON.stringify(swf)}}).catch(function(){M.textContent='This file could not be played.';BAR.style.width='0'});});});
+document.getElementById('player').appendChild(p);p.load({url:${JSON.stringify(swf)}}).catch(function(){M.textContent='This file could not be played.';BAR.style.width='0'});}
+/* iPad / iPhone: the sound can only start after a tap, so ask for one first; otherwise the lesson's first words are lost */
+window.addEventListener('load',function(){kgPrefetch().then(function(){var K=window.kgAudio;if(!K||K.ready()){kgStart();return}
+M.textContent='Ready!';BAR.parentNode.style.display='none';TAP.hidden=false;TAP.focus();
+TAP.addEventListener('click',function(){if(K.unlock)K.unlock();TAP.hidden=true;M.textContent='Starting…';kgStart()},{once:true})})});
 </script></body></html>`;
 }

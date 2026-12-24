@@ -1,3 +1,13 @@
+# What's new in Knowledge Gate 1.6.3
+
+## 🔊 Flash (SWF) sound on iPad and iPhone
+Some Flash lessons, CDs and stories had no sound on an iPad. Safari keeps a page's sound off until the reader taps, and the lesson had already started silently, so the sound at its start (narration, songs) was lost. Each new lesson that a CD's menu opened started silent again.
+- **"▶ Tap to start 🔊":** on an iPad or iPhone, a big button now appears when a Flash lesson has loaded. One tap turns the sound on and starts the lesson from the beginning, with its sound. Computers start straight away as before.
+- **CDs keep their sound:** when a CD's menu opens a lesson (or the 🏠 / ◀ buttons are used), the lesson now opens in the same player, so the sound stays on with no extra tap.
+- **Silent switch:** Flash sound now plays even when the iPad's ring / silent switch is on (like a video does).
+- **Sound comes back** after the reader leaves the app or the tab and comes back to it.
+- **FLV videos in CD zips:** `.flv` and `.f4v` video files (with their sound) are now kept when a CD or story zip is uploaded. They used to be left out as "not allowed". **Upload such a CD again** to add its videos.
+
 # What's new in Knowledge Gate 1.6.2
 
 ## 📘 Parents can buy books online

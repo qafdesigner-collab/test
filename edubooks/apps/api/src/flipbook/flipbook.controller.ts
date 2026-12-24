@@ -20,7 +20,7 @@ import { ManualTx, PUBLISHER_STAFF, Public, Roles } from '../common/decorators';
 import { DbService } from '../db/db.service';
 import { LmsModule } from '../lms/lms.module';
 import { StorageModule } from '../storage/storage.module';
-import { FlipbookService, playerPage } from './flipbook.service';
+import { AUDIO_UNLOCK, FlipbookService, playerPage } from './flipbook.service';
 import { appTmp } from '../common/tmp';
 
 const TMP = appTmp('uploads');
@@ -110,7 +110,11 @@ export class FlipbookController {
 
   /** The Flash player (Ruffle) itself, for SWF resources opened in the platform's viewer. Open-source player files only. */
   @Public() @SkipThrottle() @ManualTx() @Get('ruffle/:file')
-  ruffle(@Param('file') file: string, @Req() req: Request, @Res() res: Response) { sendRuffle(this.svc, file, req, res, 'public, max-age=604800'); }
+  ruffle(@Param('file') file: string, @Req() req: Request, @Res() res: Response) {
+    // sound for Flash on iPad / iPhone (see AUDIO_UNLOCK); loaded before ruffle.js
+    if (file === 'kg-audio.js') { res.setHeader('Content-Type', 'text/javascript; charset=utf-8'); res.setHeader('Cache-Control', 'public, max-age=3600'); return void res.end(AUDIO_UNLOCK); }
+    sendRuffle(this.svc, file, req, res, 'public, max-age=604800');
+  }
   /** The same, at an address with the player's version: kept by browsers for a year (a new version gets a new address). */
   @Public() @SkipThrottle() @ManualTx() @Get('ruffle/:ver/:file')
   ruffleV(@Param('file') file: string, @Req() req: Request, @Res() res: Response) { sendRuffle(this.svc, file, req, res, 'public, max-age=31536000, immutable'); }
@@ -139,8 +143,8 @@ export class FlipbookController {
     // a SWF opened as a page (the CD's home, or a SWF its menu links to) gets the Flash player around it
     if (/\.swf$/i.test(f.path) && ['iframe', 'frame', 'document'].includes(dest)) {
       const enc = (p: string) => `${base}/${p.split('/').map(encodeURIComponent).join('/')}`;
-      // a story app's pages: the story page has its own Back / Next, so no 🏠 here
-      let html = this.svc.injectRuffle(playerPage(enc(f.path), f.path === f.entry || f.story ? undefined : enc(f.entry), { prefetch: !t.protect }), base);
+      // a story app's pages: the story page has its own Back / Next, so no 🏠 here (on the CD's home page the 🏠 is hidden)
+      let html = this.svc.injectRuffle(playerPage(enc(f.path), f.story ? undefined : enc(f.entry), { prefetch: !t.protect }), base);
       if (t.protect) html = html.replace(/<head[^>]*>/i, (m) => m + guardScript(t.watermark));
       flipHeaders(res, 'text/html; charset=utf-8'); res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Content-Length', String(Buffer.byteLength(html)));

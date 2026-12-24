@@ -116,6 +116,8 @@ function PdfPages({ link, assetId }: { link: FileLink; assetId: string }) {
 /** Flash (SWF) resources play with the built-in Flash player (Ruffle) — nothing to install, nothing to download. */
 function SwfPlayer({ url }: { url: string }) {
   const host = useRef<HTMLDivElement>(null); const [err, setErr] = useState<string | null>(null);
+  // iPad / iPhone: sound can start only after a tap, so the lesson waits for one (otherwise its first words are lost)
+  const [needTap, setNeedTap] = useState(false); const go = useRef<() => void>(() => undefined);
   useEffect(() => {
     let player: any; let cancelled = false;
     const start = () => {
@@ -124,12 +126,23 @@ function SwfPlayer({ url }: { url: string }) {
       player = R.newest().createPlayer(); player.style.width = '100%'; player.style.height = '100%';
       host.current.appendChild(player); player.load({ url, autoplay: 'on', unmuteOverlay: 'hidden', splashScreen: false, contextMenu: 'off', letterbox: 'on', allowScriptAccess: false, openUrlMode: 'deny' }).catch(() => setErr('This Flash file could not be played'));
     };
+    const ready = () => { const K = (window as any).kgAudio; if (!K || K.ready()) start(); else { go.current = () => { K.unlock?.(); setNeedTap(false); start(); }; setNeedTap(true); } };
     const w = window as any; w.RufflePlayer = w.RufflePlayer || {}; w.RufflePlayer.config = { publicPath: '/api/ruffle/', polyfills: false, autoplay: 'on', warnOnUnsupportedContent: false };
-    if (w.RufflePlayer.newest) start();
-    else { const sc = document.createElement('script'); sc.src = '/api/ruffle/ruffle.js'; sc.onload = start; sc.onerror = () => setErr('The Flash player could not be loaded'); document.head.appendChild(sc); }
+    const script = (src: string, then: () => void) => { const sc = document.createElement('script'); sc.src = src; sc.onload = then; sc.onerror = () => setErr('The Flash player could not be loaded'); document.head.appendChild(sc); };
+    // the sound helper goes first: it must be in place before the player makes its sound
+    const withAudio = (then: () => void) => (w.kgAudio ? then() : script('/api/ruffle/kg-audio.js', then));
+    withAudio(() => (w.RufflePlayer.newest ? ready() : script('/api/ruffle/ruffle.js', ready)));
     return () => { cancelled = true; try { player?.remove(); } catch { /* ignore */ } };
   }, [url]);
-  return <div className="absolute inset-0 bg-black">{err ? <p className="m-6 rounded-lg bg-white p-4 text-sm text-slate-700">{err}</p> : <div ref={host} className="size-full" />}</div>;
+  return (
+    <div className="absolute inset-0 bg-black">
+      {err ? <p className="m-6 rounded-lg bg-white p-4 text-sm text-slate-700">{err}</p> : <div ref={host} className="size-full" />}
+      {needTap && !err && (
+        <div className="absolute inset-0 grid place-items-center bg-indigo-950/90">
+          <button type="button" autoFocus onClick={() => go.current()} className="focus-ring animate-pulse rounded-full border-4 border-white bg-gradient-to-br from-orange-500 to-pink-500 px-9 py-5 text-2xl font-extrabold text-white shadow-2xl motion-reduce:animate-none">▶ Tap to start 🔊</button>
+        </div>)}
+    </div>
+  );
 }
 
 export default function Page({ params }: { params: Promise<{ assetId: string }> }) {

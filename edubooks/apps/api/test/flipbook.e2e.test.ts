@@ -96,6 +96,9 @@ describe('Flipbooks (HTML zip and Flash/SWF)', () => {
     expect(link.url).toBe((await teacher.get(`/api/reader/components/${comp}/flipbook`)).body.url); // same link again: the browser's cache works
     expect(page.text).toContain('Grade_1_Book.swf');
     const base = link.url.replace(/Grade_1_Book\.swf$/, '');
+    // the sound helper for iPad (the platform's own Flash viewer loads it before the player)
+    const ka = await http().get('/api/ruffle/kg-audio.js');
+    expect(ka.status).toBe(200); expect(ka.headers['content-type']).toMatch(/javascript/); expect(ka.text).toContain("audioSession.type='playback'");
     const rjs = await http().get(base + '__ruffle/ruffle.js');
     expect([rjs.status, rjs.headers['content-type']]).toEqual([200, 'text/javascript; charset=utf-8']);
     const sw = await http().get(base + 'Grade_1_Book.swf');
@@ -163,10 +166,12 @@ describe('Flipbooks (HTML zip and Flash/SWF)', () => {
     expect(link.files[0]).toMatchObject({ home: true, url: link.url });
     expect(link.files[1].url).toBe(`${base}Unit%20A/a.swf`);
     const home = await http().get(link.url).set('Sec-Fetch-Dest', 'iframe');
-    expect(home.text).toContain('openUrlMode:"allow"'); expect(home.text).not.toContain('id="kgnav"');
+    expect(home.text).toContain('openUrlMode:"allow"'); expect(home.text).toContain('id="kgnav" hidden'); // the 🏠 shows once a lesson opens in this page
+    // sound on iPad: the sound helper runs before the player, which waits for a tap when sound is still locked
+    expect(home.text.indexOf('window.kgAudio')).toBeLessThan(home.text.indexOf('ruffle.js')); expect(home.text).toContain('Tap to start');
     // the menu opens “unit a/A.SWF” (other case) and fscommand exec “B.exe”: both play, with a way home
     const a = await http().get(base + 'unit%20a/A.SWF').set('Sec-Fetch-Dest', 'iframe');
-    expect(a.status).toBe(200); expect(a.text).toContain('Unit%20A/a.swf'); expect(a.text).toContain('id="kgnav"'); expect(a.text).toContain(`${base}Menu.swf`);
+    expect(a.status).toBe(200); expect(a.text).toContain('Unit%20A/a.swf'); expect(a.text).toContain('id="kgnav">'); expect(a.text).toContain(`${base}Menu.swf`);
     expect(a.headers.vary).toMatch(/Sec-Fetch-Dest/);
     const b = await http().get(base + 'unit%20a/B.exe').set('Sec-Fetch-Dest', 'iframe');
     expect(b.status).toBe(200); expect(b.text).toContain('/b.swf');
