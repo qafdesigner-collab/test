@@ -2,7 +2,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowDown, ArrowUp, BookOpen, Sparkles, ChevronRight, ExternalLink, FileUp, FolderOpen, GraduationCap, Layers, Lock, Pencil, Plus, Recycle, ShieldAlert, Trash2, UploadCloud,
+  ArrowDown, ArrowUp, BookOpen, GripVertical, Sparkles, ChevronRight, ExternalLink, FileUp, FolderOpen, GraduationCap, Layers, Lock, Pencil, Plus, Recycle, ShieldAlert, Trash2, UploadCloud,
 } from 'lucide-react';
 import { fmtDuration, uploadBig } from '@/lib/big-upload';
 import { api, fmtBytes, fmtDate, qs } from '@/lib/api';
@@ -590,6 +590,49 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
     moveTo(picked.has(u.id) && picked.size > 1 ? picked : new Set([u.id]), n);
   };
   const [placeAt, setPlaceAt] = useState('');
+  /** Puts the moved units just before the unit at list position `over` (units.length: at the end). */
+  const moveBefore = (ids: Set<string>, over: number) => {
+    const a = units.filter((u) => ids.has(u.id)), b = units.filter((u) => !ids.has(u.id));
+    const at = units.slice(0, over).filter((u) => !ids.has(u.id)).length;
+    return save([...b.slice(0, at), ...a, ...b.slice(at)]);
+  };
+  // drag and drop with the ⠿ handle (mouse, pen or finger): a ticked unit takes all the ticked units with it
+  const listRef = useRef<HTMLOListElement>(null);
+  const [drag, setDrag] = useState<{ ids: Set<string>; over: number; x: number; y: number } | null>(null);
+  const dragRef = useRef(drag); dragRef.current = drag;
+  const scroller = () => { let el = listRef.current?.parentElement ?? null; while (el) { const o = getComputedStyle(el).overflowY; if ((o === 'auto' || o === 'scroll') && el.scrollHeight > el.clientHeight) return el; el = el.parentElement; } return null; };
+  const overAt = (y: number) => {
+    const rows = [...(listRef.current?.querySelectorAll<HTMLElement>('li[data-idx]') ?? [])];
+    for (const r of rows) { const b = r.getBoundingClientRect(); if (y < b.top + b.height / 2) return Number(r.dataset.idx); }
+    return units.length;
+  };
+  const dragStart = (e: React.PointerEvent, i: number) => {
+    if (e.button !== 0) return; e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const id = units[i].id; setDrag({ ids: picked.has(id) && picked.size > 1 ? new Set(picked) : new Set([id]), over: i, x: e.clientX, y: e.clientY });
+  };
+  const dragMove = (e: React.PointerEvent) => {
+    const d = dragRef.current; if (!d) return;
+    // near the top / bottom of the window (or of the panel) the list scrolls by itself
+    const sc = scroller(); const top = sc ? sc.getBoundingClientRect().top : 0; const bottom = sc ? sc.getBoundingClientRect().bottom : window.innerHeight;
+    const step = e.clientY < top + 70 ? -14 : e.clientY > bottom - 70 ? 14 : 0;
+    if (step) (sc ?? window).scrollBy(0, step);
+    setDrag({ ...d, over: overAt(e.clientY), x: e.clientX, y: e.clientY });
+  };
+  const dragEnd = (cancel = false) => {
+    const d = dragRef.current; setDrag(null); if (!d || cancel) return;
+    const at = units.slice(0, d.over).filter((u) => !d.ids.has(u.id)).length;
+    const first = units.findIndex((u) => d.ids.has(u.id));
+    if (d.ids.size === 1 && (d.over === first || d.over === first + 1)) return; // dropped where it was
+    toast(d.ids.size === 1 ? `“${units[first].unitTitle}” is now number ${at + 1}` : `${d.ids.size} units moved to numbers ${at + 1}–${at + d.ids.size}`);
+    moveBefore(d.ids, d.over);
+  };
+  useEffect(() => {
+    if (!drag) return;
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') dragEnd(true); };
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
+  }, [!!drag]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dropPlace = drag ? units.slice(0, drag.over).filter((u) => !drag.ids.has(u.id)).length + 1 : 0;
   const tick = (i: number, shift: boolean) => {
     const next = new Set(picked); const id = units[i].id; const val = !next.has(id);
     if (shift && lastTick.current !== null) { const [a, b] = [Math.min(lastTick.current, i), Math.max(lastTick.current, i)]; for (let k = a; k <= b; k++) val ? next.add(units[k].id) : next.delete(units[k].id); }
@@ -615,7 +658,7 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
         <div className={cn('sticky top-0 z-10 flex flex-wrap items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs', sel.length ? 'bg-violet-600 text-white shadow' : 'bg-slate-50 text-slate-600')} role="toolbar" aria-label="Move the ticked units">
           <label className="flex items-center gap-1.5 font-medium"><input type="checkbox" className="size-4 accent-violet-600" checked={sel.length === units.length} ref={(el) => { if (el) el.indeterminate = sel.length > 0 && sel.length < units.length; }}
             onChange={() => setPicked(sel.length === units.length ? new Set() : new Set(units.map((u) => u.id)))} aria-label="Tick all units" />
-            {sel.length ? `${sel.length} unit${sel.length === 1 ? '' : 's'} ticked` : 'Tick units to move several together (Shift-click ticks a range), or type a new number in a unit’s number box'}</label>
+            {sel.length ? `${sel.length} unit${sel.length === 1 ? '' : 's'} ticked — drag one of them by ⠿ to move them all` : 'Drag a unit by ⠿, type a new number in its number box, or tick several to move them together (Shift-click ticks a range)'}</label>
           {sel.length > 0 && <>
             <span className="flex-1" />
             <button type="button" className="rounded-md bg-white/15 px-2 py-1 font-semibold hover:bg-white/25 disabled:opacity-40" disabled={packedTop} onClick={() => moveSet(picked, 'top')}>⤒ To top</button>
@@ -634,12 +677,16 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
         </div>
       )}
       {units.length > 0 && (
-        <ol className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+        <ol ref={listRef} className={cn('divide-y divide-slate-100 rounded-lg border border-slate-200', drag && 'select-none')}>
           {units.map((u, i) => (<Fragment key={u.id}>
             {u.groupTitle && u.groupTitle !== units[i - 1]?.groupTitle && (
               <li className="flex items-center gap-2 bg-violet-50 px-2 py-1.5 text-xs font-bold uppercase tracking-wide text-violet-800">📁 {u.groupTitle}
                 <span className="font-normal normal-case text-violet-600">· {units.filter((x) => x.groupTitle === u.groupTitle).length} lesson(s)</span></li>)}
-            <li className={cn('flex flex-wrap items-center gap-2 px-2 py-1.5', u.groupTitle && 'pl-6', picked.has(u.id) && 'bg-violet-50')}>
+            <li data-idx={i} className={cn('flex flex-wrap items-center gap-2 px-2 py-1.5 transition-opacity', u.groupTitle && 'pl-6', picked.has(u.id) && 'bg-violet-50',
+              drag?.ids.has(u.id) && 'opacity-40', drag && drag.over === i && 'shadow-[inset_0_3px_0_0_#7c3aed]', drag && drag.over === units.length && i === units.length - 1 && 'shadow-[inset_0_-3px_0_0_#7c3aed]')}>
+              {canEdit && units.length > 1 && <button type="button" aria-label={`Drag ${u.unitTitle} to move it`} title="Drag to move (a ticked unit takes all the ticked ones with it)"
+                onPointerDown={(e) => dragStart(e, i)} onPointerMove={dragMove} onPointerUp={() => dragEnd()} onPointerCancel={() => dragEnd(true)}
+                className={cn('-ml-1 touch-none rounded p-1 text-slate-400 hover:bg-violet-100 hover:text-violet-700', drag ? 'cursor-grabbing' : 'cursor-grab')}><GripVertical className="size-4" /></button>}
               {canEdit && units.length > 1 && <input type="checkbox" className="size-4 accent-violet-600" checked={picked.has(u.id)} aria-label={`Tick ${u.unitTitle}`}
                 onChange={(e) => tick(i, !!(e.nativeEvent as MouseEvent).shiftKey)} />}
               {canEdit && units.length > 1
@@ -667,6 +714,8 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
             </li></Fragment>))}
         </ol>
       )}
+      {drag && <div role="status" className="pointer-events-none fixed z-50 rounded-full bg-violet-700 px-3 py-1.5 text-xs font-semibold text-white shadow-lg" style={{ left: drag.x + 14, top: drag.y + 14 }}>
+        {drag.ids.size === 1 ? units.find((u) => drag.ids.has(u.id))?.unitTitle : `${drag.ids.size} units`} → number {dropPlace}</div>}
       {canEdit && (
         <div className="flex flex-wrap items-center gap-2">
           <datalist id={listId}>{groups.map((g) => <option key={g} value={g} />)}</datalist>

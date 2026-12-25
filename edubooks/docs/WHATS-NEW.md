@@ -1,3 +1,11 @@
+# What's new in Knowledge Gate 1.6.6
+
+## ✋ Drag and drop CD lessons
+- Each lesson in a CD's list has a **⠿ handle**. Hold it and drag the lesson up or down: a purple line shows where it will go, with a label such as *“Lesson 2 → number 2”*. Let go to drop it there.
+- **Several at once:** tick lessons, then drag any of the ticked ones by its handle. They all move together, in their own order.
+- Works with a mouse, and with a finger on an iPad or tablet. Near the top or bottom of the screen the list scrolls by itself. **Esc** cancels a drag.
+- Typing a number and **Move to number** still work as before.
+
 # What's new in Knowledge Gate 1.6.5
 
 ## 🔢 Easier ordering of CD lessons
