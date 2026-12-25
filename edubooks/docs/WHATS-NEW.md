@@ -1,3 +1,12 @@
+# What's new in Knowledge Gate 1.6.5
+
+## 🔢 Easier ordering of CD lessons
+Putting the lessons (SWF files) of a CD in order is now quicker, also for long CDs.
+- **Type the number:** each lesson's number is now a box. Type a new number and press Enter: the lesson moves to that place, and the lessons after it move one place down. Example: type **2** in lesson 28's box, and it becomes number 2.
+- **Several at once:** tick lessons (Shift-click ticks a range), type the number in **Move to number** in the purple bar, and press **Go**. The ticked lessons go there together, in their own order. To top, Up, Down and To bottom still work as before.
+- Typing a number in a ticked lesson's box moves all the ticked lessons there.
+- A new order is saved in one go, so even a long CD is saved at once.
+
 # What's new in Knowledge Gate 1.6.4
 
 ## 🔊 Flash sound on iPad: stronger fix and a Sound check page

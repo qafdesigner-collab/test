@@ -156,6 +156,13 @@ describe('Flipbooks (HTML zip and Flash/SWF)', () => {
     const rep = await admin.post(`/api/publishing/components/${comp}/flipbook?replace=${b.body.id}`).attach('file', swf(4), 'new.swf');
     expect(rep.body).toMatchObject({ unitTitle: 'Lesson 2', groupTitle: 'Unit 1' });
     expect((await admin.patch(`/api/publishing/flipbooks/${a.body.id}`).send({ groupTitle: '' })).body.groupTitle).toBeNull();
+    // a new order in one go (the last lesson typed as number 1): the others move down; a partial or foreign list is refused
+    const ord = `/api/publishing/components/${comp}/flipbook-order`;
+    expect((await admin.put(ord).send({ ids: [c.body.id, a.body.id, rep.body.id] })).status).toBe(200);
+    expect((await admin.get(`/api/publishing/components/${comp}/flipbooks`)).body.map((x: any) => x.id)).toEqual([c.body.id, a.body.id, rep.body.id]);
+    expect((await admin.put(ord).send({ ids: [c.body.id, a.body.id] })).status).toBe(400);
+    expect((await admin.put(ord).send({ ids: [c.body.id, a.body.id, '00000000-0000-4000-8000-000000000000'] })).status).toBe(400);
+    expect((await teacher.put(ord).send({ ids: [a.body.id, c.body.id, rep.body.id] })).status).toBe(403);
     for (const id of [a.body.id, rep.body.id, c.body.id]) expect((await admin.delete(`/api/publishing/flipbooks/${id}`)).status).toBe(200);
   });
 

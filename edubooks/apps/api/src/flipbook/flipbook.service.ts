@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { sees, visibleFor } from '../common/visibility';
 import { detectFlipPages } from './flip-pages';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import * as fs from 'fs';
 import * as zlib from 'zlib';
@@ -204,6 +204,18 @@ export class FlipbookService {
       .where(eq(flipbooks.id, id)).returning();
     await this.audit.log('publishing.flipbook.unit', 'book_component', f.componentId, `Unit “${row.unitTitle ?? 'main'}” updated`);
     return this.summary(row);
+  }
+
+  /** Puts the lessons (units) of a CD / flipbook part in this order, in one go: the first id gets place 1. */
+  async orderUnits(componentId: string, ids: string[]) {
+    const want = [...new Set(ids)];
+    const rows = await this.q.select({ id: flipbooks.id }).from(flipbooks).where(and(eq(flipbooks.componentId, componentId), isNotNull(flipbooks.unitTitle)));
+    const have = new Set(rows.map((r) => r.id));
+    if (!rows.length) throw new NotFoundException('This part has no units');
+    if (want.length !== rows.length || want.some((id) => !have.has(id))) throw new BadRequestException('The list must name every unit of this part once. Reload the page and try again.');
+    await this.q.execute(sql`UPDATE flipbooks f SET sort = o.n FROM unnest(${`{${want.join(",")}}`}::uuid[]) WITH ORDINALITY AS o(id, n) WHERE f.id = o.id AND f.component_id = ${componentId}`);
+    await this.audit.log('publishing.flipbook.order', 'book_component', componentId, `Units put in a new order (${want.length})`, undefined, { ids: want });
+    return { ok: true };
   }
 
   async removeOne(id: string) {

@@ -4,9 +4,9 @@ import { IndexerService } from '../ai/indexer.service';
 import { bookComponents } from '../db/schema';
 import { eq } from 'drizzle-orm';
 import { denied, sameUser } from '../storage/files.controller';
-import { BadRequestException, Body, Controller, Delete, Get, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
 import { ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { SkipThrottle } from '@nestjs/throttler';
@@ -61,6 +61,7 @@ function flipHeaders(res: Response, mime: string) {
 class UploadQuery { @IsOptional() @IsString() @Length(1, 120) unit?: string; @IsOptional() @IsString() @Length(0, 120) group?: string; @IsOptional() @IsUUID() replace?: string; }
 class LinkQuery { @IsOptional() @IsUUID() unit?: string; }
 class StartDto { @IsString() @Length(1, 500) file!: string; }
+class UnitOrderDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(2000) @IsUUID('all', { each: true }) ids!: string[]; }
 class UnitDto { @IsOptional() @IsString() @Length(0, 120) unitTitle?: string; @IsOptional() @IsString() @Length(0, 120) groupTitle?: string; @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(10000) sort?: number; }
 
 @ApiTags('flipbooks')
@@ -94,6 +95,9 @@ export class FlipbookController {
   /** A CD package: its SWF files, and the one it opens on. */
   @Roles(...PUBLISHER_STAFF) @Get('publishing/flipbooks/:fid/start-files')
   startFiles(@Param('fid', ParseUUIDPipe) fid: string) { return this.svc.startFiles(fid); }
+  @Roles(...PUBLISHER_STAFF) @Put('publishing/components/:id/flipbook-order')
+  orderUnits(@Param('id', ParseUUIDPipe) id: string, @Body() d: UnitOrderDto) { return this.svc.orderUnits(id, d.ids); }
+
   @Roles(...PUBLISHER_STAFF) @Patch('publishing/flipbooks/:fid/start')
   setStart(@Param('fid', ParseUUIDPipe) fid: string, @Body() d: StartDto) { return this.svc.setStart(fid, d.file); }
   @Roles(...PUBLISHER_STAFF) @Delete('publishing/flipbooks/:fid')

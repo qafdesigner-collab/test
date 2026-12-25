@@ -559,9 +559,10 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
   };
   const patch = async (id: string, d: any) => { try { await api.patch(`/publishing/flipbooks/${id}`, d); refresh(); } catch (e: any) { toast(e.message, 'err'); } };
   const save = async (list: FlipUnit[]) => {
-    const before = new Map(units.map((u, k) => [u.id, k])); setOrder(list);
-    try { await Promise.all(list.map((u, k) => (before.get(u.id) !== k || u.sort !== k + 1 ? api.patch(`/publishing/flipbooks/${u.id}`, { sort: k + 1 }) : null))); }
-    catch (e: any) { toast(e.message, 'err'); }
+    if (list.every((u, k) => u.id === units[k]?.id)) return;
+    setOrder(list);
+    try { await api.put(`/publishing/components/${comp.id}/flipbook-order`, { ids: list.map((u) => u.id) }); }
+    catch (e: any) { toast(e.message, 'err'); setOrder(null); }
     refresh();
   };
   /** Moves the ticked units (or one unit) one place up / down, to the top or to the bottom, keeping their own order. */
@@ -573,6 +574,22 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
     return save(list);
   };
   const move = (i: number, d: number) => moveSet(new Set([units[i].id]), d < 0 ? 'up' : 'down');
+  /** Puts the ticked units (or one unit) at place n (1 = first); the others move one place down to make room. */
+  const moveTo = (ids: Set<string>, n: number) => {
+    if (!Number.isFinite(n) || !ids.size) return;
+    const a = units.filter((u) => ids.has(u.id)), b = units.filter((u) => !ids.has(u.id));
+    const at = Math.min(Math.max(Math.round(n) - 1, 0), b.length);
+    const list = [...b.slice(0, at), ...a, ...b.slice(at)];
+    if (a.length) toast(a.length === 1 ? `“${a[0].unitTitle}” is now number ${at + 1}` : `${a.length} units moved to numbers ${at + 1}–${at + a.length}`);
+    return save(list);
+  };
+  /** Typed in a unit's number box: that unit (or, if it is ticked, all the ticked units) goes to that place. */
+  const placeTyped = (u: FlipUnit, i: number, el: HTMLInputElement) => {
+    const n = parseInt(el.value, 10);
+    if (!n || n === i + 1) { el.value = String(i + 1); return; }
+    moveTo(picked.has(u.id) && picked.size > 1 ? picked : new Set([u.id]), n);
+  };
+  const [placeAt, setPlaceAt] = useState('');
   const tick = (i: number, shift: boolean) => {
     const next = new Set(picked); const id = units[i].id; const val = !next.has(id);
     if (shift && lastTick.current !== null) { const [a, b] = [Math.min(lastTick.current, i), Math.max(lastTick.current, i)]; for (let k = a; k <= b; k++) val ? next.add(units[k].id) : next.delete(units[k].id); }
@@ -598,13 +615,19 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
         <div className={cn('sticky top-0 z-10 flex flex-wrap items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs', sel.length ? 'bg-violet-600 text-white shadow' : 'bg-slate-50 text-slate-600')} role="toolbar" aria-label="Move the ticked units">
           <label className="flex items-center gap-1.5 font-medium"><input type="checkbox" className="size-4 accent-violet-600" checked={sel.length === units.length} ref={(el) => { if (el) el.indeterminate = sel.length > 0 && sel.length < units.length; }}
             onChange={() => setPicked(sel.length === units.length ? new Set() : new Set(units.map((u) => u.id)))} aria-label="Tick all units" />
-            {sel.length ? `${sel.length} unit${sel.length === 1 ? '' : 's'} ticked` : 'Tick units to move several together (Shift-click ticks a range)'}</label>
+            {sel.length ? `${sel.length} unit${sel.length === 1 ? '' : 's'} ticked` : 'Tick units to move several together (Shift-click ticks a range), or type a new number in a unit’s number box'}</label>
           {sel.length > 0 && <>
             <span className="flex-1" />
             <button type="button" className="rounded-md bg-white/15 px-2 py-1 font-semibold hover:bg-white/25 disabled:opacity-40" disabled={packedTop} onClick={() => moveSet(picked, 'top')}>⤒ To top</button>
             <button type="button" className="rounded-md bg-white/15 px-2 py-1 font-semibold hover:bg-white/25 disabled:opacity-40" disabled={packedTop} onClick={() => moveSet(picked, 'up')}>↑ Up</button>
             <button type="button" className="rounded-md bg-white/15 px-2 py-1 font-semibold hover:bg-white/25 disabled:opacity-40" disabled={packedBottom} onClick={() => moveSet(picked, 'down')}>↓ Down</button>
             <button type="button" className="rounded-md bg-white/15 px-2 py-1 font-semibold hover:bg-white/25 disabled:opacity-40" disabled={packedBottom} onClick={() => moveSet(picked, 'bottom')}>⤓ To bottom</button>
+            <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); const n = parseInt(placeAt, 10); if (n) { moveTo(picked, n); setPlaceAt(''); } }}>
+              <label className="font-semibold" htmlFor={`place-${comp.id}`}>Move to number</label>
+              <input id={`place-${comp.id}`} type="number" inputMode="numeric" min={1} max={units.length} value={placeAt} onChange={(e) => setPlaceAt(e.target.value)} placeholder="#"
+                className="h-7 w-14 rounded-md border-0 px-1.5 text-center text-slate-900" />
+              <button type="submit" disabled={!parseInt(placeAt, 10)} className="rounded-md bg-white px-2 py-1 font-semibold text-violet-700 hover:bg-violet-50 disabled:opacity-50">Go</button>
+            </form>
             <button type="button" className="rounded-md bg-white/15 px-2 py-1 font-semibold hover:bg-white/25" onClick={() => putIn(prompt('Put the ticked lessons in which unit? (e.g. Unit 1)', groups[0] ?? 'Unit 1'))}>📁 Put in unit…</button>
             {sel.some((u) => u.groupTitle) && <button type="button" className="rounded-md bg-white/15 px-2 py-1 font-semibold hover:bg-white/25" onClick={() => putIn('')}>Take out of unit</button>}
             <button type="button" className="rounded-md px-2 py-1 hover:bg-white/15" onClick={() => setPicked(new Set())}>Clear</button></>}
@@ -619,7 +642,13 @@ function FlipUnits({ comp, editionStatus, readOnly }: { comp: Component; edition
             <li className={cn('flex flex-wrap items-center gap-2 px-2 py-1.5', u.groupTitle && 'pl-6', picked.has(u.id) && 'bg-violet-50')}>
               {canEdit && units.length > 1 && <input type="checkbox" className="size-4 accent-violet-600" checked={picked.has(u.id)} aria-label={`Tick ${u.unitTitle}`}
                 onChange={(e) => tick(i, !!(e.nativeEvent as MouseEvent).shiftKey)} />}
-              <span className="w-6 text-center text-xs font-semibold text-slate-500">{i + 1}</span>
+              {canEdit && units.length > 1
+                ? <input key={`n-${u.id}-${i}`} type="number" inputMode="numeric" min={1} max={units.length} defaultValue={i + 1} aria-label={`Number of ${u.unitTitle} (type a new number to move it)`}
+                    title="Type a new number and press Enter: the unit moves there and the others move down to make room"
+                    onFocus={(e) => e.target.select()} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } if (e.key === 'Escape') { e.currentTarget.value = String(i + 1); e.currentTarget.blur(); } }}
+                    onBlur={(e) => placeTyped(u, i, e.currentTarget)}
+                    className="h-7 w-12 rounded-md border border-slate-200 bg-slate-50 px-1 text-center text-xs font-semibold text-slate-700 [appearance:textfield] hover:border-violet-300 focus:border-violet-500 focus:bg-white focus:outline-none [&::-webkit-inner-spin-button]:appearance-none" />
+                : <span className="w-6 text-center text-xs font-semibold text-slate-500">{i + 1}</span>}
               {canEdit ? <input key={u.unitTitle} defaultValue={u.unitTitle} aria-label="Unit name" maxLength={120} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== u.unitTitle) patch(u.id, { unitTitle: v }); }}
                 className="min-w-[10rem] flex-1 rounded-md border border-transparent px-2 py-1 font-medium hover:border-slate-200 focus:border-violet-400 focus:outline-none" />
                 : <span className="flex-1 font-medium">{u.unitTitle}</span>}
