@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat and assistant mockup</title>
+<style>
+:root{--ink:#1e293b;--muted:#64748b;--line:#e2e8f0;--bg:#f5f6fb;--card:#fff;--brand:#5b3df5;--brand2:#7c3aed;--soft:#eef0ff;--ok:#059669;--bad:#dc2626}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+button{font:inherit;cursor:pointer}
+.app{display:flex;min-height:100vh}
+.side{width:230px;background:linear-gradient(180deg,#2b1f7a,#5b2a86);color:#fff;padding:18px 12px;flex-shrink:0}
+.logo{display:flex;gap:10px;align-items:center;font-weight:800;font-size:17px;margin-bottom:18px}
+.logo i{width:36px;height:36px;border-radius:10px;background:#fff;display:grid;place-items:center;font-style:normal}
+.nav a{display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:10px;color:#e9e5ff;text-decoration:none;font-weight:600}
+.nav a.on{background:rgba(255,255,255,.16)}
+.nav span{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:rgba(255,255,255,.14);font-size:14px}
+main{flex:1;padding:22px 28px;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.roles{display:flex;gap:6px;background:#fff;padding:5px;border-radius:999px;box-shadow:0 1px 3px #0001}
+.roles button{border:0;background:none;padding:7px 14px;border-radius:999px;font-weight:700;color:var(--muted)}
+.roles button.on{background:var(--brand);color:#fff}
+h1{margin:18px 0 4px;font-size:26px}
+.sub{color:var(--muted);margin:0 0 18px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.card{background:#fff;border-radius:16px;padding:16px;box-shadow:0 1px 3px #0001}
+.cards .card b{display:block;font-size:24px}
+.rules{margin-top:18px}
+.rules table{width:100%;min-width:560px;border-collapse:collapse;font-size:13px}
+.rules td,.rules th{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.rules th{color:var(--muted);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.03em}
+.yes{color:var(--ok);font-weight:700}.no{color:var(--bad);font-weight:700}
+
+/* floating side buttons */
+.dock{position:fixed;right:18px;bottom:24px;display:flex;flex-direction:column;gap:12px;z-index:30}
+.fab{width:58px;height:58px;border-radius:50%;border:0;color:#fff;font-size:24px;box-shadow:0 8px 20px #3b1fa344;position:relative;display:grid;place-items:center}
+.fab.chat{background:linear-gradient(135deg,#5b3df5,#7c3aed)}
+.fab.ai{background:linear-gradient(135deg,#f59e0b,#ec4899)}
+.fab .badge{position:absolute;top:-3px;right:-3px;background:#ef4444;color:#fff;font-size:11px;font-weight:800;min-width:20px;height:20px;border-radius:10px;display:grid;place-items:center;border:2px solid #fff}
+.fab .tip{position:absolute;right:68px;background:#1e293b;color:#fff;font-size:12px;font-weight:700;padding:4px 9px;border-radius:7px;white-space:nowrap;opacity:0;transition:.15s;pointer-events:none}
+.fab:hover .tip{opacity:1}
+
+/* panels */
+.panel{position:fixed;right:90px;bottom:24px;width:380px;height:600px;max-height:calc(100vh - 48px);background:#fff;border-radius:20px;box-shadow:0 20px 50px #1e1b4b33;display:none;flex-direction:column;overflow:hidden;z-index:40}
+.panel.open{display:flex}
+.ph{padding:14px 16px;display:flex;align-items:center;gap:10px;color:#fff}
+.ph.chat{background:linear-gradient(135deg,#5b3df5,#7c3aed)}
+.ph.ai{background:linear-gradient(135deg,#f59e0b,#ec4899)}
+.ph h3{margin:0;font-size:16px;flex:1}
+.ph button{border:0;background:rgba(255,255,255,.2);color:#fff;width:30px;height:30px;border-radius:9px}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;background:none;padding:10px;font-weight:700;color:var(--muted);border-bottom:2px solid transparent}
+.tabs button.on{color:var(--brand);border-color:var(--brand)}
+.body{flex:1;overflow:auto}
+.search{margin:10px 12px;display:flex;background:var(--soft);border-radius:10px;padding:8px 10px;gap:6px;color:var(--muted)}
+.search input{border:0;background:none;outline:0;flex:1;font:inherit}
+.row{display:flex;gap:10px;align-items:center;padding:10px 14px;cursor:pointer;border-bottom:1px solid #f1f5f9}
+.row:hover{background:#faf9ff}
+.av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;flex-shrink:0;font-size:15px}
+.row .t{flex:1;min-width:0}
+.row .n{font-weight:700;display:flex;gap:6px;align-items:center}
+.row .m{color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{font-size:10.5px;font-weight:800;padding:1px 7px;border-radius:999px;background:var(--soft);color:var(--brand)}
+.tag.blocked{background:#fee2e2;color:var(--bad)}
+.unread{background:var(--brand);color:#fff;font-size:11px;font-weight:800;border-radius:9px;min-width:18px;height:18px;display:grid;place-items:center;padding:0 5px}
+.time{font-size:11px;color:var(--muted)}
+.section{font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;padding:10px 14px 4px;letter-spacing:.04em}
+.note{font-size:12px;color:var(--muted);background:#f8fafc;margin:10px 12px;padding:9px 11px;border-radius:10px}
+.btn{border:0;border-radius:10px;padding:9px 14px;font-weight:700;background:var(--brand);color:#fff}
+.btn.light{background:var(--soft);color:var(--brand)}
+.btn.red{background:#fee2e2;color:var(--bad)}
+
+/* conversation */
+.conv{display:none;flex-direction:column;flex:1;min-height:0}
+.conv.open{display:flex}
+.ch{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.ch .back{border:0;background:var(--soft);color:var(--brand);width:30px;height:30px;border-radius:9px}
+.ch .t{flex:1}
+.ch .n{font-weight:800}
+.ch .s{font-size:12px;color:var(--muted)}
+.menu{position:relative}
+.menu>button{border:0;background:none;font-size:20px;width:30px;height:30px;border-radius:9px;color:var(--muted)}
+.dd{position:absolute;right:0;top:34px;background:#fff;border-radius:12px;box-shadow:0 10px 30px #0002;width:190px;display:none;z-index:5;overflow:hidden}
+.dd.open{display:block}
+.dd button{display:block;width:100%;text-align:left;border:0;background:none;padding:10px 14px;font-weight:600}
+.dd button:hover{background:#f8fafc}
+.dd .danger{color:var(--bad)}
+.msgs{flex:1;overflow:auto;padding:14px;background:#faf9ff;display:flex;flex-direction:column;gap:8px}
+.b{max-width:78%;padding:8px 12px;border-radius:14px;background:#fff;box-shadow:0 1px 2px #0001}
+.b.me{align-self:flex-end;background:var(--brand);color:#fff;border-bottom-right-radius:4px}
+.b.them{border-bottom-left-radius:4px}
+.b small{display:block;font-size:10.5px;opacity:.7;margin-top:2px}
+.b .who{font-size:11.5px;font-weight:800;color:var(--brand2);display:block}
+.day{align-self:center;font-size:11px;color:var(--muted);background:#fff;padding:2px 10px;border-radius:999px}
+.compose{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line);align-items:center}
+.compose input{flex:1;border:1px solid var(--line);border-radius:999px;padding:9px 14px;font:inherit;outline:0}
+.compose button{border:0;width:38px;height:38px;border-radius:50%;background:var(--brand);color:#fff;font-size:16px}
+.compose .mic{background:var(--soft);color:var(--brand)}
+.blockbar{padding:14px;text-align:center;border-top:1px solid var(--line);background:#fff7f7;color:var(--bad);font-weight:600}
+.blockbar button{margin-top:8px}
+
+/* modal */
+.modal{position:absolute;inset:0;background:#0f172a66;display:none;align-items:flex-end;z-index:10}
+.modal.open{display:flex}
+.sheet{background:#fff;width:100%;border-radius:18px 18px 0 0;padding:16px;max-height:90%;overflow:auto}
+.sheet h4{margin:0 0 4px;font-size:16px}
+.sheet p{margin:0 0 12px;color:var(--muted);font-size:13px}
+.field{width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit;margin-bottom:10px}
+.pick{display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid #f1f5f9}
+.pick input{width:18px;height:18px;accent-color:var(--brand)}
+.pick .av{width:30px;height:30px;font-size:12px}
+.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+
+/* assistant */
+.ai-msgs{flex:1;overflow:auto;padding:14px;background:#fffaf5;display:flex;flex-direction:column;gap:10px}
+.ai-b{max-width:88%;padding:10px 12px;border-radius:14px;background:#fff;box-shadow:0 1px 2px #0001}
+.ai-b.me{align-self:flex-end;background:#f59e0b;color:#fff}
+.go{display:flex;align-items:center;gap:10px;margin-top:8px;padding:9px 11px;border-radius:11px;background:#fff7ed;border:1px solid #fed7aa;text-decoration:none;color:var(--ink)}
+.go span{font-size:18px}
+.go b{display:block;font-size:13px}
+.go small{color:var(--muted);font-size:12px}
+.go em{margin-left:auto;white-space:nowrap;font-style:normal;font-weight:800;color:#ea580c}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 10px;background:#fffaf5}
+.chips button{border:1px solid #fed7aa;background:#fff;color:#c2410c;border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700}
+.compose.ai button{background:#f59e0b}
+.toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:#1e293b;color:#fff;padding:9px 16px;border-radius:10px;font-weight:700;display:none;z-index:60}
+@media (max-width:760px){
+  .side{display:none} main{padding:16px}
+  .panel{right:0;left:0;bottom:0;width:auto;height:88vh;border-radius:20px 20px 0 0}
+  .dock{right:12px;bottom:16px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="logo"><i>📘</i>Knowledge Gate</div>
+    <nav class="nav" id="nav"></nav>
+  </aside>
+  <main>
+    <div class="top">
+      <div><b>Mockup</b> · <span style="color:var(--muted)">see it as:</span></div>
+      <div class="roles" id="roles"></div>
+    </div>
+    <h1 id="hello">Dashboard</h1>
+    <p class="sub">The 💬 Chat and ✨ Assistant buttons stay at the side of every page. Press them to try.</p>
+    <div class="cards" id="cards"></div>
+    <div class="card rules">
+      <h3 style="margin:0 0 8px">Who can message whom</h3>
+      <div style="overflow-x:auto"><table>
+        <tr><th>From ↓ / To →</th><th>Principal / admin</th><th>Teachers</th><th>Students</th><th>Parents</th><th>Groups</th></tr>
+        <tr><td><b>Principal / admin</b></td><td>—</td><td class="yes">✓ everyone</td><td class="yes">✓ everyone</td><td class="yes">✓ everyone</td><td class="yes">✓ can make</td></tr>
+        <tr><td><b>Teacher</b></td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓ own classes</td><td class="yes">✓ own classes</td><td class="yes">✓ can make</td></tr>
+        <tr><td><b>Student</b></td><td class="no">✗</td><td class="yes">✓ own teachers only</td><td class="no">✗</td><td class="no">✗</td><td>only if a teacher adds them</td></tr>
+        <tr><td><b>Parent</b></td><td class="yes">✓</td><td class="yes">✓ child’s teachers</td><td class="no">✗</td><td class="no">✗</td><td>only if added</td></tr>
+      </table></div>
+      <p class="sub" style="margin:10px 0 0">In a group, members see only each other’s <b>names</b> — no phone, e-mail or login ID. Anyone can <b>block</b> a person; the principal can always reach everyone.</p>
+    </div>
+  </main>
+</div>
+
+<div class="dock">
+  <button class="fab ai" id="fabAi" aria-label="Assistant">✨<span class="tip">Assistant</span></button>
+  <button class="fab chat" id="fabChat" aria-label="Chat">💬<span class="badge" id="badge">3</span><span class="tip">Chat</span></button>
+</div>
+
+<!-- chat panel -->
+<section class="panel" id="chat">
+  <div class="ph chat"><span style="font-size:20px">💬</span><h3>Chat</h3><button id="closeChat" aria-label="Close">✕</button></div>
+  <div id="listView" style="display:flex;flex-direction:column;flex:1;min-height:0">
+    <div class="tabs" id="tabs"></div>
+    <div class="search">🔎<input id="q" placeholder="Search a name"></div>
+    <div class="body" id="list"></div>
+  </div>
+  <div class="conv" id="conv">
+    <div class="ch">
+      <button class="back" id="back">←</button>
+      <div class="av" id="cav"></div>
+      <div class="t"><div class="n" id="cname"></div><div class="s" id="csub"></div></div>
+      <div class="menu"><button id="more">⋮</button>
+        <div class="dd" id="dd"></div>
+      </div>
+    </div>
+    <div class="msgs" id="msgs"></div>
+    <div id="foot"></div>
+  </div>
+  <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
+</section>
+
+<!-- assistant panel -->
+<section class="panel" id="ai">
+  <div class="ph ai"><span style="font-size:20px">✨</span><h3>Assistant</h3><button id="closeAi" aria-label="Close">✕</button></div>
+  <div class="ai-msgs" id="aiMsgs"></div>
+  <div class="chips" id="chips"></div>
+  <div class="compose ai"><input id="aiIn" placeholder="Ask anything… e.g. how do I mark attendance?"><button id="aiSend">➤</button></div>
+</section>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const COL = ['#6366f1','#ec4899','#f59e0b','#10b981','#0ea5e9','#8b5cf6','#ef4444','#14b8a6'];
+const ini = (n) => n.replace(/^(Mr|Mrs|Ms|Miss)\.? /,'').split(' ').map((w) => w[0]).slice(0,2).join('');
+const av = (n, i) => `<div class="av" style="background:${COL[i % COL.length]}">${ini(n)}</div>`;
+
+const PEOPLE = {
+  principal: { name: 'Mr. Imran Qureshi', kind: 'Principal' },
+  t1: { name: 'Ms. Sana Javed', kind: 'Class teacher · KG-A' },
+  t2: { name: 'Mr. Ali Raza', kind: 'Maths teacher' },
+  t3: { name: 'Mrs. Hina Aslam', kind: 'Teacher · Class 2' },
+  s1: { name: 'Ayesha Khan', kind: 'Student · KG-A' },
+  s2: { name: 'Bilal Ahmed', kind: 'Student · KG-A' },
+  s3: { name: 'Chen Wei', kind: 'Student · KG-A' },
+  s4: { name: 'Dua Fatima', kind: 'Student · KG-A' },
+  s5: { name: 'Hamza Ali', kind: 'Student · KG-A' },
+  p1: { name: 'Mrs. Nadia Khan', kind: 'Parent of Ayesha' },
+  p2: { name: 'Mr. Tariq Ahmed', kind: 'Parent of Bilal' },
+};
+const ROLES = {
+  principal: { label: 'Principal', me: 'principal', can: ['t1','t2','t3','s1','s2','s3','s4','s5','p1','p2'], groups: true },
+  teacher: { label: 'Teacher', me: 't1', can: ['principal','t2','t3','s1','s2','s3','s4','s5','p1','p2'], groups: true },
+  student: { label: 'Student', me: 's1', can: ['t1','t2'], groups: false },
+  parent: { label: 'Parent', me: 'p1', can: ['principal','t1','t2'], groups: false },
+};
+const NAV = {
+  principal: [['🏠','Dashboard'],['👩‍🏫','Teachers'],['🧒','Students'],['📅','Attendance'],['📝','Exams'],['📣','Notices']],
+  teacher: [['🏠','Dashboard'],['📚','My books'],['📝','Assessments'],['📅','Attendance'],['🎮','Games'],['📊','Insights']],
+  student: [['🏠','Home'],['📚','My books'],['🧩','Homework'],['🎮','Games'],['🏆','My stars']],
+  parent: [['🏠','Home'],['🧒','My child'],['📅','Attendance'],['📝','Results'],['🗓️','Timetable']],
+};
+const CARDS = {
+  principal: [['Students','214'],['Teachers','12'],['Present today','96%'],['New messages','3']],
+  teacher: [['My classes','2'],['Homework to mark','6'],['Present today','18 / 19'],['New messages','3']],
+  student: [['Stars','48 ⭐'],['Homework to do','2'],['Games played','31'],['New messages','1']],
+  parent: [['Attendance','95%'],['Homework sent','37 / 40'],['Last result','B · Very good'],['New messages','1']],
+};
+
+// conversations per role: [id, kind, who / group, messages, unread, time]
+function seed(role) {
+  const me = ROLES[role].me;
+  const c = [];
+  const add = (who, msgs, unread, time) => c.push({ id: 'c' + c.length, who, msgs, unread, time, blocked: false });
+  if (role === 'principal') {
+    add('t1', [['t1','Sir, the KG-A results are ready for your check.'],[me,'Thank you, I will look today.']], 0, '10:20');
+    add('p2', [['p2','Assalam o alaikum, can I meet you about the bus timing?']], 1, '09:05');
+    add('s3', [['s3','Thank you for the prize, Sir! 🏆']], 1, 'Yesterday');
+  } else if (role === 'teacher') {
+    add('s2', [['s2','Miss, I did not understand question 3 of the homework.'],[me,'Look at page 12, the picture of the cow will help you 🙂'],['s2','Got it, thank you Miss!']], 1, '11:42');
+    add('p1', [['p1','Ayesha was not well yesterday, she will send the homework today.']], 1, '08:15');
+    add('principal', [['principal','Please send the KG-A results by Friday.'],[me,'Yes Sir, they are ready.']], 0, 'Mon');
+  } else if (role === 'student') {
+    add('t1', [[me,'Miss, I finished my puzzle! 🧩'],['t1','Well done Ayesha! You got 3 stars ⭐⭐⭐']], 1, '12:01');
+    add('t2', [['t2','Remember to bring your number cards tomorrow.']], 0, 'Tue');
+  } else {
+    add('t1', [[me,'Ayesha was not well yesterday, she will send the homework today.'],['t1','No problem, I hope she feels better soon.']], 1, '08:40');
+  }
+  return c;
+}
+const GROUPS0 = () => [
+  { id: 'g1', name: 'KG-A Reading club 📚', members: ['s1','s2','s3','s4'], owner: 't1', msgs: [['t1','Today we read “The Hungry Goat”. Who liked it?'],['s3','Me! The goat was funny 🐐'],['s1','I liked the duck 🦆']], unread: 1, time: '12:10' },
+  { id: 'g2', name: 'KG-A Parents', members: ['p1','p2'], owner: 't1', msgs: [['t1','Sports day is on Friday. Please send the children in house colours.']], unread: 0, time: 'Mon' },
+];
+
+let role = 'teacher', convs = seed(role), groups = GROUPS0(), tab = 'chats', open = null, blocked = new Set();
+
+function render() {
+  $('roles').innerHTML = Object.entries(ROLES).map(([k, r]) => `<button class="${k === role ? 'on' : ''}" data-r="${k}">${r.label}</button>`).join('');
+  $('nav').innerHTML = NAV[role].map(([i, n], j) => `<a class="${j ? '' : 'on'}" href="#"><span>${i}</span>${n}</a>`).join('');
+  $('cards').innerHTML = CARDS[role].map(([a, b]) => `<div class="card"><span style="color:var(--muted)">${a}</span><b>${b}</b></div>`).join('');
+  $('hello').textContent = `Dashboard · ${ROLES[role].label}`;
+  const myGroups = groups.filter((g) => g.owner === ROLES[role].me || g.members.includes(ROLES[role].me));
+  const unread = convs.reduce((n, c) => n + c.unread, 0) + myGroups.reduce((n, g) => n + g.unread, 0);
+  $('badge').textContent = unread; $('badge').style.display = unread ? 'grid' : 'none';
+  const tabs = [['chats','Chats'], ...(ROLES[role].groups || myGroups.length ? [['groups','Groups']] : []), ['new','+ New']];
+  if (!tabs.some(([k]) => k === tab)) tab = 'chats';
+  $('tabs').innerHTML = tabs.map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-t="${k}">${n}</button>`).join('');
+  const q = $('q').value.toLowerCase();
+  let h = '';
+  if (tab === 'chats') {
+    const list = convs.filter((c) => PEOPLE[c.who].name.toLowerCase().includes(q));
+    h = list.map((c, i) => `<div class="row" data-c="${c.id}">${av(PEOPLE[c.who].name, i)}<div class="t"><div class="n">${PEOPLE[c.who].name} ${blocked.has(c.who) ? '<span class="tag blocked">Blocked</span>' : ''}</div><div class="m">${c.msgs[c.msgs.length - 1][1]}</div></div><div style="text-align:right"><div class="time">${c.time}</div>${c.unread ? `<div class="unread" style="margin:3px 0 0 auto">${c.unread}</div>` : ''}</div></div>`).join('') || '<div class="note">No chats yet. Press “+ New”.</div>';
+    if (role === 'student') h += `<div class="note">🛡️ You can message your own teachers. Your school can see these chats to keep everyone safe.</div>`;
+  } else if (tab === 'groups') {
+    h = myGroups.map((g, i) => `<div class="row" data-g="${g.id}"><div class="av" style="background:${COL[(i + 3) % 8]}">👥</div><div class="t"><div class="n">${g.name}</div><div class="m">${g.members.length + 1} members · ${PEOPLE[g.msgs[g.msgs.length - 1][0]].name.split(' ').slice(-2).join(' ')}: ${g.msgs[g.msgs.length - 1][1]}</div></div><div style="text-align:right"><div class="time">${g.time}</div>${g.unread ? `<div class="unread" style="margin:3px 0 0 auto">${g.unread}</div>` : ''}</div></div>`).join('');
+    if (ROLES[role].groups) h += `<div style="padding:12px"><button class="btn" id="newGroup" style="width:100%">👥 Make a group</button></div><div class="note">Group members see only each other’s names — no phone, e-mail or login ID.</div>`;
+  } else {
+    const can = ROLES[role].can.filter((k) => PEOPLE[k].name.toLowerCase().includes(q));
+    const by = { Principal: [], Teachers: [], Students: [], Parents: [] };
+    for (const k of can) by[k === 'principal' ? 'Principal' : k[0] === 't' ? 'Teachers' : k[0] === 's' ? 'Students' : 'Parents'].push(k);
+    h = Object.entries(by).filter(([, v]) => v.length).map(([s, v]) => `<div class="section">${s}</div>` + v.map((k, i) => `<div class="row" data-p="${k}">${av(PEOPLE[k].name, i + s.length)}<div class="t"><div class="n">${PEOPLE[k].name}</div><div class="m">${PEOPLE[k].kind}</div></div><span class="tag">Message</span></div>`).join('')).join('');
+    h = `<div class="note">${{ principal: 'You can message everyone in the school.', teacher: 'You can message the principal, other teachers, and the students and parents of your classes.', student: 'You can message your own teachers.', parent: 'You can message the principal and your child’s teachers.' }[role]}</div>` + h;
+  }
+  $('list').innerHTML = h;
+}
+
+function openConv(c, isGroup) {
+  open = { c, isGroup }; c.unread = 0;
+  $('listView').style.display = 'none'; $('conv').classList.add('open');
+  const me = ROLES[role].me;
+  if (isGroup) {
+    $('cav').outerHTML = `<div class="av" id="cav" style="background:#0ea5e9">👥</div>`;
+    $('cname').textContent = c.name; $('csub').textContent = [c.owner, ...c.members].map((k) => PEOPLE[k].name).join(', ');
+  } else {
+    $('cav').outerHTML = av(PEOPLE[c.who].name, 1).replace('class="av"', 'class="av" id="cav"');
+    $('cname').textContent = PEOPLE[c.who].name; $('csub').textContent = PEOPLE[c.who].kind;
+  }
+  const canBlock = !isGroup && c.who !== 'principal';
+  $('dd').innerHTML = isGroup
+    ? `<button data-a="members">👥 Members (names only)</button>${c.owner === me ? '<button data-a="addm">➕ Add members</button><button data-a="mute">🔕 Only I can write</button>' : '<button data-a="leave" class="danger">🚪 Leave group</button>'}`
+    : `<button data-a="mute">🔕 Mute</button>${canBlock ? `<button data-a="block" class="danger">${blocked.has(c.who) ? '✅ Unblock' : '⛔ Block'}</button>` : ''}<button data-a="report" class="danger">🚩 Report to principal</button>`;
+  drawMsgs();
+}
+function drawMsgs() {
+  const { c, isGroup } = open; const me = ROLES[role].me;
+  $('msgs').innerHTML = '<span class="day">Today</span>' + c.msgs.map(([who, t], i) => `<div class="b ${who === me ? 'me' : 'them'}">${isGroup && who !== me ? `<span class="who">${PEOPLE[who].name}</span>` : ''}${t}<small>${['8:15','8:20','9:02','11:42','12:01'][i % 5]}${who === me ? ' ✓✓' : ''}</small></div>`).join('');
+  $('msgs').scrollTop = 1e6;
+  if (!isGroup && blocked.has(c.who)) $('foot').innerHTML = `<div class="blockbar">⛔ You blocked ${PEOPLE[c.who].name}. They cannot message you.<br><button class="btn light" id="unblock">Unblock</button></div>`;
+  else $('foot').innerHTML = `<div class="compose"><button class="mic" title="Voice message">🎤</button><input id="say" placeholder="Write a message…"><button id="send">➤</button></div>`;
+}
+function closeConv() { open = null; $('conv').classList.remove('open'); $('listView').style.display = 'flex'; $('dd').classList.remove('open'); render(); }
+function toast(t) { $('toast').textContent = t; $('toast').style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => ($('toast').style.display = 'none'), 1800); }
+function sheet(html) { $('sheet').innerHTML = html; $('modal').classList.add('open'); }
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-r],[data-t],[data-c],[data-g],[data-p],[data-a],#newGroup,#unblock,#send,#back,#more,#fabChat,#fabAi,#closeChat,#closeAi,#mkGroup,#cancel,#doBlock,#aiSend,[data-chip]');
+  if (!t) { if (!e.target.closest('.menu')) $('dd').classList.remove('open'); return; }
+  if (t.dataset.r) { role = t.dataset.r; convs = seed(role); groups = GROUPS0(); blocked = new Set(); tab = 'chats'; closeConv(); aiReset(); }
+  else if (t.dataset.t) { tab = t.dataset.t; render(); }
+  else if (t.dataset.c) openConv(convs.find((c) => c.id === t.dataset.c), false);
+  else if (t.dataset.g) openConv(groups.find((g) => g.id === t.dataset.g), true);
+  else if (t.dataset.p) { let c = convs.find((x) => x.who === t.dataset.p); if (!c) { c = { id: 'c' + Date.now(), who: t.dataset.p, msgs: [], unread: 0, time: 'now' }; convs.unshift(c); } openConv(c, false); }
+  else if (t.id === 'fabChat') { $('ai').classList.remove('open'); $('chat').classList.toggle('open'); render(); }
+  else if (t.id === 'fabAi') { $('chat').classList.remove('open'); $('ai').classList.toggle('open'); $('aiIn').focus(); }
+  else if (t.id === 'closeChat') $('chat').classList.remove('open');
+  else if (t.id === 'closeAi') $('ai').classList.remove('open');
+  else if (t.id === 'back') closeConv();
+  else if (t.id === 'more') $('dd').classList.toggle('open');
+  else if (t.id === 'send') { const v = $('say').value.trim(); if (v) { open.c.msgs.push([ROLES[role].me, v]); open.c.time = 'now'; drawMsgs(); } }
+  else if (t.id === 'unblock') { blocked.delete(open.c.who); toast('Unblocked'); openConv(open.c, false); }
+  else if (t.id === 'newGroup') {
+    const kids = ROLES[role].can.filter((k) => k[0] === 's' || k[0] === 'p');
+    sheet(`<h4>👥 Make a group</h4><p>Members see only each other’s names.</p><input class="field" id="gname" placeholder="Group name, e.g. Maths helpers" value="Maths helpers ➕"><div class="section" style="padding-left:0">Choose members</div>` +
+      kids.map((k, i) => `<label class="pick"><input type="checkbox" value="${k}" ${i < 3 ? 'checked' : ''}>${av(PEOPLE[k].name, i)}<span><b>${PEOPLE[k].name}</b></span></label>`).join('') +
+      `<label class="pick" style="border:0"><input type="checkbox" id="onlyMe"> Only I can write (like a notice board)</label><div class="actions"><button class="btn light" id="cancel">Cancel</button><button class="btn" id="mkGroup">Make group</button></div>`);
+  }
+  else if (t.id === 'mkGroup') {
+    const m = [...$('sheet').querySelectorAll('input[type=checkbox][value]:checked')].map((x) => x.value);
+    groups.unshift({ id: 'g' + Date.now(), name: $('gname').value || 'New group', members: m, owner: ROLES[role].me, msgs: [[ROLES[role].me, 'Welcome to the group! 👋']], unread: 0, time: 'now' });
+    $('modal').classList.remove('open'); tab = 'groups'; render(); toast('Group made');
+  }
+  else if (t.id === 'cancel') $('modal').classList.remove('open');
+  else if (t.dataset.a) {
+    $('dd').classList.remove('open'); const a = t.dataset.a;
+    if (a === 'block') {
+      if (blocked.has(open.c.who)) { blocked.delete(open.c.who); toast('Unblocked'); openConv(open.c, false); }
+      else sheet(`<h4>⛔ Block ${PEOPLE[open.c.who].name}?</h4><p>They will not be able to message you, and you will not see new messages from them. They are not told. You can unblock them at any time. The principal can see that you blocked them.</p><div class="actions"><button class="btn light" id="cancel">Cancel</button><button class="btn red" id="doBlock">Block</button></div>`);
+    }
+    else if (a === 'members') sheet(`<h4>👥 Members</h4><p>Only names are shown.</p>` + [open.c.owner, ...open.c.members].map((k, i) => `<div class="pick">${av(PEOPLE[k].name, i)}<b>${PEOPLE[k].name}</b>${k === open.c.owner ? ' <span class="tag">Group owner</span>' : ''}</div>`).join('') + `<div class="actions"><button class="btn light" id="cancel">Close</button></div>`);
+    else toast({ mute: 'Muted', report: 'Sent to the principal', leave: 'You left the group', addm: 'Choose members to add' }[a]);
+  }
+  else if (t.id === 'doBlock') { blocked.add(open.c.who); $('modal').classList.remove('open'); toast('Blocked'); openConv(open.c, false); }
+  else if (t.id === 'aiSend') ask($('aiIn').value);
+  else if (t.dataset.chip) ask(t.dataset.chip);
+});
+$('q').addEventListener('input', render);
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'say') $('send').click(); if (e.key === 'Enter' && e.target.id === 'aiIn') ask(e.target.value); });
+
+// ---------- assistant: answers with where to go ----------
+const HELP = [
+  { k: /attend|haazri|hazri|absent|present|हाज़िरी|حاضری/i, roles: { teacher: ['📅','Attendance','Mark the register for today: P, A, L or E for each child.','/teacher/attendance'], principal: ['📅','Attendance','See every class’s attendance and who is absent today.','/school/attendance'], parent: ['📅','Attendance','Your child’s attendance, day by day.','/parent/attendance'], student: ['📅','My attendance','See the days you came to school.','/learn'] }, say: 'Attendance is here:' },
+  { k: /homework|home work|ghar ka kaam|होमवर्क/i, roles: { teacher: ['📝','Assessments → New homework','Make homework from your book; children answer online.','/teacher/assessments'], student: ['🧩','Homework','Your homework to do, and the ones already marked.','/learn/homework'], parent: ['🧩','Homework','What your child has to do and the marks.','/parent'], principal: ['📊','Insights','Who sends homework and who does not, by class.','/school/insights'] }, say: 'For homework go here:' },
+  { k: /result|marks|exam|test|grade|report card|नतीजा|رزلٹ/i, roles: { teacher: ['📝','Exams','Add an exam, enter marks or upload the marks sheet.','/teacher/exams'], principal: ['🎓','Grading','Result formulas and report cards for each class.','/school/grading'], parent: ['📝','Results','Exam marks and term results of your child.','/parent'], student: ['🏆','My results','Your marks and stars.','/learn'] }, say: 'Results and marks:' },
+  { k: /game|puzzle|khel|खेल/i, roles: { teacher: ['🎮','Games','Give a game to your class and see the scores.','/teacher/games'], student: ['🎮','Games','Play the games your teacher gave you.','/learn/games'], principal: ['🎮','Games','Games made in your school.','/school'], parent: ['🎮','Games','Games your child played.','/parent'] }, say: 'Games are here:' },
+  { k: /password|login|sign in|पासवर्ड/i, roles: { teacher: ['🔑','My profile → Password','Change your own password.','/profile'], principal: ['👥','Students / Teachers → New passwords','Make new passwords and print login cards.','/school/students'], student: ['🔑','Ask your teacher','Your teacher can give you a new password.','#'], parent: ['🔑','My profile → Password','Change your password.','/profile'] }, say: 'About passwords:' },
+  { k: /book|kitab|किताब|page/i, roles: { teacher: ['📚','My books','Open your books, show them on the whiteboard.','/teacher/books'], student: ['📚','My books','Open your books and read.','/learn'], principal: ['🔐','Licences','Which books the school has and who uses them.','/school/licences'], parent: ['📚','My child → Books','The books of your child.','/parent'] }, say: 'Books:' },
+  { k: /message|chat|block|group|baat|संदेश/i, roles: {}, say: 'Use the 💬 Chat button just below me. In a chat, press ⋮ to block someone; teachers make groups in the Groups tab.' },
+  { k: /timetable|time table|period|टाइमटेबल/i, roles: { teacher: ['🗓️','Timetable','Your periods this week.','/teacher/timetable'], principal: ['🗓️','Timetable','Bell times and class timetables.','/school/timetable'], student: ['🗓️','Timetable','Your lessons today.','/learn'], parent: ['🗓️','Timetable','Your child’s lessons.','/parent'] }, say: 'Timetable:' },
+];
+const CHIPS = { teacher: ['How do I mark attendance?','Give homework','Enter exam marks','Make a chat group'], principal: ['Who is absent today?','Report cards','New passwords for students','Block someone'], student: ['Where is my homework?','Play a game','My results'], parent: ['My child’s attendance','Exam results','Message the teacher'] };
+function aiReset() {
+  $('aiMsgs').innerHTML = `<div class="ai-b">👋 Hi! I am your helper. Ask me anything about Knowledge Gate and I will show you where to find it.</div>`;
+  $('chips').innerHTML = CHIPS[role].map((c) => `<button data-chip="${c}">${c}</button>`).join('');
+}
+function ask(q) {
+  q = (q || '').trim(); if (!q) return; $('aiIn').value = '';
+  $('aiMsgs').insertAdjacentHTML('beforeend', `<div class="ai-b me">${q.replace(/</g,'&lt;')}</div><div class="ai-b" id="typing">…</div>`);
+  $('aiMsgs').scrollTop = 1e6;
+  setTimeout(() => {
+    $('typing').remove();
+    const hits = HELP.filter((h) => h.k.test(q));
+    let h;
+    if (!hits.length) h = `I am not sure yet. Try one of these, or write it in other words:<a class="go" href="#"><span>🔎</span><div><b>Search the help guides</b><small>Step-by-step guides for every page.</small></div><em>Open ›</em></a>`;
+    else h = hits.slice(0, 2).map((x) => { const r = x.roles[role]; return x.say + (r ? `<a class="go" href="#" title="${r[3]}"><span>${r[0]}</span><div><b>${r[1]}</b><small>${r[2]}</small></div><em>Go ›</em></a>` : ''); }).join('<br>');
+    $('aiMsgs').insertAdjacentHTML('beforeend', `<div class="ai-b">${h}</div>`); $('aiMsgs').scrollTop = 1e6;
+  }, 450);
+}
+aiReset(); render();
+</script>
+</body>
+</html>
