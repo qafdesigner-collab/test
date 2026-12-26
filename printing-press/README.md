@@ -58,11 +58,19 @@ Formulas and limits: `docs/ESTIMATION_FORMULAS.md`. The starting templates are e
 
 Details: [docs/WORKFLOWS_AND_PERMISSIONS.md](docs/WORKFLOWS_AND_PERMISSIONS.md).
 
+## Artwork, job cards and the shop floor
+
+1. Correct the examples under **Workflows** and **Quality checklists**, and enter speed and hours on each machine.
+2. On a job press **Make the job card**, check the steps and release it.
+3. Upload the artwork, check it and get the customer's yes. Printing cannot start before that.
+4. Workers open **Shop floor** on a phone, or scan the QR code on the job ticket, and type what they made. The job moves on by itself.
+5. **Production plan** shows each machine's days; report a broken machine under **Repairs** and the plan moves.
+
 ## Mockups, dies and planning
 
 - Mockups: PNG, JPG, WebP or PDF, up to 100 MB each. Settings can raise this to 150 MB.
 - Every die gets a number (`D-0001`). Entering a box size suggests existing dies within 1.5 cm per side; change that on the Dies page.
-- The plan takes the hours entered per stage and schedules the earliest due date first, one job at a time per stage.
+- For jobs without a job card, the plan takes the hours entered per stage and schedules the earliest due date first, one job at a time per stage.
   It warns about stock that has not arrived but does not delay the job for it.
 - Commission is a percentage of the invoice before VAT, fixed when the invoice is issued and taken back if it is cancelled.
 

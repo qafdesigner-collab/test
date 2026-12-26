@@ -5,8 +5,8 @@ Read this first in a new session, and update it at the end of each phase.
 - [x] **Phase 1: base**
 - [x] **Phase 2: templates, estimation, tooling** (built and tested; formulas still to be confirmed with real cost sheets)
 - [x] Phase 3: CRM, approvals, quotations, several jobs per order
-- [ ] Phase 4: design approval, workflows, job cards, scheduling, quality ← next
-- [ ] Phase 5: stock, purchasing, outsourcing, delivery
+- [x] Phase 4: artwork approval, workflows, job cards, scheduling, quality (step times are examples until the press enters its own)
+- [ ] Phase 5: stock, purchasing, outsourcing, delivery ← next
 - [ ] Phase 6: accounting, actual cost
 - [ ] Phase 7: HR, payroll, commission
 - [ ] Phase 8: portal, notifications, reports
@@ -54,6 +54,21 @@ invoice. In a browser: the new pages in English and Arabic, computer and phone w
 to quotation, online answer, production, change and repeat order using only buttons.
 Not verified: the online link over a real internet address, and the photo and place on a real phone.
 
+## Phase 4
+
+Built: artwork versions with checklist, customer answer by link or by staff, design queue; workflow builder with examples; job cards with release check,
+QR code and printed steps; shop floor page with start, count, pause and finish; good and rejected pieces with reasons; rework; holds; quality checklists;
+plan per job and per machine with holidays, urgent jobs and missing times; machine repairs and use.
+
+Left out on purpose: operator skills, notes drawn on the picture, virus scan of uploads, camera scanning inside the app (a phone camera opens the QR code;
+a USB scanner types into the box), repair cost in the accounts (6), packing and delivery papers (5), artwork answers inside the customer login (8).
+Jobs without a card are planned separately and take no machine time. A clock left running overnight counts those minutes.
+
+Verified: `npm test` passes all 81 tests. A copy of a Phase 3 database upgraded with its old data unchanged, and its jobs still open, change and invoice.
+In a browser: the new pages in English and Arabic, computer and phone width, no errors and nothing wider than the screen; one job from draft card to
+delivered using only buttons, including a broken machine that blocked the work; the QR code was read back and opened the right job.
+Not verified: a real phone camera, a USB scanner, a printer, and the step times of a real press.
+
 ## Decisions
 
 | Decision | Why |
@@ -61,6 +76,7 @@ Not verified: the online link over a real internet address, and the photo and pl
 | Keep Node.js and SQLite instead of Laravel and MySQL | The prompt says to preserve a working system. See ARCHITECTURE.md for when to change |
 | One company per database, branches inside it | Simplest safe start |
 | Branch limits cover jobs and invoices only | Stock and accounts per branch need Phases 5 and 6 |
+| A job card is optional unless Workflows says otherwise | Running jobs and small jobs keep working as before |
 | Migrations only add; the database is copied first | Safe to go back |
 
 ## Assumptions to confirm with the owner
@@ -81,9 +97,10 @@ Not verified: the online link over a real internet address, and the photo and pl
 2. Paper and board sizes with current prices, and foil, lamination, binding and supplier prices
 3. Two or three real cost sheets for each main product
 4. Sample die lines and bag and cup constructions
+5. Real setup time and speed of each step, and how many pieces quality looks at
 
 Then someone who knows the work checks each product template, corrects it and approves it.
 
-## Next: Phase 4
+## Next: Phase 5
 
-Design versions with internal and customer approval, workflows per product, job cards with QR codes, machine schedule and quality checks.
+Warehouses and reservations, purchase requests and orders with partial receipt, offcuts, outsourced work, packing and delivery notes.

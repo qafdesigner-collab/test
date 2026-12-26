@@ -5,28 +5,32 @@ import { stockOf } from './stock.js';
 import { receivables } from './parties.js';
 import { quoteStep } from './quotations.js';
 import { waitingFor, approvalCard } from './approvals.js';
+import { workStep } from './floor.js';
 import { dueList, taskCard, leadScope } from './crm.js';
 
 const keys = Object.keys(STAGES);
 // The stages a role works on; everyone else allowed to move jobs sees all of them.
 const FOCUS = { designer: ['design'], production: ['printing', 'finishing', 'ready'], die: ['finishing'] };
 
+// Without a job card, a person says that a stage is finished.
+function stageStep(u, o, go) {
+  if (!can(u, 'stage') || (FOCUS[u.role] && !FOCUS[u.role].includes(o.status))) return null;
+  if (o.status === 'design' && !o.mockups && can(u, 'mockups')) return { text: t('Add the mockup, then send the job to printing.'), label: t('Add mockup'), href: `${go}#tab-design`, then: { label: t('Skip and send to printing'), post: `${go}/status`, fields: { status: 'printing' } } };
+  const to = keys[keys.indexOf(o.status) + 1];
+  return { text: { design: t('Is the design finished?'), printing: t('Is the printing finished?'), finishing: t('Is the finishing done?'), ready: t('Has the customer received the job?') }[o.status],
+    label: { design: t('Yes, send to printing'), printing: t('Yes, send to finishing'), finishing: t('Yes, ready for delivery'), ready: t('Yes, delivered') }[o.status], post: `${go}/status`, fields: { status: to } };
+}
 /* The one thing to do next on a job, for this user. Returns null when it is someone else's turn.
-   price: what to do about the price (quoteStep), when it is not agreed yet. o needs: status, items (count), mockups (count), invoice (id), unpaid (thousandths). */
-export function nextStep(u, o, price) {
+   price: what to do about the price (quoteStep), when it is not agreed yet. work: what to do on the job card (workStep), given the step a job without one would show. o needs: status, items (count), mockups (count), invoice (id), unpaid (thousandths). */
+export function nextStep(u, o, price, work) {
   const go = `/orders/${o.id}`;
   if (o.status === 'quote') {
     if (!can(u, 'orders')) return null;
     return o.items ? price() : { text: t('What are we printing?'), label: t('Add an item'), href: go, pick: true };
   }
   if (o.changing && can(u, 'orders')) return price();
-  if (keys.includes(o.status) && o.status !== 'delivered') {
-    if (!can(u, 'stage') || (FOCUS[u.role] && !FOCUS[u.role].includes(o.status))) return null;
-    if (o.status === 'design' && !o.mockups && can(u, 'mockups')) return { text: t('Add the mockup, then send the job to printing.'), label: t('Add mockup'), href: `${go}#tab-design`, then: { label: t('Skip and send to printing'), post: `${go}/status`, fields: { status: 'printing' } } };
-    const to = keys[keys.indexOf(o.status) + 1];
-    return { text: { design: t('Is the design finished?'), printing: t('Is the printing finished?'), finishing: t('Is the finishing done?'), ready: t('Has the customer received the job?') }[o.status],
-      label: { design: t('Yes, send to printing'), printing: t('Yes, send to finishing'), finishing: t('Yes, ready for delivery'), ready: t('Yes, delivered') }[o.status], post: `${go}/status`, fields: { status: to } };
-  }
+  const making = ['design', 'printing', 'finishing'].includes(o.status);
+  if (making || o.status === 'ready') return making || o.held ? work(stageStep(u, o, go)) : stageStep(u, o, go);
   if (o.status === 'delivered' && can(u, 'billing')) {
     if (!o.invoice) return o.items ? { text: t('The job is delivered but not invoiced.'), label: t('Issue invoice'), post: `${go}/invoice`, confirm: t('Items cannot be changed after the invoice is issued. Continue?') } : null;
     if (o.unpaid > 0) return { text: t('The customer still has to pay.'), label: t('Record a payment'), href: `${go}#tab-money` };
@@ -39,12 +43,12 @@ export const jobFacts = `(SELECT COUNT(*) FROM items WHERE order_id=o.id) items,
   COALESCE((SELECT total FROM invoices WHERE order_id=o.id AND void_date IS NULL),0) - (SELECT COALESCE(SUM(CASE direction WHEN 'in' THEN amount ELSE -amount END),0) FROM payments WHERE order_id=o.id AND voided=0) unpaid`;
 
 export const TILES = [
-  ['/orders/new', 'New order', 'orders', 'plus'], ['/leads', 'Leads', 'crm', 'lead'], ['/quotations', 'Quotations', 'prices', 'money'], ['/orders', 'All jobs', '', 'jobs'], ['/plan', 'Production plan', 'plan', 'plan'], ['/customers', 'Customers', 'customers', 'people'], ['/dies', 'Dies', 'viewdies', 'die'],
+  ['/orders/new', 'New order', 'orders', 'plus'], ['/leads', 'Leads', 'crm', 'lead'], ['/quotations', 'Quotations', 'prices', 'money'], ['/orders', 'All jobs', '', 'jobs'], ['/floor', 'Shop floor', 'stage', 'floor'], ['/design', 'Design work', 'mockups', 'pen'], ['/plan', 'Production plan', 'plan', 'plan'], ['/customers', 'Customers', 'customers', 'people'], ['/dies', 'Dies', 'viewdies', 'die'],
   ['/stock', 'Stock', 'stock', 'stock'], ['/purchasing', 'Stock orders', 'purchase', 'truck'], ['/expenses', 'Expenses', 'billing', 'money'], ['/sales', 'Sales', 'team', 'chart'], ['/machines', 'Machines', 'plan', 'machine'], ['/reports', 'Reports', 'reports', 'chart'],
 ];
 const PATHS = {
   lead: 'M4 5h16l-6 8v6l-4 2v-8z', plus: 'M12 5v14M5 12h14', jobs: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5', plan: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5', people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6',
-  die: 'M8 3h8v5h5v8h-5v5H8v-5H3V8h5z', stock: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9', truck: 'M3 6h11v11H3zM14 10h4l3 3v4h-7zM7 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', money: 'M3 6h18v12H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', chart: 'M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-8', machine: 'M3 17h18v3H3zM5 17V9h14v8M8 9V5h8v4M8 13h8',
+  floor: 'M4 20V9l5 3V9l5 3V9l6 4v7zM8 16h2M14 16h2', pen: 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4', die: 'M8 3h8v5h5v8h-5v5H8v-5H3V8h5z', stock: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9', truck: 'M3 6h11v11H3zM14 10h4l3 3v4h-7zM7 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', money: 'M3 6h18v12H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', chart: 'M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-8', machine: 'M3 17h18v3H3zM5 17V9h14v8M8 9V5h8v4M8 13h8',
 };
 const icon = k => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[k]}"/></svg>`;
 
@@ -54,7 +58,7 @@ export function homeRoutes(app, db) {
     const all = db.all(`SELECT o.*, p.name customer, d.name designer, ${jobFacts} FROM orders o JOIN parties p ON p.id=o.customer_id LEFT JOIN users d ON d.id=o.designer_id
       WHERE status<>'cancelled' ${scope} AND (status<>'delivered' OR NOT EXISTS(SELECT 1 FROM invoices i WHERE i.order_id=o.id AND void_date IS NULL) OR ${can(u, 'billing') ? 'unpaid>0' : '0'}) ORDER BY due='', due, o.id`);
     const jobs = all.filter(o => keys.includes(o.status) && o.status !== 'delivered');
-    const tasks = all.map(o => ({ o, step: nextStep(u, o, () => quoteStep(db, req.s, o, req.today)) })).filter(x => x.step), late = o => o.due && o.due < req.today && o.status !== 'quote' && o.status !== 'delivered';
+    const tasks = all.map(o => ({ o, step: nextStep(u, o, () => quoteStep(db, req.s, o, req.today), simple => workStep(db, req, o, simple)) })).filter(x => x.step), late = o => o.due && o.due < req.today && o.status !== 'quote' && o.status !== 'delivered';
     const low = !can(u, 'stock') ? [] : stockOf(db).filter(m => m.active && m.qty <= m.min_qty && m.min_qty > 0), lateCount = jobs.filter(late).length;
     const arriving = can(u, 'purchase') ? db.all(`SELECT s.expected, s.qty, m.name, m.unit FROM stock_orders s JOIN materials m ON m.id=s.material_id WHERE s.status='open' AND s.expected<=? ORDER BY s.expected`, req.today) : [];
     const asked = waitingFor(db, u), follow = can(u, 'crm') ? dueList(db, req, 'mine', req.today) : [], toPrice = can(u, 'crm') && can(u, 'orders') ? db.all(`SELECT * FROM leads l WHERE stage='pricing' ${leadScope(u)} ORDER BY id`) : [];

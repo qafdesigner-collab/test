@@ -6,6 +6,7 @@ import { field, input, select, area, table, post, money, cash, badge, n, orderNo
 import { itemsOf, visible, setStatus, openWork, orderOf, addJob, seesPrices, soNo, quoteNo, paidOn, activeInvoice, totalOf } from './jobs.js';
 import { ruleOf, asks, ask, asksOf, dropAsks, approvalCard, onApproved } from './approvals.js';
 import { reserveDies, unchecked } from './quotes.js';
+import { pauseAll, sync } from './work.js';
 import { balanceOf } from './parties.js';
 import { companySnapshot } from './einvoice.js';
 import { filesOf, uploadForm, fileCard, logoOf, logoImg } from './files.js';
@@ -99,6 +100,7 @@ export function agree(db, req, o) {
   return byId(db, q.id);
 }
 export function cancelJob(db, req, o) {
+  pauseAll(db, req, o.id);
   setStatus(db, req, o.id, 'cancelled');
   db.update('orders', o.id, { changing: '' });
   reserveDies(db, req, o.id, false);
@@ -127,6 +129,7 @@ export function start(db, req, q) {
   for (const o of toStart(db, q)) {
     if (o.changing) db.update('orders', o.id, { changing: '' }); else setStatus(db, req, o.id, 'design');
     if (!['ready', 'delivered'].includes(o.status)) reserveDies(db, req, o.id, true);
+    sync(db, req, o.id); // a job that already has a job card goes back to where its steps are
   }
   dropAsks(db, "kind='credit' AND quotation_id=?", q.id); // started by somebody who may go over the limit
   return [];

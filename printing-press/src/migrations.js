@@ -36,6 +36,29 @@ const words = s => [...s.fields.flatMap(f => [f.label, ...(f.choices ?? []).map(
 export const TEMPLATE_WORDS = STARTERS_4.flatMap(([name, , spec]) => [name, ...words(spec)]);
 export const SEEDED = [...OPERATIONS, ...DEPARTMENTS, 'Main branch'];
 
+/* Starting workflows and quality checklists for upgrade 6, all examples to be changed on their own pages.
+   use: '' always; 'on' or 'off': when the cost sheet has this work, and ticked or not for a job priced without a cost sheet. Numbers in ops are operation ids seeded by upgrade 3. */
+const FLOW = { art: ['Artwork', 'design', [], { kind: 'artwork' }], plate: ['Plates', 'printing', [2], { once: true, use: 'on' }], print: ['Printing', 'printing', [3, 4]], cplate: ['Cover plates', 'printing', [2], { once: true, use: 'on' }], cprint: ['Cover printing', 'printing', [3, 4]], flex: ['Printing', 'printing', [6, 5]],
+  lam: ['Lamination', 'finishing', [7], { use: 'off' }], foil: ['Foiling', 'finishing', [8], { use: 'off' }], uv: ['Spot UV', 'finishing', [9], { use: 'off' }], emb: ['Embossing', 'finishing', [10], { use: 'off' }], die: ['New die', 'finishing', [11], { once: true, use: 'off' }], cutdie: ['Die cutting', 'finishing', [12]], cut: ['Cutting', 'finishing', [14], { use: 'on' }], fold: ['Folding', 'finishing', [15], { use: 'off' }],
+  paste: ['Pasting', 'finishing', [16]], handle: ['Handle fixing', 'finishing', [17], { use: 'on' }], cup: ['Cup forming', 'finishing', [18]], gather: ['Gathering', 'finishing', [19], { use: 'off' }], bind: ['Binding', 'finishing', [20], { use: 'off' }], trim: ['Trimming', 'finishing', [21], { use: 'on' }], eyelet: ['Eyelets and edges', 'finishing', [], { use: 'on' }], check: ['Quality check', 'finishing', [22], { kind: 'check' }], pack: ['Packing', 'finishing', [23]] };
+// 'name', 'name!' (for this product always used) or 'name<a+b' (after a and b instead of after the step before it)
+const flow = (list, text) => { const ks = {}, rows = text.split(' ').map((x, i) => { const [, k, must, after] = /^(\w+)(!?)(?:<(.*))?$/.exec(x); ks[k] = `s${i + 1}`; return [k, must, after?.split('+')]; });
+  return rows.map(([k, must, after], i) => { const [name, stage, ops, o = {}] = FLOW[k]; return { k: ks[k], name, kind: 'work', stage, ops, after: after ? after.map(x => ks[x]) : i ? [`s${i}`] : [], use: '', ...o, ...must && { use: '' }, ...o.kind === 'check' && { list } }; }); };
+const FLOWS_6 = [
+  ['General printing', 't1 t2 t7 t8 qoffset qdigital qother', flow(1, 'art plate print lam foil uv die<art cutdie<uv+die cut fold gather bind check pack')],
+  ['Box', 't3 qpackaging', flow(2, 'art plate print lam foil uv emb die<art cutdie<emb+die paste check pack')],
+  ['Paper bag', 't4', flow(3, 'art plate print lam foil die<art cutdie<foil+die paste handle check pack')],
+  ['Paper cup', 't5', flow(4, 'art plate print cutdie cup check pack')],
+  ['Book', 't6', flow(5, 'art plate print fold cplate<art cprint lam gather<fold bind!<gather+lam trim check pack')],
+  ['Banner and UV', 't9 qflex', flow(6, 'art flex eyelet check pack')],
+  ['Printing only', 't10', flow(1, 'art plate print check')],
+];
+FLOWS_6[0][2].find(x => x.name === 'Die cutting').use = 'off';
+const COMMON = ['Matches the approved artwork', 'Colours are right and even', 'Size is right'];
+const LISTS_6 = [['Printed sheets', [...COMMON, 'No marks, scratches or set-off']], ['Boxes', [...COMMON, 'Creases fold cleanly', 'Glue holds', 'Closes and stands correctly']], ['Bags', [...COMMON, 'Glue holds', 'Handles are firm']], ['Cups', [...COMMON, 'No leak after filling with water', 'Rim is smooth']], ['Books', [...COMMON, 'Pages are in order', 'Binding is firm', 'Trimmed straight']], ['Banners', [...COMMON, 'Edges and eyelets are firm']]];
+const q = x => String(x).replaceAll("'", "''");
+export const FLOW_WORDS = [...FLOWS_6.map(x => x[0]), ...Object.values(FLOW).map(x => x[0]), ...LISTS_6.flatMap(([name, points]) => [name, ...points])];
+
 export const MIGRATIONS = [
   // 3: branches, departments, machines, operations and rates, contacts, richer customers and materials, change log
   `CREATE TABLE branches(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, address TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1);
@@ -166,4 +189,42 @@ export const MIGRATIONS = [
   CREATE INDEX i_approvals ON approvals(status);
   CREATE INDEX i_activities ON activities(due);
   CREATE INDEX i_addresses ON addresses(party_id);`,
+  // 6: artwork approval, workflows, job cards with steps, quality checks, machine calendar and repairs
+  `-- A version of the artwork of one job. The file and its number never change; a new file is a new version. answer: 'yes' or 'changes'.
+  CREATE TABLE artworks(id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), no INTEGER NOT NULL, file_id INTEGER NOT NULL REFERENCES files(id), user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL,
+    checks TEXT NOT NULL DEFAULT '[]', checked_by INTEGER REFERENCES users(id), checked_at TEXT, token TEXT UNIQUE, link_until TEXT NOT NULL DEFAULT '', sent_at TEXT, sent_how TEXT NOT NULL DEFAULT '',
+    answer TEXT NOT NULL DEFAULT '', answer_name TEXT NOT NULL DEFAULT '', answer_how TEXT NOT NULL DEFAULT '', answer_note TEXT NOT NULL DEFAULT '', answer_at TEXT, answer_by INTEGER REFERENCES users(id), UNIQUE(order_id, no));
+  CREATE TABLE artwork_notes(id INTEGER PRIMARY KEY, artwork_id INTEGER NOT NULL REFERENCES artworks(id), user_id INTEGER NOT NULL REFERENCES users(id), text TEXT NOT NULL, at TEXT NOT NULL);
+  CREATE TABLE checklists(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, points TEXT NOT NULL, percent REAL NOT NULL DEFAULT 0, least INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1);
+  -- fits: products that use it: t and a template id, or q and a quick price type.
+  CREATE TABLE workflows(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, fits TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1);
+  -- Never edited: saving a workflow adds a version, and job cards keep their own copy of the steps.
+  CREATE TABLE workflow_versions(id INTEGER PRIMARY KEY, workflow_id INTEGER NOT NULL REFERENCES workflows(id), no INTEGER NOT NULL, spec TEXT NOT NULL, user_id INTEGER REFERENCES users(id), at TEXT NOT NULL, UNIQUE(workflow_id, no));
+  -- One step of a job card. after: ids of the steps before it, as JSON. good, bad and worked are the sums of its events. since: clock running from (ms). rework_of: the quality check that sent pieces back.
+  CREATE TABLE job_steps(id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), item_id INTEGER, workflow_version_id INTEGER REFERENCES workflow_versions(id), no INTEGER NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, stage TEXT NOT NULL, after TEXT NOT NULL DEFAULT '[]',
+    operation_id INTEGER REFERENCES operations(id), department_id INTEGER REFERENCES departments(id), machine_id INTEGER REFERENCES machines(id), supplier_id INTEGER REFERENCES parties(id), user_id INTEGER REFERENCES users(id), die_id INTEGER REFERENCES dies(id), checklist_id INTEGER REFERENCES checklists(id),
+    once INTEGER NOT NULL DEFAULT 0, unit TEXT NOT NULL DEFAULT 'pcs', plan_in INTEGER NOT NULL DEFAULT 1, plan_out INTEGER NOT NULL DEFAULT 1, plan_min REAL, not_before TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'todo', good INTEGER NOT NULL DEFAULT 0, bad INTEGER NOT NULL DEFAULT 0, worked REAL NOT NULL DEFAULT 0, since INTEGER, rework_of INTEGER REFERENCES job_steps(id));
+  -- key: sent with every form, so the same press cannot be counted twice.
+  CREATE TABLE step_events(id INTEGER PRIMARY KEY, step_id INTEGER NOT NULL REFERENCES job_steps(id), kind TEXT NOT NULL, good INTEGER NOT NULL DEFAULT 0, bad INTEGER NOT NULL DEFAULT 0, minutes REAL NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT '', machine_id INTEGER REFERENCES machines(id), artwork_id INTEGER REFERENCES artworks(id), key TEXT UNIQUE, date TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  CREATE TABLE inspections(id INTEGER PRIMARY KEY, step_id INTEGER NOT NULL REFERENCES job_steps(id), list TEXT NOT NULL, points TEXT NOT NULL, sample INTEGER NOT NULL, good INTEGER NOT NULL, bad INTEGER NOT NULL, rework INTEGER NOT NULL, why TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  -- till: expected last day, empty when unknown. done_at: working again.
+  CREATE TABLE machine_stops(id INTEGER PRIMARY KEY, machine_id INTEGER NOT NULL REFERENCES machines(id), kind TEXT NOT NULL, starts TEXT NOT NULL, till TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL, parts TEXT NOT NULL DEFAULT '', cost INTEGER NOT NULL DEFAULT 0, done_at TEXT, user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  CREATE TABLE days_off(id INTEGER PRIMARY KEY, date TEXT NOT NULL UNIQUE, name TEXT NOT NULL);
+  -- route: '' no job card, 'draft' or 'released'. route_for: the items it was made for, to notice later changes. held: why work is stopped.
+  ALTER TABLE orders ADD COLUMN route TEXT NOT NULL DEFAULT '';
+  ALTER TABLE orders ADD COLUMN route_for TEXT NOT NULL DEFAULT '';
+  ALTER TABLE orders ADD COLUMN held TEXT NOT NULL DEFAULT '';
+  ALTER TABLE orders ADD COLUMN urgent INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE files ADD COLUMN order_id INTEGER REFERENCES orders(id);
+  ALTER TABLE files ADD COLUMN step_id INTEGER REFERENCES job_steps(id);
+  ALTER TABLE machines ADD COLUMN hours_day REAL;
+  ALTER TABLE departments ADD COLUMN lanes INTEGER;
+  CREATE INDEX i_job_steps ON job_steps(order_id);
+  CREATE INDEX i_step_events ON step_events(step_id);
+  CREATE INDEX i_artworks ON artworks(order_id);
+  CREATE INDEX i_inspections ON inspections(step_id);
+  CREATE INDEX i_files_order ON files(order_id);
+  ${LISTS_6.map(([name, points], i) => `INSERT INTO checklists(id,name,points) VALUES(${i + 1},'${q(name)}','${q(JSON.stringify(points))}');`).join('')}
+  ${FLOWS_6.map(([name, fits, spec], i) => `INSERT INTO workflows(id,name,fits) VALUES(${i + 1},'${q(name)}','${fits}');INSERT INTO workflow_versions(workflow_id,no,spec,at) VALUES(${i + 1},1,'${q(JSON.stringify(spec))}','');`).join('')}`,
 ];

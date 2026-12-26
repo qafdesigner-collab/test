@@ -4,7 +4,7 @@ import { html, raw, can, STATUS } from './util.js';
 const NAV = [
   ['', [['/', 'Home']]],
   ['Sales', [['/leads', 'Leads', 'crm'], ['/follow-ups', 'Follow-ups', 'crm'], ['/my-customers', 'My customers', u => u.role === 'sales'], ['/quotations', 'Quotations', u => can(u, 'prices') || u.role === 'sales'], ['/orders', 'Jobs and orders'], ['/customers', 'Customers', 'customers'], ['/approvals', 'Approvals'], ['/sales', 'Sales', u => u.role === 'sales' || can(u, 'team')]]],
-  ['Production', [['/plan', 'Production plan', 'plan'], ['/dies', 'Dies and tooling', 'viewdies'], ['/machines', 'Machines', 'plan'], ['/templates', 'Product templates', 'technical']]],
+  ['Production', [['/floor', 'Shop floor', u => can(u, 'stage') || can(u, 'quality')], ['/design', 'Design work', 'mockups'], ['/plan', 'Production plan', 'plan'], ['/dies', 'Dies and tooling', 'viewdies'], ['/machines', 'Machines', 'plan'], ['/repairs', 'Repairs', u => can(u, 'plan') || can(u, 'stage')], ['/templates', 'Product templates', 'technical'], ['/workflows', 'Workflows', 'release'], ['/checklists', 'Quality checklists', 'release']]],
   ['Stock and buying', [['/stock', 'Stock', 'stock'], ['/stock/prices', 'Price list', 'rates'], ['/purchasing', 'Stock orders', 'purchase'], ['/suppliers', 'Suppliers', 'suppliers']]],
   ['Money', [['/expenses', 'Expenses', 'billing'], ['/einvoices', 'E-invoicing', 'billing'], ['/rates', 'Rates', 'rates'], ['/reports', 'Reports', 'reports']]],
   ['Management', [['/departments', 'Departments', 'masters'], ['/operations', 'Operations', 'rates'], ['/branches', 'Branches', 'settings'], ['/audit', 'Change log', 'audit'], ['/permissions', 'Permissions', 'settings'], ['/approval-rules', 'Approval rules', 'settings'], ['/settings', 'Settings', 'settings']]],

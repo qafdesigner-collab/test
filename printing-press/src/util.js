@@ -54,7 +54,7 @@ export const ROLES = {
 };
 // Everything a role can be allowed to do. "settings" (users, permissions, backup) is not here: only an admin has it, or anyone holding it could give themselves the rest.
 export const CAPS = {
-  alljobs: 'See every job, not only their own', prices: 'See costs and prices', orders: 'Create and change orders', stage: 'Move a job to the next step', plan: 'Production plan',
+  alljobs: 'See every job, not only their own', prices: 'See costs and prices', orders: 'Create and change orders', stage: 'Move a job to the next step', plan: 'Production plan', release: 'Job cards, workflows and holds', quality: 'Quality checks', prepress: 'Check artwork before printing',
   crm: 'Leads, visits and follow-ups', customers: 'Customer profiles', credit: 'Set credit limits and approve over the limit', logins: 'Create customer logins', mockups: 'Products and mockups', viewdies: 'See dies', dies: 'Add and change dies',
   stock: 'See stock', use: 'Issue stock to jobs', purchase: 'Order, buy and correct stock', suppliers: 'Suppliers', masters: 'Machines, materials and departments', rates: 'Rates', technical: 'Product templates and technical approval',
   billing: 'Invoices, payments and expenses', void: 'Cancel invoices and payments', team: 'See every salesman\'s figures', reports: 'Reports', audit: 'Change log, including prices',
@@ -63,11 +63,11 @@ export const CAPS = {
 export const DEFAULT_CAPS = {
   manager: Object.keys(CAPS).join(' '),
   salesmanager: 'alljobs prices orders crm customers mockups team viewdies',
-  orders: 'alljobs prices orders crm stock use stage customers mockups viewdies plan',
+  orders: 'alljobs prices orders crm stock use stage customers mockups viewdies plan release',
   estimator: 'alljobs prices orders crm customers mockups viewdies stock rates plan technical',
   accountant: 'alljobs prices billing purchase stock use customers credit suppliers reports',
-  designer: 'stage customers mockups viewdies dies',
-  supervisor: 'alljobs stock use stage viewdies plan mockups masters',
+  designer: 'stage customers mockups prepress viewdies dies',
+  supervisor: 'alljobs stock use stage viewdies plan mockups masters release quality prepress',
   production: 'alljobs stock use stage viewdies plan',
   die: 'alljobs stage viewdies dies plan',
   storekeeper: 'alljobs stock use viewdies',

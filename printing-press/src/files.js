@@ -7,8 +7,9 @@ import { randomBytes } from 'node:crypto';
 import { extname, join, resolve } from 'node:path';
 import { UserError, html, can } from './util.js';
 import { field, post, n } from './layout.js';
-import { orderOf, seesPrices } from './jobs.js';
+import { orderOf, visible, seesPrices } from './jobs.js';
 import { activityOf } from './crm.js';
+import { newArtwork } from './artwork.js';
 
 const MB = 1024 * 1024;
 export const MAX_MB = 150;
@@ -20,9 +21,12 @@ const KINDS = {
   mockup: { cap: 'mockups', accept: '.png,.jpg,.jpeg,.webp,.pdf', label: 'Mockup', owner: 'design_id', table: 'designs', back: '/designs/' },
   dieline: { cap: 'dies', accept: DIE_EXT.join(','), label: 'Die line file', owner: 'die_id', table: 'dies', back: '/dies/' },
   evidence: { cap: 'orders', accept: '.png,.jpg,.jpeg,.webp,.pdf', label: 'Photo, scan or PDF', owner: 'quotation_id', table: 'quotations', back: '/quotations/' },
+  artwork: { cap: 'mockups', accept: '.png,.jpg,.jpeg,.webp,.pdf', label: 'Artwork for printing', owner: 'order_id', table: 'orders', back: '/orders/', keep: true },
+  source: { cap: 'mockups', accept: '.ai,.eps,.cdr,.psd,.indd,.tif,.tiff,.svg,.pdf,.png,.jpg,.jpeg,.webp', label: 'Working file or file from the customer', owner: 'order_id', table: 'orders', back: '/orders/' },
+  check: { cap: 'stage', accept: '.png,.jpg,.jpeg,.webp', label: 'Photo', owner: 'step_id', table: 'job_steps', back: '/work/' },
   visit: { cap: 'crm', accept: '.png,.jpg,.jpeg,.webp', label: 'Photo', owner: 'activity_id', table: 'activities', back: '/activities/' },
 };
-const limitMb = (s, kind) => kind === 'logo' ? 5 : ['evidence', 'visit'].includes(kind) ? 20 : Number(s.mockup_mb || 100);
+const limitMb = (s, kind) => kind === 'logo' ? 5 : ['evidence', 'visit', 'check'].includes(kind) ? 20 : Number(s.mockup_mb || 100);
 
 // The type comes from the file's own bytes, never from its name or what the browser claims.
 function sniff(b) {
@@ -61,16 +65,27 @@ export const uploadForm = (req, kind, id) => {
     ${field(t(k.label), html`<input type="file" name="file" accept="${k.accept}" required>`, t('Up to {0} MB', mb))}
     <button class="btn ghost">${t('Upload')}</button><progress max="1" value="0" hidden></progress></form>`;
 };
-export const thumb = (f, cls = 'thumb') => html`<a class="${cls}" href="/files/${f.id}" target="_blank" rel="noopener">${f.has_thumb ? html`<img src="/files/${f.id}?thumb=1" alt="${f.name}" loading="lazy">` : html`<span>${extname(f.name).slice(1).toUpperCase() || 'FILE'}</span>`}</a>`;
-export const fileCard = (req, f) => html`<figure class="file">${thumb(f)}<figcaption>${f.name}<br><span class="sub">${f.size < MB ? html`${n(Math.ceil(f.size / 1024))} KB` : html`${n(Math.round(f.size / MB * 10) / 10)} MB`}</span> ${can(req.user, KINDS[f.kind].cap) && post(`/files/${f.id}/delete`, t('Delete'), { cls: 'link danger', confirm: t('Delete this file?') })}</figcaption></figure>`;
+export const thumb = (f, cls = 'thumb') => html`<a class="${cls}" href="/files/${f.id}" target="_blank" rel="noopener">${f.has_thumb || (IMAGES.includes(f.mime) && f.size < MB / 2) ? html`<img src="/files/${f.id}${f.has_thumb ? '?thumb=1' : ''}" alt="${f.name}" loading="lazy">` : html`<span>${extname(f.name).slice(1).toUpperCase() || 'FILE'}</span>`}</a>`;
+export const fileCard = (req, f) => html`<figure class="file">${thumb(f)}<figcaption>${f.name}<br><span class="sub">${f.size < MB ? html`${n(Math.ceil(f.size / 1024))} KB` : html`${n(Math.round(f.size / MB * 10) / 10)} MB`}</span> ${!KINDS[f.kind].keep && can(req.user, KINDS[f.kind].cap) && post(`/files/${f.id}/delete`, t('Delete'), { cls: 'link danger', confirm: t('Delete this file?') })}</figcaption></figure>`;
 export const filesOf = (db, kind, id) => db.all(`SELECT * FROM files WHERE kind=? AND ${KINDS[kind].owner}=? ORDER BY id DESC`, kind, id);
 export const logoOf = (db, partyId) => db.get("SELECT * FROM files WHERE kind='logo' AND party_id=?", partyId);
 export const logoImg = f => f && html`<img class="logo" src="/files/${f.id}?thumb=1" alt="">`;
 
 // Proof and visit photos can only be reached by people who can open the quotation or the visit; both calls refuse everyone else.
-const guard = (db, req, kind, id) => { if (kind === 'evidence') orderOf(db, req, db.get('SELECT so_id v FROM quotations WHERE id=?', id).v); else if (kind === 'visit') activityOf(db, req, id); };
+const guard = (db, req, kind, id) => { if (kind === 'evidence') orderOf(db, req, db.get('SELECT so_id v FROM quotations WHERE id=?', id).v); else if (kind === 'visit') activityOf(db, req, id); else if (kind === 'artwork' || kind === 'source') visible(db, req, id); else if (kind === 'check') visible(db, req, db.get('SELECT order_id v FROM job_steps WHERE id=?', id).v); };
+const GUARDED = ['evidence', 'visit', 'artwork', 'source', 'check'];
 // Salesmen reach a product only through one of their own jobs; other staff may open any product.
 export const seesDesign = (db, u, id) => can(u, 'alljobs') || can(u, 'customers') || Boolean(db.get('SELECT 1 FROM order_designs x JOIN orders o ON o.id=x.order_id WHERE x.design_id=? AND o.salesman_id=?', id, u.id));
+
+function sendFile(req, res, f, dir) {
+  const small = req.query.thumb === '1' && f.has_thumb;
+  const inline = small || [...IMAGES, 'application/pdf'].includes(f.mime);
+  res.attachment(f.name);
+  if (inline) res.set('Content-Disposition', res.get('Content-Disposition').replace(/^attachment/, 'inline'));
+  res.type(small ? 'image/jpeg' : f.mime);
+  res.set('Cache-Control', 'private, max-age=3600');
+  res.sendFile(small ? `${f.disk}-t` : f.disk, { root: dir, cacheControl: false });
+}
 
 export function fileRoutes(app, db, dir) {
   dir = resolve(dir);
@@ -85,6 +100,7 @@ export function fileRoutes(app, db, dir) {
     const owner = db.get(`SELECT * FROM ${k.table} WHERE id=?`, req.params.id);
     if (!owner || (kind === 'logo' && owner.kind !== 'customer')) throw new UserError(t('Record not found'), 404);
     guard(db, req, kind, owner.id);
+    if (kind === 'artwork' && ['cancelled', 'delivered'].includes(owner.status)) throw new UserError(t('This job is not in production'));
     const mb = limitMb(req.s, kind);
     const { got: { file, thumb: small }, failed } = await receive(req, dir, mb * MB);
     try {
@@ -92,7 +108,7 @@ export function fileRoutes(app, db, dir) {
       if (failed) throw new UserError(t('The upload did not finish. Try again.'));
       if (!file?.size) throw new UserError(t('Choose a file'));
       const ext = extname(file.name).toLowerCase(), mime = sniff(await head(file.path));
-      const ok = kind === 'dieline' ? DIE_EXT.includes(ext) : IMAGES.includes(mime) || (['mockup', 'evidence'].includes(kind) && mime === 'application/pdf');
+      const ok = kind === 'dieline' ? DIE_EXT.includes(ext) : kind === 'source' ? k.accept.split(',').includes(ext) : IMAGES.includes(mime) || (['mockup', 'evidence', 'artwork'].includes(kind) && mime === 'application/pdf');
       if (!ok) throw new UserError(t('This type of file is not accepted. Use: {0}', k.accept.replaceAll(',', ', ')));
       const hasThumb = small?.size > 0 && !small.tooBig && small.size < MB && sniff(await head(small.path)) === 'image/jpeg';
       const disk = randomBytes(16).toString('hex'), old = kind === 'logo' ? filesOf(db, 'logo', owner.id) : [];
@@ -100,8 +116,9 @@ export function fileRoutes(app, db, dir) {
       if (hasThumb) await rename(small.path, join(dir, `${disk}-t`));
       db.tx(() => {
         for (const o of old) db.remove('files', o.id);
-        db.insert('files', { kind, disk, party_id: kind === 'logo' ? owner.id : kind === 'mockup' ? owner.party_id : null, design_id: kind === 'mockup' ? owner.id : null, die_id: kind === 'dieline' ? owner.id : null, quotation_id: kind === 'evidence' ? owner.id : null, activity_id: kind === 'visit' ? owner.id : null,
+        const id = db.insert('files', { kind, disk, party_id: kind === 'logo' ? owner.id : kind === 'mockup' ? owner.party_id : null, design_id: kind === 'mockup' ? owner.id : null, die_id: kind === 'dieline' ? owner.id : null, quotation_id: kind === 'evidence' ? owner.id : null, activity_id: kind === 'visit' ? owner.id : null, order_id: ['artwork', 'source'].includes(kind) ? owner.id : null, step_id: kind === 'check' ? owner.id : null,
           name: file.name.slice(0, 200), mime: ext === '.ai' ? 'application/octet-stream' : mime, size: file.size, has_thumb: hasThumb ? 1 : 0, user_id: req.user.id, at: req.now });
+        if (kind === 'artwork') newArtwork(db, req, owner.id, id);
       });
       await Promise.all(old.map(erase));
     } finally {
@@ -114,20 +131,16 @@ export function fileRoutes(app, db, dir) {
   app.get('/files/:id', (req, res) => {
     const f = find(req.params.id), u = req.user;
     // Customers reach only their own logo and mockups; die lines are for the people who work with dies.
-    const allowed = u.role === 'customer' ? ['logo', 'mockup'].includes(f.kind) && f.party_id === u.party_id : f.kind === 'dieline' ? can(u, 'viewdies') : ['evidence', 'visit'].includes(f.kind) ? guard(db, req, f.kind, f[KINDS[f.kind].owner]) ?? (f.kind === 'visit' || seesPrices(u)) : f.kind === 'logo' || seesDesign(db, u, f.design_id);
+    const allowed = u.role === 'customer' ? ['logo', 'mockup'].includes(f.kind) && f.party_id === u.party_id : f.kind === 'dieline' ? can(u, 'viewdies') : GUARDED.includes(f.kind) ? guard(db, req, f.kind, f[KINDS[f.kind].owner]) ?? (f.kind !== 'evidence' || seesPrices(u)) : f.kind === 'logo' || seesDesign(db, u, f.design_id);
     if (!allowed) throw new UserError(t('File not found'), 404);
-    const small = req.query.thumb === '1' && f.has_thumb;
-    const inline = small || [...IMAGES, 'application/pdf'].includes(f.mime);
-    res.attachment(f.name);
-    if (inline) res.set('Content-Disposition', res.get('Content-Disposition').replace(/^attachment/, 'inline'));
-    res.type(small ? 'image/jpeg' : f.mime);
-    res.set('Cache-Control', 'private, max-age=3600');
-    res.sendFile(small ? `${f.disk}-t` : f.disk, { root: dir, cacheControl: false });
+    sendFile(req, res, f, dir);
   });
+  app.locals.sendFile = (req, res, f) => sendFile(req, res, f, dir);
   app.post('/files/:id/delete', async (req, res) => {
     const f = find(req.params.id), k = KINDS[f.kind];
     if (!can(req.user, k.cap)) throw new UserError(t('You do not have permission for this change'), 403);
     guard(db, req, f.kind, f[k.owner]);
+    if (k.keep || db.get('SELECT 1 FROM artworks WHERE file_id=?', f.id)) throw new UserError(t('This file is the artwork of a job, so it is kept. Upload a new version instead.'));
     db.remove('files', f.id);
     await erase(f);
     res.redirect(k.back + f[k.owner]);

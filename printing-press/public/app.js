@@ -160,3 +160,11 @@ for (const b of document.querySelectorAll('[data-locate]')) if (navigator.geoloc
   b.addEventListener('click', () => navigator.geolocation.getCurrentPosition(p => { b.form.elements.place.value = `${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)}`; }, () => { b.hidden = true; }));
 }
 document.querySelector('[data-copy]')?.addEventListener('focus', e => e.target.select());
+
+// The clock of a running step.
+const clock = document.querySelector('[data-clock]');
+if (clock) {
+  const from = Date.now() - Number(clock.dataset.clock);
+  const tick = () => { const s = Math.floor((Date.now() - from) / 1000), two = x => String(x).padStart(2, '0'); clock.textContent = `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`; };
+  clock.dir = 'ltr'; tick(); setInterval(tick, 1000);
+}

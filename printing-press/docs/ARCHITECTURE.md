@@ -1,7 +1,7 @@
 # Architecture
 
 One Node.js program (22.13 or later) with Express 5 and one SQLite database file. Pages are made on the server; a small
-script in the browser adds the live price, uploads, tabs and menu. Two runtime packages: `express` and `busboy`.
+script in the browser adds the live price, uploads, tabs and menu. Three runtime packages: `express`, `busboy` and `qrcode-generator`.
 
 ## Why not Laravel and MySQL
 
@@ -24,6 +24,10 @@ The master prompt recommends them, but also says to keep a working system. This 
 | `src/jobs.js` | Rules shared by job pages: who may open a job, what is locked, orders with several jobs |
 | `src/quotations.js`, `src/approvals.js` | Order page, quotation versions, online link; approval rules and requests |
 | `src/crm.js` | Leads, follow-ups, visits, a salesman's customers |
+| `src/work.js` | Rules of the job card: order of steps, counting, quality, holds. The only place that changes a step |
+| `src/schedule.js` | Puts steps on machines and days. No database writes |
+| `src/floor.js`, `src/workflows.js`, `src/repairs.js` | Job card and shop floor pages; workflows and checklists; machine repairs |
+| `src/artwork.js` | Artwork versions, check, customer answer, design queue |
 | `src/orders.js`, `src/plan.js`, `src/designs.js`, `src/files.js` | Orders, invoices, planning, mockups, dies, uploads |
 | `src/parties.js`, `src/stock.js`, `src/sales.js`, `src/admin.js`, `src/einvoice.js`, `src/portal.js` | Customers and suppliers, stock, commission, settings, e-invoice, customer pages |
 | `src/formula.js`, `src/estimate.js` | Safe formulas and the estimator. No database, so easy to test |
@@ -34,7 +38,8 @@ The master prompt recommends them, but also says to keep a working system. This 
 
 - Every page checks permission on the server. Lists of jobs go through `jobScope`, single jobs through `visible`.
 - Prices of a job change only through `unlocked`. Only `accept` in `quotations.js` records a customer's yes, and only `start` begins the work.
-- `/q/<key>` is the only page with data that needs no login. It shows the frozen commercial quotation and nothing else.
+- Only `/q/<key>` and `/a/<key>` show data without a login: the frozen quotation, and one artwork version. Nothing else can be reached from them.
+- The status of a job with a released card is set only by `sync` in `work.js`.
 - Money is a whole number of thousandths. Rates per unit are millionths.
 - All SQL uses parameters. HTML is escaped by the `html` tag. Inline scripts are blocked. Posts from other sites are refused.
 - Saves that touch several rows run in one transaction.

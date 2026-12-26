@@ -25,12 +25,12 @@ export const MASTERS = {
     f('name', 'Name', 'text', { req: true, placeholder: 'Example: Heidelberg SM 74' }), f('kind', 'Type', 'select', { req: true, options: same(MACHINE_KINDS) }), DEP, BRANCH, f('status', 'Condition', 'select', { req: true, def: 'working', options: MACHINE_STATUS }),
     f('max_w', 'Largest sheet width', 'num', { unit: 'cm' }), f('max_h', 'Largest sheet height', 'num', { unit: 'cm' }), f('min_w', 'Smallest sheet width', 'num', { unit: 'cm' }), f('min_h', 'Smallest sheet height', 'num', { unit: 'cm' }),
     f('print_w', 'Printable width', 'num', { unit: 'cm' }), f('print_h', 'Printable height', 'num', { unit: 'cm' }), f('gsm_min', 'Thinnest paper', 'num', { unit: 'gsm' }), f('gsm_max', 'Thickest paper', 'num', { unit: 'gsm' }),
-    f('colours', 'Colours', 'int'), f('speed', 'Speed', 'num', { unit: 'per hour' }), f('setup_min', 'Setup time', 'num', { unit: 'minutes' }), f('setup_waste', 'Setup waste', 'int', { unit: 'sheets' }), f('hour_rate', 'Cost per hour', 'money', { cap: 'rates' }), NOTES],
+    f('colours', 'Colours', 'int'), f('speed', 'Speed', 'num', { unit: 'per hour' }), f('setup_min', 'Setup time', 'num', { unit: 'minutes' }), f('setup_waste', 'Setup waste', 'int', { unit: 'sheets' }), f('hours_day', 'Working hours a day', 'num', { max: 24, hint: 'Empty means the hours of its stage on the plan' }), f('hour_rate', 'Cost per hour', 'money', { cap: 'rates' }), NOTES],
   check(r) {
     for (const [a, b] of [['min_w', 'max_w'], ['min_h', 'max_h'], ['print_w', 'max_w'], ['print_h', 'max_h'], ['gsm_min', 'gsm_max']]) if (r[a] != null && r[b] != null && r[a] > r[b]) throw new UserError(t('“{0}” cannot be more than “{1}”', label('machines', a), label('machines', b)));
   } },
   operations: { title: 'Operations', add: 'Add operation', view: 'rates', edit: 'rates', list: ['department_id', 'machine_kind'], fields: [f('name', 'Name', 'text', { req: true }), DEP, f('machine_kind', 'Machine type', 'select', { options: same(MACHINE_KINDS) }), NOTES] },
-  departments: { title: 'Departments', add: 'Add department', view: 'masters', edit: 'masters', list: ['notes'], fields: [f('name', 'Name', 'text', { req: true }), NOTES] },
+  departments: { title: 'Departments', add: 'Add department', view: 'masters', edit: 'masters', list: ['lanes', 'notes'], fields: [f('name', 'Name', 'text', { req: true }), f('lanes', 'Jobs at the same time', 'int', { min: 1, max: 100, hint: 'For work without a machine. Empty means 1' }), NOTES] },
   branches: { title: 'Branches', add: 'Add branch', view: 'settings', edit: 'settings', list: ['phone', 'address'], fields: [f('name', 'Name', 'text', { req: true }), f('phone', 'Phone'), f('address', 'Address')] },
   // The next three have pages of their own (parties.js, stock.js) and use this description for their extra fields and CSV.
   customers: { title: 'Customers', table: 'parties', kind: 'customer', page: true, view: 'customers', edit: 'customers', fields: [

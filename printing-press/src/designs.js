@@ -98,6 +98,7 @@ export function designRoutes(app, db) {
   app.post('/designs/:id/die', mockups, (req, res) => { const d = find(req.params.id); db.update('designs', d.id, withDie({ l: d.l, w: d.w, h: d.h }, req.body.die_id)); res.redirect(`/designs/${d.id}`); });
   app.post('/designs/:id/delete', mockups, async (req, res) => {
     const d = find(req.params.id), files = filesOf(db, 'mockup', d.id);
+    if (db.get('SELECT 1 FROM artworks a JOIN files f ON f.id=a.file_id WHERE f.design_id=?', d.id)) throw new UserError(t('A mockup of this product is the artwork of a job, so the product is kept.'));
     db.tx(() => { for (const f of db.all('SELECT id FROM files WHERE design_id=?', d.id)) db.remove('files', f.id); db.run('DELETE FROM order_designs WHERE design_id=?', d.id); db.remove('designs', d.id); });
     await app.locals.eraseFiles(files);
     res.redirect(can(req.user, 'customers') ? `/customers/${d.party_id}` : '/');

@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openDb } from '../src/db.js';
+import { openDb, SCHEMA } from '../src/db.js';
+import { MIGRATIONS } from '../src/migrations.js';
 import { createApp } from '../src/app.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'press-test-')), db = openDb(':memory:');
@@ -229,12 +230,8 @@ test('every new page opens for the roles that use it', async () => {
 });
 
 test('a version 4 database is upgraded with its jobs intact', () => {
-  const path = join(dir, 'old.db'); openDb(path).close();
-  const raw = new DatabaseSync(path); raw.exec('PRAGMA foreign_keys=OFF');
-  for (const t of ['approval_steps', 'approvals', 'activities', 'leads']) raw.exec(`DROP TABLE ${t}`);
-  raw.exec(`DROP INDEX i_orders_so; DROP INDEX i_files; ALTER TABLE orders DROP COLUMN so_id; ALTER TABLE orders DROP COLUMN quotation_id; ALTER TABLE orders DROP COLUMN changing; ALTER TABLE orders DROP COLUMN alert; ALTER TABLE parties DROP COLUMN profit; ALTER TABLE parties DROP COLUMN blind;
-    ALTER TABLE files DROP COLUMN quotation_id; ALTER TABLE files DROP COLUMN activity_id; DROP TABLE quotations; DROP TABLE sales_orders; DROP TABLE addresses;
-    INSERT INTO parties(id,kind,name,created) VALUES(1,'customer','Old','2026-01-01'); INSERT INTO orders(id,customer_id,title,date,vat_rate,status) VALUES(5,1,'Old job','2026-01-02',5,'printing'),(9,1,'Old quote','2026-01-03',5,'quote'); PRAGMA user_version=4`);
+  const path = join(dir, 'old.db'), raw = new DatabaseSync(path); raw.exec(SCHEMA + MIGRATIONS[0] + ';' + MIGRATIONS[1]);
+  raw.exec(`INSERT INTO parties(id,kind,name,created) VALUES(1,'customer','Old','2026-01-01'); INSERT INTO orders(id,customer_id,title,date,vat_rate,status) VALUES(5,1,'Old job','2026-01-02',5,'printing'),(9,1,'Old quote','2026-01-03',5,'quote'); PRAGMA user_version=4`);
   raw.close(); const d = openDb(path);
   assert.deepEqual(d.all('SELECT o.id, o.so_id, s.title, o.status FROM orders o JOIN sales_orders s ON s.id=o.so_id ORDER BY o.id').map(r => ({ ...r })), [{ id: 5, so_id: 5, title: 'Old job', status: 'printing' }, { id: 9, so_id: 9, title: 'Old quote', status: 'quote' }]);
   assert.equal(d.all('PRAGMA foreign_key_check').length, 0); d.close(); assert.ok(existsSync(`${path}.v4.bak`));

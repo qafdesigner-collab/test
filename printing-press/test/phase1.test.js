@@ -173,7 +173,7 @@ test('home and job page lead to the next step for each role', async () => {
   const o = await job(who.orders, { new_customer: 'Flow Co', title: 'Flow job' }), next = async (u, re) => assert.match((await who[u].ok(o)).text, re, u);
   await next('orders', /Customer agreed, start the job/);
   await who.orders.ok(`${o}/status`, { status: 'design' });
-  await next('orders', /Add mockup/); await next('production', /Nothing for you to do/);
+  await next('orders', /Make the job card.*Add mockup/s); await next('production', /Nothing for you to do/);
   await who.orders.ok(`${o}/status`, { status: 'printing' });
   assert.match((await who.production.ok('/')).text, /Flow job.*Yes, send to finishing/s);
   for (const s of ['finishing', 'ready', 'delivered']) await who.production.ok(`${o}/status`, { status: s });

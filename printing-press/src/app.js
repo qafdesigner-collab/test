@@ -25,6 +25,10 @@ import { portalRoutes } from './portal.js';
 import { approvalRoutes } from './approvals.js';
 import { quotationRoutes, publicQuoteRoutes } from './quotations.js';
 import { crmRoutes } from './crm.js';
+import { artworkRoutes, publicArtworkRoutes } from './artwork.js';
+import { floorRoutes } from './floor.js';
+import { workflowRoutes } from './workflows.js';
+import { repairRoutes } from './repairs.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -92,13 +96,14 @@ export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' }
     const log = [], redirect = res.redirect.bind(res);
     res.redirect = (...a) => {
       const body = req.path === '/setup' ? {} : Object.fromEntries(Object.entries(req.body ?? {}).filter(([k]) => !['password', 'old'].includes(k)));
-      if (req.user?.id && res.statusCode < 400) db.insert('audit', { at: req.now, user_id: req.user.id, path: req.path.replace(/^\/q\/.*/, '/q/…'), body: JSON.stringify(body).slice(0, 5000), changes: JSON.stringify(log) });
+      if (req.user?.id && res.statusCode < 400) db.insert('audit', { at: req.now, user_id: req.user.id, path: req.path.replace(/^\/([qa])\/.*/, '/$1/…'), body: JSON.stringify(body).slice(0, 5000), changes: JSON.stringify(log) });
       return redirect(...a);
     };
     changes.run(log, next);
   });
   authRoutes(app, db);
   publicQuoteRoutes(app, db);
+  publicArtworkRoutes(app, db);
   // Everything registered below needs a signed-in user.
   app.use((req, res, next) => req.user ? next() : res.redirect(app.locals.needsSetup() ? '/setup' : '/login'));
   app.locals.filesDir = filesDir;
@@ -106,6 +111,10 @@ export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' }
   fileRoutes(app, db, filesDir);
   designRoutes(app, db);
   planRoutes(app, db);
+  artworkRoutes(app, db);
+  floorRoutes(app, db);
+  workflowRoutes(app, db);
+  repairRoutes(app, db);
   salesRoutes(app, db);
   homeRoutes(app, db);
   approvalRoutes(app, db);

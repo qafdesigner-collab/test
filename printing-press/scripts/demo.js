@@ -1,5 +1,6 @@
 // Starts the system with invented data, in its own folder (data/demo). It never opens the real database.
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { deflateSync, crc32 } from 'node:zlib';
 import { openDb } from '../src/db.js';
 import { createApp } from '../src/app.js';
 
@@ -8,7 +9,7 @@ mkdirSync(dir, { recursive: true });
 const db = openDb(path), app = createApp(db, { setupCode: 'demo', filesDir: `${dir}/files` });
 const server = app.listen(port, '127.0.0.1', async () => {
   if (fresh) try { await fill(); } catch (e) { console.error(e); server.close(); db.close(); rmSync(dir, { recursive: true, force: true }); process.exit(1); }
-  console.log(`Demo: http://localhost:${port}\nUsers: admin, manager, estimator, orders, accountant, designer, production, die, store, buyer, sales, customer\nPassword for all: ${PASSWORD}\nDelete ${dir} to start again.`);
+  console.log(`Demo: http://localhost:${port}\nUsers: admin, manager, estimator, orders, accountant, designer, supervisor, production, die, store, buyer, sales, customer\nPassword for all: ${PASSWORD}\nDelete ${dir} to start again.`);
 });
 
 async function fill() {
@@ -23,10 +24,10 @@ async function fill() {
   await post('/setup', { code: 'demo', name: 'Demo Printing Press', currency: 'AED', decimals: '2', vat: '5', timezone: 'Asia/Dubai', phone: '+971 4 000 0000', address: 'Al Quoz', admin: 'Owner', username: 'admin', password: PASSWORD });
   db.set('demo', '1');
   const D = n => id('departments', n);
-  for (const [name, username, role, dep, commission = '', target = ''] of [['Imran', 'manager', 'manager', 'Sales'], ['Omar', 'orders', 'orders', 'Sales'], ['Leena', 'estimator', 'estimator', 'Sales'], ['Priya', 'accountant', 'accountant', 'Accounts'], ['Sara', 'designer', 'designer', 'Design'], ['Bilal', 'designer2', 'designer', 'Design'], ['Yusuf', 'production', 'production', 'Printing'], ['Kamal', 'die', 'die', 'Finishing'], ['Anil', 'store', 'storekeeper', 'Stores'], ['Maria', 'buyer', 'purchaser', 'Stores'], ['Hassan', 'sales', 'sales', 'Sales', '5', '20000']])
+  for (const [name, username, role, dep, commission = '', target = ''] of [['Imran', 'manager', 'manager', 'Sales'], ['Omar', 'orders', 'orders', 'Sales'], ['Leena', 'estimator', 'estimator', 'Sales'], ['Priya', 'accountant', 'accountant', 'Accounts'], ['Sara', 'designer', 'designer', 'Design'], ['Bilal', 'designer2', 'designer', 'Design'], ['Yusuf', 'production', 'production', 'Printing'], ['Rashid', 'supervisor', 'supervisor', 'Finishing'], ['Kamal', 'die', 'die', 'Finishing'], ['Anil', 'store', 'storekeeper', 'Stores'], ['Maria', 'buyer', 'purchaser', 'Stores'], ['Hassan', 'sales', 'sales', 'Sales', '5', '20000']])
     await post('/users', { name, username, role, password: PASSWORD, department_id: D(dep), commission, target });
   for (const m of [['Heidelberg SM 74', 'Offset press', 'Printing', 74, 52, 12000, 260], ['HP Indigo 7900', 'Digital press', 'Printing', 33, 48, 4000, 180], ['Mimaki UJF', 'UV flatbed', 'Printing', 71, 51, 20, 120], ['Roland VG3', 'Flex printer', 'Printing', 160, '', 25, 90], ['Bobst SP 104', 'Die cutting', 'Finishing', 104, 74, 6000, 150], ['Polar 115', 'Cutting', 'Finishing', 115, '', '', 80]])
-    await post('/machines', { name: m[0], kind: m[1], department_id: D(m[2]), status: m[0].startsWith('Mimaki') ? 'maintenance' : 'working', max_w: m[3], max_h: m[4], speed: m[5], hour_rate: m[6] });
+    await post('/machines', { name: m[0], kind: m[1], department_id: D(m[2]), status: m[0].startsWith('Mimaki') ? 'maintenance' : 'working', max_w: m[3], max_h: m[4], speed: m[5], setup_min: '30', hours_day: '9', hour_rate: m[6] });
   for (const s of [['Gulf Paper Trading', 'Paper and board', 2], ['Emirates Foil Works', 'Foiling, spot UV', 4]]) await post('/suppliers', { name: s[0], services: s[1], lead_days: s[2] });
   for (const c of [['Desert Sweets LLC', 'corporate', '30000'], ['Marina Perfumes', 'corporate', ''], ['City Print House', 'trade', '10000']]) await post('/customers', { name: c[0], type: c[1], credit_limit: c[2], credit_days: '30', phone: '+971 4 000 0001', city: 'Dubai', emirate: 'DXB', salesman_id: id('users', 'Hassan') });
   const C = n => id('parties', n);
@@ -78,4 +79,37 @@ async function fill() {
   const cards = await post('/orders/new', { customer_id: C('Desert Sweets LLC'), title: 'Business cards for the team', due: day(9) });
   await job(cards, 'Business cards, 10 names', 800); await post(`${cards}/edit`, { customer_id: C('Desert Sweets LLC'), title: 'Business cards for the team', due: day(9), discount: '160' });
   await post(`/sales-orders/${db.get('SELECT so_id v FROM orders WHERE id=?', cards.split('/').at(-1)).v}/quotation`, { a: 1 });
+  // Job cards: one in print, one waiting for a quality check, one waiting for the customer's answer to the artwork, one draft. Quantities and times are invented.
+  const as = name => post('/login', { username: name, password: PASSWORD }), find = (o, name) => db.get("SELECT * FROM job_steps WHERE order_id=? AND name=? AND status<>'skipped'", o, name);
+  const upload = async (to, name, hue) => { const f = new FormData(); f.append('file', new Blob([picture(hue)]), name); const r = await fetch(`http://127.0.0.1:${port}/upload/artwork/${to}`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: f }); if (r.status !== 302) throw new Error(`upload: ${r.status}`); return db.get('SELECT MAX(id) v FROM artworks').v; };
+  const checked = { c_size: 1, c_bleed: 1, c_resolution: 1, c_colours: 1, c_fonts: 1, c_overprint: 1 };
+  const release = async (o, min = {}) => {
+    await post(`/orders/${o}/route`, { a: 1 }); const b = { release: 1 };
+    for (const x of db.all('SELECT * FROM job_steps WHERE order_id=?', o)) { const a = `s${x.id}_`; if (x.status !== 'skipped') b[`${a}on`] = 1; Object.assign(b, { [`${a}by`]: x.machine_id ? `m${x.machine_id}` : x.supplier_id ? `s${x.supplier_id}` : '', [`${a}user`]: x.user_id ?? '', [`${a}in`]: x.plan_in, [`${a}out`]: x.plan_out, [`${a}min`]: x.plan_min ?? min[x.name] ?? 60 }); }
+    await post(`/orders/${o}/route/save`, b);
+  };
+  const work = (o, name, b) => post(`/work/${find(o, name).id}`, b), all = async (o, name, good = '') => { await work(o, name, { do: 'start' }); await work(o, name, { do: 'done', good }); };
+  const make = async (title, c, qty, due, price, tpl2) => {
+    await as('orders'); const o = await post('/orders/new', { customer_id: C(c), title, due: day(due), designer_id: id('users', 'Sara') });
+    if (tpl2) await post(`${o}/estimate`, { template: tpl.id, description: title, qtys: String(qty), v_L: '10', v_W: '6', v_H: '14', v_G: '1.5', v_T: '1.5', mat_p1: '1', front_p1: '4', back_p1: '0', how: 'markup', percent: '30', overhead: '8' }); else await post(`${o}/items/new`, { type: 'other', description: title, qty, unitCost: price * 0.65 / qty, margin: '0', price });
+    await as('manager'); await post(`${o}/agreed`, { a: 1 }); return Number(o.split('/').at(-1));
+  };
+  const gift = await make('Date gift boxes, 10 × 6 × 14 cm', 'Desert Sweets LLC', 4000, 8, 0, true), leaf = await make('Mall leaflets A5', 'City Print House', 6000, 3, 1900), menu = await make('Table menus', 'Marina Perfumes', 1200, 5, 2400), tags = await make('Perfume hang tags', 'Marina Perfumes', 8000, 6, 2100);
+  for (const [o, name, hue] of [[gift, 'gift-box.png', 0], [leaf, 'leaflet.png', 1], [menu, 'menu.png', 2]]) {
+    const a = await upload(o, name, hue); await post(`/artworks/${a}/check`, checked); if (o === menu) await post(`/artworks/${a}/link`, { a: 1 }); else await post(`/artworks/${a}/answer`, { answer: 'yes', name: 'Aisha', how: 'whatsapp' });
+    await release(o, { Printing: 120, Cutting: 45, 'Quality check': 30, Packing: 60 });
+  }
+  await post(`/orders/${tags}/route`, { a: 1 }); await post(`/orders/${leaf}/urgent`, { a: 1 });
+  await as('production'); await all(gift, 'Plates'); await work(gift, 'Printing', { do: 'start' }); await work(gift, 'Printing', { do: 'report', good: Math.floor(find(gift, 'Printing').plan_out / 2) });
+  await all(leaf, 'Plates'); await work(leaf, 'Printing', { do: 'start' }); await work(leaf, 'Printing', { do: 'done', good: 5900, bad: 100, defect: 'Wrong colour' }); await all(leaf, 'Cutting', 5900);
+  await post('/repairs', { machine_id: id('machines', 'Polar 115'), reason: 'Blade has to be sharpened', till: day(1) });
+}
+
+// A picture made here, so that no real artwork is needed.
+function picture(k) {
+  const w = 600, h = 420, rows = [], back = [[250, 240, 220], [225, 240, 250], [245, 230, 238]][k], main = [[176, 110, 30], [0, 120, 170], [150, 20, 90]][k];
+  for (let y = 0; y < h; y++) { const r = Buffer.alloc(1 + w * 3); for (let x = 0; x < w; x++) { const d = Math.hypot(x - 300, y - 180), c = y > 380 ? [[0, 147, 208], [212, 21, 124], [242, 197, 0], [27, 29, 34]][Math.floor(x / 150)] : x < 14 || x > 585 || y < 14 ? main : d < 110 && d > 92 ? main : d < 80 && Math.cos(Math.atan2(y - 180, x - 300) * 6) > d / 80 ? main : y > 310 && y < 330 && x > 170 && x < 430 ? main : back; r.set(c, 1 + x * 3); } rows.push(r); }
+  const chunk = (type, data) => { const b = Buffer.concat([Buffer.from(type), data]), len = Buffer.alloc(4), crc = Buffer.alloc(4); len.writeUInt32BE(data.length); crc.writeUInt32BE(crc32(b)); return Buffer.concat([len, b, crc]); }, head = Buffer.alloc(13);
+  head.writeUInt32BE(w); head.writeUInt32BE(h, 4); head.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]);
 }

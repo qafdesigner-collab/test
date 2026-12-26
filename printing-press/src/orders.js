@@ -15,7 +15,11 @@ import { quoteStep, agree, start, cancelJob, latestOf } from './quotations.js';
 import { asks, ask, asksOfJob, approvalCard } from './approvals.js';
 import { leadOf } from './crm.js';
 import { planForm } from './plan.js';
+import { workStep, routePanel, ticketSteps, ticketCode } from './floor.js';
+import { artworkPanel } from './artwork.js';
+import { MAKING } from './work.js';
 
+const byHand = (req, o) => !o.route && req.s.card_must !== '1';
 const due = (req, o) => o.due && html`<span class="${o.due < req.today && !['delivered', 'cancelled', 'quote'].includes(o.status) ? 'late' : ''}">${n(o.due)}</span>`;
 
 // Items priced with a template have type "product"; the others are the quick types in calc.js.
@@ -125,7 +129,7 @@ export function orderRoutes(app, db) {
     const voided = costs ? db.all('SELECT id,no FROM invoices WHERE order_id=? AND void_date IS NOT NULL', o.id) : [];
     const mats = can(req.user, 'use') ? stockOf(db).filter(m => m.active) : [], designs = designsOfOrder(db, o.id), others = can(req.user, 'mockups') ? designsOf(db, o.customer_id).filter(d => !designs.some(x => x.id === d.id)) : [];
     const ordered = db.all('SELECT s.*, m.name, m.unit FROM stock_orders s JOIN materials m ON m.id=s.material_id WHERE order_id=? ORDER BY s.id', o.id);
-    const facts = { ...o, items: items.length, mockups: designs.reduce((x, d) => x + filesOf(db, 'mockup', d.id).length, 0), invoice: inv?.id, unpaid: inv ? inv.total - paid : 0 }, step = nextStep(req.user, facts, () => quoteStep(db, req.s, o, req.today)), notes = JSON.parse(o.alert);
+    const facts = { ...o, items: items.length, mockups: designs.reduce((x, d) => x + filesOf(db, 'mockup', d.id).length, 0), invoice: inv?.id, unpaid: inv ? inv.total - paid : 0 }, step = nextStep(req.user, facts, () => quoteStep(db, req.s, o, req.today), simple => workStep(db, req, o, simple)), notes = JSON.parse(o.alert);
     const log = db.all('SELECT l.*, u.name FROM status_log l JOIN users u ON u.id=l.user_id WHERE order_id=? ORDER BY l.id', o.id), when = s => log.filter(l => l.status === s).at(-1);
     const stamp = (at, who) => html`<small>${at && html`${n(at)}<br>`}${who}</small>`;
     const person = id => id && db.get('SELECT name FROM users WHERE id=?', id).name, stage = can(req.user, 'stage');
@@ -139,7 +143,7 @@ export function orderRoutes(app, db) {
       ${asked.map(a => approvalCard(req, db, a))}
       <ol class="line ${prices ? 'eight' : ''}">
         ${prices && html`<li class="done ${at < 0 && o.status !== 'cancelled' ? 'now' : ''}"><b>${t('Quotation')}</b>${stamp(o.date, log[0]?.name)}</li>`}
-        ${keys.map((s, i) => { const l = when(s), done = i <= at; return html`<li class="c-${s} ${done ? 'done' : ''} ${i === at ? 'now' : ''}" ${i === at && raw('aria-current="step"')}>${stage && at >= 0 && i !== at ? post(`/orders/${o.id}/status`, t(STAGES[s]), { cls: 'link', fields: { status: s }, confirm: i === at + 1 ? undefined : t('Move this job to “{0}”?', t(STAGES[s])) }) : html`<b>${t(STAGES[s])}</b>`}${done && l && stamp(l.at, l.name)}</li>`; })}
+        ${keys.map((s, i) => { const l = when(s), done = i <= at; return html`<li class="c-${s} ${done ? 'done' : ''} ${i === at ? 'now' : ''}" ${i === at && raw('aria-current="step"')}>${stage && at >= 0 && i !== at && (byHand(req, o) || (i > 2 && at > 2)) ? post(`/orders/${o.id}/status`, t(STAGES[s]), { cls: 'link', fields: { status: s }, confirm: i === at + 1 ? undefined : t('Move this job to “{0}”?', t(STAGES[s])) }) : html`<b>${t(STAGES[s])}</b>`}${done && l && stamp(l.at, l.name)}</li>`; })}
         ${prices && html`<li class="${inv ? 'done' : ''}"><b>${t('Invoice')}</b>${inv && stamp(inv.date, costs ? html`<a href="/invoices/${inv.id}">${n(inv.no)}</a>` : n(inv.no))}</li><li class="${inv && paid >= inv.total ? 'done' : ''}"><b>${t('Payment')}</b>${inv && paid >= inv.total ? stamp('', t('Paid')) : paid > 0 && stamp('', t('Part paid'))}</li>`}</ol>
       ${step && html`<section class="next"><div><small>${t('Next step')}</small><h2>${step.text}</h2></div>
         <div class="actions">${step.pick ? (costs ? templateButtons(db, o.id, 'btn') : quick('btn')) : nextButton(step, 'btn big')}${step.then && nextButton(step.then, 'btn ghost')}
@@ -161,10 +165,12 @@ export function orderRoutes(app, db) {
         ${voided.map(v => html`<a href="/invoices/${v.id}">${t('Cancelled invoice')} ${n(v.no)}</a>`)}
         ${open && post(`/orders/${o.id}/status`, t('Cancel this job'), { cls: 'link danger', confirm: t('Cancel this job?'), fields: { status: 'cancelled' } })}
         ${isOffice && o.status === 'cancelled' && post(`/orders/${o.id}/status`, t('Reopen as quotation'), { cls: 'btn ghost', fields: { status: 'quote' } })}</div>`}</section>
+      ${o.status !== 'quote' && artworkPanel(req, db, o)}
       <section class="card" data-tab="design"><h2>${t('Products and mockups')}</h2>${designs.length ? gallery(req, db, designs) : html`<p class="empty">${t('No mockups yet')}</p>`}
         ${can(req.user, 'mockups') && o.status !== 'cancelled' && html`${others.length > 0 && html`<form method="post" action="/orders/${o.id}/designs" class="row">${field(t('Made before for this customer'), select('design_id', others.map(d => [d.id, d.title])))}<button class="btn ghost">${t('Use for this job')}</button></form>`}${newDesignForm(o.customer_id, o.id)}`}</section>
+      ${routePanel(req, db, o)}
       ${isOffice && inv && o.status !== 'delivered' && html`<section class="card" data-tab="production"><h2>${t('Due date and designer')}</h2><form method="post" action="/orders/${o.id}/assign" class="row">${field(t('Due date'), input('due', o.due, { type: 'date' }))}${field(t('Designer'), staff('designer', 'designer_id', o.designer_id))}<button class="btn ghost">${t('Save')}</button></form></section>`}
-      ${can(req.user, 'plan') && !['cancelled', 'delivered', 'ready'].includes(o.status) && html`<section class="card" data-tab="production"><h2>${t('Time needed')}</h2>${planForm(o)}</section>`}
+      ${can(req.user, 'plan') && o.route !== 'released' && !['cancelled', 'delivered', 'ready'].includes(o.status) && html`<section class="card" data-tab="production"><h2>${t('Time needed')}</h2>${planForm(o)}</section>`}
       ${(ordered.length > 0 || can(req.user, 'purchase')) && can(req.user, 'stock') && html`<section class="card" data-tab="stock"><h2>${t('Stock ordered for this job')}</h2>${table([t('Date'), t('Material'), t('Qty'), t('Expected on'), t('Status')], ordered.map(x => html`<tr><td>${n(x.date)}</td><td>${x.name}</td><td>${n(x.qty)} ${x.unit}</td><td>${n(x.expected ?? '')}</td><td>${{ open: t('On order'), received: t('Received'), cancelled: t('Cancelled') }[x.status]}</td></tr>`), t('Nothing on order'))}
         ${can(req.user, 'purchase') && o.status !== 'cancelled' && html`<a class="btn ghost" href="/purchasing?job=${o.id}">${t('Order stock')}</a>`}</section>`}
       ${bill && o.status !== 'cancelled' && html`<section class="card" data-tab="money"><h2>${t('Record a payment')}</h2><form method="post" action="/payments" class="row">
@@ -184,7 +190,12 @@ export function orderRoutes(app, db) {
     db.tx(() => {
       const o = visible(db, req), to = oneOf(req.body.status, Object.keys(STATUS), t('Status')), isOffice = can(req.user, 'orders');
       if (o.status === to) return;
-      if (o.status in STAGES && to in STAGES) { setStatus(db, req, o.id, to); return reserveDies(db, req, o.id, !['ready', 'delivered'].includes(to)); }
+      if (o.status in STAGES && to in STAGES) {
+        // The job card moves the job through the making stages; people only say that it was delivered.
+        if (!byHand(req, o) && (MAKING.includes(o.status) || MAKING.includes(to))) throw new UserError(o.route ? t('This job has a job card. Finish its steps and the job moves on by itself.') : t('Make a job card first. Every job needs one.'));
+        if (to === 'delivered' && o.held) throw new UserError(t('This job is on hold: {0}', o.held));
+        setStatus(db, req, o.id, to); return reserveDies(db, req, o.id, !['ready', 'delivered'].includes(to));
+      }
       if (!isOffice) throw new UserError(t('You do not have permission for this change'), 403);
       if (o.status === 'quote' && to === 'design') go = agreed(req, o);
       else if (to === 'cancelled') {
@@ -351,15 +362,15 @@ export function orderRoutes(app, db) {
     res.redirect(`/orders/${v.order_id}`);
   });
   app.get('/orders/:id/ticket', (req, res) => {
-    const o = visible(db, req), so = db.get('SELECT * FROM sales_orders WHERE id=?', o.so_id), place = so.address_id && db.get('SELECT * FROM addresses WHERE id=?', so.address_id), designs = designsOfOrder(db, o.id), c = db.get('SELECT * FROM parties WHERE id=?', o.customer_id), dies = can(req.user, 'viewdies') ? designs.filter(d => d.die_id) : [];
+    const o = visible(db, req), so = db.get('SELECT * FROM sales_orders WHERE id=?', o.so_id), place = so.address_id && db.get('SELECT * FROM addresses WHERE id=?', so.address_id), designs = designsOfOrder(db, o.id), c = db.get('SELECT * FROM parties WHERE id=?', o.customer_id), dies = can(req.user, 'viewdies') ? designs.filter(d => d.die_id) : [], carded = o.route === 'released';
     res.page(t('Job ticket'), html`<div class="tools"><button class="btn" data-print>${t('Print')}</button> <a href="/orders/${o.id}">${t('Back')}</a></div>
-      <article class="paper"><header><div><h1>${t('Job ticket no.')} ${n(orderNo(o.id))}</h1><p>${o.title}</p></div><div>${logoImg(logoOf(db, o.customer_id))}<p>${t('Customer:')} ${o.customer} ${n(c.phone)}</p>${o.due && html`<p>${t('Due:')} ${n(o.due)}</p>`}<p>${t('Order')} ${n(soNo(so.id))}</p></div></header><i class="bar"></i>
-      ${o.changing && html`<p class="stamp">${t('This job is being changed')}: ${o.changing}</p>`}${so.blind === 1 && html`<p class="stamp">${t('Deliver without our name. The receiver must not know who printed it.')}</p>`}${place && html`<p>${t('Deliver to')}: <b>${place.label}</b>, ${[place.address, place.city, place.person].filter(Boolean).join(', ')} ${n(place.phone)}</p>`}
-      ${itemsOf(db, o.id).map(i => {
+      <article class="paper"><header><div><h1>${t('Job ticket no.')} ${n(orderNo(o.id))}</h1><p>${o.title}</p></div><div>${logoImg(logoOf(db, o.customer_id))}<p>${t('Customer:')} ${o.customer} ${n(c.phone)}</p>${o.due && html`<p>${t('Due:')} ${n(o.due)}</p>`}<p>${t('Order')} ${n(soNo(so.id))}</p></div>${ticketCode(req, o)}</header><i class="bar"></i>
+      ${o.changing && html`<p class="stamp">${t('This job is being changed')}: ${o.changing}</p>`}${o.held && html`<p class="stamp">${t('On hold: {0}', o.held)}</p>`}${so.blind === 1 && html`<p class="stamp">${t('Deliver without our name. The receiver must not know who printed it.')}</p>`}${place && html`<p>${t('Deliver to')}: <b>${place.label}</b>, ${[place.address, place.city, place.person].filter(Boolean).join(', ')} ${n(place.phone)}</p>`}
+      ${carded && ticketSteps(req, db, o)}${itemsOf(db, o.id).map(i => {
         if (i.estimate_id) {
           const e = db.get('SELECT * FROM estimates WHERE id=?', i.estimate_id), r = JSON.parse(e.result), all = [...r.parts.flatMap(p => p.steps.map(s => [p, s])), ...r.steps.map(s => [null, s])];
           return html`<section><h3>${i.description} <small>${typeName(i)} · ${t('Quantity')} ${n(i.qty)}</small></h3>${e.die_id && can(req.user, 'viewdies') && html`<p>${t('Die')}: <b>${n(dieNo(e.die_id))}</b></p>`}${r.parts.map(p => html`<h4>${t(p.name)}</h4>${factList(partFacts(p))}`)}
-            <table><thead><tr><th>${t('Work')}</th><th>${t('Done by')}</th><th>${t('Input')}</th><th>${t('Good output')}</th><th>${t('Actual')}</th></tr></thead><tbody>${all.map(([p, s]) => html`<tr><td>${t(s.name)}${p && r.parts.length > 1 && html` <small>${t(p.name)}</small>`}</td><td>${s.who || t('Our press')}</td><td>${s.level !== 'once' && n(s.input)}</td><td>${s.level !== 'once' && n(s.output)}</td><td></td></tr>`)}</tbody></table></section>`;
+            ${!carded && html`<table><thead><tr><th>${t('Work')}</th><th>${t('Done by')}</th><th>${t('Input')}</th><th>${t('Good output')}</th><th>${t('Actual')}</th></tr></thead><tbody>${all.map(([p, s]) => html`<tr><td>${t(s.name)}${p && r.parts.length > 1 && html` <small>${t(p.name)}</small>`}</td><td>${s.who || t('Our press')}</td><td>${s.level !== 'once' && n(s.input)}</td><td>${s.level !== 'once' && n(s.output)}</td><td></td></tr>`)}</tbody></table>`}</section>`;
         }
         const spec = JSON.parse(i.spec), info = calc(i.type, spec).info;
         return html`<section><h3>${i.description} <small>${t(TYPES[i.type].label)}</small></h3><dl class="specs">
