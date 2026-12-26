@@ -22,7 +22,7 @@ export function salesRoutes(app, db) {
     }
     const u = db.get("SELECT * FROM users WHERE id=? AND role='sales'", boss ? Number(req.query.user) : req.user.id);
     if (!u) throw new UserError(t('Record not found'), 404);
-    const s = salesOf(db, u.id, month), rows = db.all(`SELECT o.*, p.name customer FROM orders o JOIN parties p ON p.id=o.customer_id WHERE salesman_id=? AND status NOT IN ('delivered','cancelled') ORDER BY due='', due, o.id`, u.id);
+    const s = salesOf(db, u.id, month), rows = db.all(`SELECT o.*, p.name customer FROM orders o JOIN parties p ON p.id=o.customer_id WHERE o.salesman_id=? AND status NOT IN ('delivered','cancelled') ORDER BY due='', due, o.id`, u.id);
     res.page(t('Sales'), html`<h1>${boss ? u.name : t('My sales')}</h1>${filter(boss && u.id)}
       <dl class="facts"><div><dt>${t('Sales before VAT')}</dt><dd>${cash(req, s.sales)}</dd></div><div><dt>${t('Commission')} ${n(`${u.commission}%`)}</dt><dd>${cash(req, s.commission)}</dd></div><div><dt>${t('Target')}</dt><dd>${cash(req, u.target)}</dd></div></dl>
       ${u.target > 0 && html`<p class="target"><progress max="${u.target}" value="${Math.max(0, Math.min(s.sales, u.target))}"></progress> ${n(`${Math.round(s.sales / u.target * 100)}%`)} ${s.sales < u.target ? html`· ${t('Left to reach the target')} ${cash(req, u.target - s.sales)}` : t('Target reached')}</p>`}

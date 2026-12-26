@@ -2,11 +2,16 @@ import { t, lang, LANGS } from '../public/i18n.js';
 import { html, raw, can, STATUS } from './util.js';
 
 const NAV = [
-  ['/', 'Dashboard'], ['/sales', 'Sales', u => u.role === 'sales' || can(u, 'team')], ['/orders', 'Orders'], ['/plan', 'Production plan', 'plan'],
-  ['/customers', 'Customers', 'customers'], ['/dies', 'Dies', 'viewdies'], ['/stock', 'Stock', 'stock'], ['/purchasing', 'Stock orders', 'purchase'],
-  ['/suppliers', 'Suppliers', 'billing'], ['/expenses', 'Expenses', 'billing'], ['/einvoices', 'E-invoicing', 'billing'],
-  ['/reports', 'Reports', 'reports'], ['/settings', 'Settings', 'settings'],
+  ['', [['/', 'Home']]],
+  ['Sales', [['/orders', 'Jobs and orders'], ['/customers', 'Customers', 'customers'], ['/sales', 'Sales', u => u.role === 'sales' || can(u, 'team')]]],
+  ['Production', [['/plan', 'Production plan', 'plan'], ['/dies', 'Dies', 'viewdies'], ['/machines', 'Machines', 'plan']]],
+  ['Stock and buying', [['/stock', 'Stock', 'stock'], ['/purchasing', 'Stock orders', 'purchase'], ['/suppliers', 'Suppliers', 'suppliers']]],
+  ['Money', [['/expenses', 'Expenses', 'billing'], ['/einvoices', 'E-invoicing', 'billing'], ['/rates', 'Rates', 'rates'], ['/reports', 'Reports', 'reports']]],
+  ['Management', [['/departments', 'Departments', 'masters'], ['/operations', 'Operations', 'rates'], ['/branches', 'Branches', 'settings'], ['/audit', 'Change log', 'audit'], ['/permissions', 'Permissions', 'settings'], ['/settings', 'Settings', 'settings']]],
 ];
+const CREATE = [['/orders/new', 'New order', 'orders'], ['/customers#add', 'New customer', 'customers'], ['/purchasing#add', 'Order stock', 'purchase'], ['/expenses#add', 'New expense', 'billing'], ['/dies#add', 'New die', 'dies'], ['/stock#add', 'New material', 'masters'], ['/machines#add', 'New machine', 'masters'], ['/suppliers#add', 'New supplier', 'suppliers']];
+export const NAV_LABELS = [...NAV.flatMap(([g, l]) => [g, ...l.map(x => x[1])]), ...CREATE.map(x => x[1])].filter(Boolean);
+const allowed = (u, cap) => typeof cap === 'function' ? cap(u) : can(u, cap);
 
 export const fmt = (mills, dec = 2) => (mills / 1000).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
 export const n = v => html`<bdi dir="ltr" class="num">${typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 3 }) : v}</bdi>`;
@@ -17,23 +22,33 @@ export const orderNo = id => String(id).padStart(4, '0');
 
 const mark = raw('<svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="9"/><path d="M16 1v30M1 16h30"/></g><circle cx="16" cy="16" r="3.5" fill="currentColor"/></svg>');
 
+const themeOf = req => /(?:^|; )theme=dark/.test(req.get('cookie') || '') ? 'dark' : 'light';
+const backTo = req => encodeURIComponent(req.method === 'GET' ? req.originalUrl : '/');
 const switcher = req => {
   const to = lang() === 'ar' ? 'en' : 'ar';
-  return html`<a class="lang" lang="${to}" href="/lang/${to}?back=${encodeURIComponent(req.method === 'GET' ? req.originalUrl : '/')}">${LANGS[to]}</a>`;
+  return html`<a class="lang" lang="${to}" href="/lang/${to}?back=${backTo(req)}">${LANGS[to]}</a>`;
 };
+const themer = req => { const dark = themeOf(req) === 'dark'; return html`<a class="theme" href="/theme/${dark ? 'light' : 'dark'}?back=${backTo(req)}">${dark ? t('Light') : t('Dark')}</a>`; };
 
 export function layout(req, title, body, { print = false } = {}) {
-  const u = req.user, path = req.path;
-  const nav = u && !print;
-  return html`<!doctype html><html lang="${lang()}" dir="${lang() === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8">
+  const u = req.user?.role && req.user, path = req.path, nav = u && !print, staff = nav && u.role !== 'customer';
+  const at = href => href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`);
+  const groups = staff ? NAV.map(([g, l]) => [g, l.filter(x => allowed(u, x[2]))]).filter(([, l]) => l.length) : [];
+  const here = groups.flatMap(([g, l]) => l.filter(x => at(x[0])).map(x => [g, ...x]))[0], create = staff ? CREATE.filter(x => can(u, x[2])) : [];
+  const link = ([h, l]) => html`<a href="${h}" ${at(h) && raw('aria-current="page"')}>${t(l)}</a>`;
+  return html`<!doctype html><html lang="${lang()}" dir="${lang() === 'ar' ? 'rtl' : 'ltr'}" data-theme="${print ? 'light' : themeOf(req)}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · ${req.s.name || t('Printing press system')}</title>
 <link rel="stylesheet" href="/static/style.css"><script type="module" src="/static/app.js"></script></head>
 <body class="${print ? 'sheet' : nav ? 'app' : 'gate'}">
-${nav && html`<header class="side"><a class="brand" href="/">${mark}<b>${req.s.name}</b></a>
-<nav>${NAV.filter(i => u.role === 'customer' ? false : typeof i[2] === 'function' ? i[2](u) : can(u, i[2])).map(([h, l]) => html`<a href="${h}" ${(h === '/' ? path === '/' : path.startsWith(h)) && raw('aria-current="page"')}>${t(l)}</a>`)}</nav>
-<div class="me">${switcher(req)}<a href="/password">${u.name}</a><form method="post" action="/logout"><button class="link">${t('Sign out')}</button></form></div></header>`}
-<main>${!nav && !print && html`<div class="brand">${mark}<b>${req.s.name || t('Printing press system')}</b>${switcher(req)}</div>`}${body}</main></body></html>`;
+${nav && html`<header class="side"><a class="brand" href="/">${mark}<b>${req.s.name}</b></a>${staff && html`<button class="btn small menu" type="button" data-menu aria-expanded="false">${t('Menu')}</button>`}
+<nav>${groups.map(([g, l]) => g ? html`<details open data-group="${g}"><summary>${t(g)}</summary>${l.map(link)}</details>` : l.map(link))}</nav>
+<div class="me">${switcher(req)}${themer(req)}<a href="/password">${u.name}</a><form method="post" action="/logout"><button class="link">${t('Sign out')}</button></form></div></header>`}
+<main>${req.s.demo === '1' && html`<p class="demo">${t('Demo data. Nothing here is real.')}</p>`}${staff && html`<div class="top"><form action="/search" role="search">${input('q', '', { type: 'search', placeholder: t('Search jobs, customers, dies, stock'), 'aria-label': t('Search') })}</form>${create.length > 0 && html`<details class="new"><summary class="btn">${t('+ New')}</summary><div>${create.map(([h, l]) => html`<a href="${h}">${t(l)}</a>`)}</div></details>`}</div>
+${here && here[1] !== '/' && html`<nav class="crumbs" aria-label="${t('You are here')}"><a href="/">${t('Home')}</a>${path !== here[1] ? html` › <a href="${here[1]}">${t(here[2])}</a> › ${title}` : html` › ${t(here[2])}`}</nav>`}`}${!nav && !print && html`<div class="brand">${mark}<b>${req.s.name || t('Printing press system')}</b>${switcher(req)}</div>`}${body}</main></body></html>`;
 }
+
+// Sections marked data-tab become tabs in the browser; without JavaScript the page simply shows them all.
+export const tabs = list => html`<div class="tabs" role="tablist" hidden>${list.map(([k, l]) => html`<button type="button" role="tab" data-for="${k}">${l}</button>`)}</div>`;
 
 // ---- form helpers ----
 export const options = map => Object.entries(map).map(([k, label]) => [k, t(label)]);

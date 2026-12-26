@@ -85,7 +85,8 @@ export const MARGIN = { k: 'margin', label: 'Markup on cost', unit: '%', rate: t
 export function readSpec(type, raw) {
   const spec = {};
   for (const f of [...TYPES[type].fields, MARGIN]) {
-    const n = parseNum(raw[f.k]);
+    // A typed selling price replaces the markup, so the markup may then be left empty.
+    const n = f === MARGIN && !String(raw.margin ?? '').trim() && String(raw.price ?? '').trim() ? 0 : parseNum(raw[f.k]);
     if (Number.isNaN(n)) throw new CalcError(t('Enter a valid number in “{0}”', t(f.label)));
     if (n < (f.min ?? 0)) throw new CalcError(t('“{0}” is below the minimum', t(f.label)));
     if (n > (f.max ?? 1e9)) throw new CalcError(t('“{0}” is above the maximum', t(f.label)));

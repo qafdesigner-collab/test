@@ -49,24 +49,37 @@ export function orderTotals(items, discount, vatRate, dec) {
 export const STAGES = { design: 'Design', printing: 'Printing', finishing: 'Finishing', ready: 'Ready', delivered: 'Delivered' };
 export const STATUS = { quote: 'Quotation', ...STAGES, cancelled: 'Cancelled' };
 export const ROLES = {
-  admin: 'Admin', manager: 'Manager', orders: 'Order desk', accountant: 'Accountant', designer: 'Designer',
-  production: 'Production', die: 'Die maker and die-cutting', sales: 'Salesman', customer: 'Customer',
+  admin: 'Admin', manager: 'Manager', salesmanager: 'Sales manager', orders: 'Order desk', estimator: 'Estimator', accountant: 'Accountant', designer: 'Designer',
+  supervisor: 'Production supervisor', production: 'Production', die: 'Die maker and die-cutting', storekeeper: 'Storekeeper', purchaser: 'Purchaser', sales: 'Salesman', customer: 'Customer',
 };
-/* What each role may do. admin may do everything.
-   alljobs: see every job (designers and salesmen see only their own). prices: see costs and prices. orders: create and change orders.
-   billing: invoices, payments, expenses, suppliers. purchase: buy and correct stock. use: issue stock to a job. stage: move a job on.
-   customers: customer profiles. mockups: products and mockups. viewdies/dies: see/change dies. logins: customer accounts.
-   plan: production plan. team: every salesman's figures. void: cancel invoices and payments. settings: settings, users, backup. */
-const CAPS = {
-  manager: 'alljobs prices orders billing purchase stock use stage customers mockups viewdies dies logins plan team reports void',
+// Everything a role can be allowed to do. "settings" (users, permissions, backup) is not here: only an admin has it, or anyone holding it could give themselves the rest.
+export const CAPS = {
+  alljobs: 'See every job, not only their own', prices: 'See costs and prices', orders: 'Create and change orders', stage: 'Move a job to the next step', plan: 'Production plan',
+  customers: 'Customer profiles', credit: 'Set credit limits and approve over the limit', logins: 'Create customer logins', mockups: 'Products and mockups', viewdies: 'See dies', dies: 'Add and change dies',
+  stock: 'See stock', use: 'Issue stock to jobs', purchase: 'Order, buy and correct stock', suppliers: 'Suppliers', masters: 'Machines, materials and departments', rates: 'Rates',
+  billing: 'Invoices, payments and expenses', void: 'Cancel invoices and payments', team: 'See every salesman\'s figures', reports: 'Reports', audit: 'Change log, including prices',
+};
+// What each role starts with. An admin can change it on the Permissions page (table role_caps).
+export const DEFAULT_CAPS = {
+  manager: Object.keys(CAPS).join(' '),
+  salesmanager: 'alljobs prices orders customers mockups team viewdies',
   orders: 'alljobs prices orders stock use stage customers mockups viewdies plan',
-  accountant: 'alljobs prices billing purchase stock use customers reports',
+  estimator: 'alljobs prices orders customers mockups viewdies stock rates plan',
+  accountant: 'alljobs prices billing purchase stock use customers credit suppliers reports',
   designer: 'stage customers mockups viewdies dies',
+  supervisor: 'alljobs stock use stage viewdies plan mockups masters',
   production: 'alljobs stock use stage viewdies plan',
   die: 'alljobs stage viewdies dies plan',
-  sales: '', customer: '',
+  storekeeper: 'alljobs stock use viewdies',
+  purchaser: 'alljobs stock purchase suppliers masters',
+  sales: '',
 };
-export const can = (user, cap) => !cap || user.role === 'admin' || (CAPS[user.role] ?? '').split(' ').includes(cap);
+export const capsOf = (db, role) => (db.get('SELECT caps FROM role_caps WHERE role=?', role)?.caps ?? DEFAULT_CAPS[role] ?? '').split(' ').filter(Boolean);
+export const can = (user, cap) => !cap || user.role === 'admin' || Boolean(user.caps?.includes(cap));
+// Designers and salesmen work only with their own jobs, and staff tied to a branch only with that branch's jobs.
+const mine = u => can(u, 'alljobs') ? null : u.role === 'designer' ? 'designer_id' : 'salesman_id';
+export const ownOnly = u => Boolean(mine(u));
+export const jobScope = (u, a = 'o') => (mine(u) ? ` AND ${a}.${mine(u)}=${Number(u.id)}` : '') + (u.branch_id ? ` AND ${a}.branch_id=${Number(u.branch_id)}` : '');
 export const PRODUCTS = ['Bill book', 'Business card', 'Letterhead', 'Brochure', 'Book', 'Bag', 'Box', 'Label or sticker', 'Banner', 'Other'];
 export const DIE_KINDS = ['Box', 'Bag', 'Envelope', 'Folder', 'Label or sticker', 'Other'];
 export const METHODS = ['Cash', 'Bank transfer', 'Card', 'Cheque'];

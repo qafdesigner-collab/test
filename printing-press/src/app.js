@@ -17,6 +17,9 @@ import { fileRoutes } from './files.js';
 import { designRoutes } from './designs.js';
 import { planRoutes } from './plan.js';
 import { salesRoutes } from './sales.js';
+import { masterRoutes, rateRoutes } from './masters.js';
+import { homeRoutes } from './home.js';
+import { changes } from './db.js';
 import { portalRoutes } from './portal.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -73,7 +76,23 @@ export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' }
     const back = String(req.query.back ?? '');
     res.redirect(/^\/(?![/\\])/.test(back) ? back : '/');
   });
+  app.get('/theme/:theme', (req, res) => {
+    res.cookie('theme', req.params.theme === 'dark' ? 'dark' : 'light', { sameSite: 'lax', secure: req.secure, maxAge: 365 * 864e5 });
+    const back = String(req.query.back ?? '');
+    res.redirect(/^\/(?![/\\])/.test(back) ? back : '/');
+  });
   app.use(loadUser(db));
+  // Change log: every successful change ends in a redirect, so that is where it is written.
+  app.use((req, res, next) => {
+    if (req.method !== 'POST') return next();
+    const log = [], redirect = res.redirect.bind(res);
+    res.redirect = (...a) => {
+      const body = req.path === '/setup' ? {} : Object.fromEntries(Object.entries(req.body ?? {}).filter(([k]) => !['password', 'old'].includes(k)));
+      if (req.user?.id && res.statusCode < 400) db.insert('audit', { at: req.now, user_id: req.user.id, path: req.path, body: JSON.stringify(body).slice(0, 5000), changes: JSON.stringify(log) });
+      return redirect(...a);
+    };
+    changes.run(log, next);
+  });
   authRoutes(app, db);
   // Everything registered below needs a signed-in user.
   app.use((req, res, next) => req.user ? next() : res.redirect(app.locals.needsSetup() ? '/setup' : '/login'));
@@ -83,9 +102,12 @@ export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' }
   designRoutes(app, db);
   planRoutes(app, db);
   salesRoutes(app, db);
+  homeRoutes(app, db);
   orderRoutes(app, db);
   partyRoutes(app, db);
   stockRoutes(app, db);
+  masterRoutes(app, db, filesDir);
+  rateRoutes(app, db);
   adminRoutes(app, db);
   einvoiceRoutes(app, db);
 

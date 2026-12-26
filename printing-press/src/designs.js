@@ -1,5 +1,5 @@
 import { t } from '../public/i18n.js';
-import { UserError, html, str, num, oneOf, can, PRODUCTS, DIE_KINDS } from './util.js';
+import { UserError, html, str, num, oneOf, can, jobScope, PRODUCTS, DIE_KINDS } from './util.js';
 import { need } from './auth.js';
 import { field, input, numInput, select, area, table, post, badge, n, orderNo } from './layout.js';
 import { uploadForm, fileCard, filesOf, thumb, seesDesign } from './files.js';
@@ -39,7 +39,7 @@ export function designRoutes(app, db) {
 
   // ---- products made for a customer ----
   app.post('/designs', mockups, (req, res) => {
-    const b = req.body, order = b.order_id ? db.get('SELECT id, customer_id FROM orders WHERE id=?', Number(b.order_id)) : null;
+    const b = req.body, order = b.order_id ? db.get(`SELECT id, customer_id FROM orders o WHERE id=? ${jobScope(req.user)}`, Number(b.order_id)) : null;
     const party = db.get("SELECT id FROM parties WHERE id=? AND kind='customer'", order?.customer_id ?? Number(b.party_id));
     if (!party || (b.order_id && !order)) throw new UserError(t('Record not found'), 404);
     const id = db.tx(() => {
@@ -52,7 +52,7 @@ export function designRoutes(app, db) {
   app.get('/designs/:id', (req, res) => {
     if (!seesDesign(db, req.user, req.params.id)) throw new UserError(t('Record not found'), 404);
     const d = find(req.params.id), edit = can(req.user, 'mockups'), seeDies = can(req.user, 'viewdies'), files = filesOf(db, 'mockup', d.id);
-    const jobs = db.all('SELECT o.* FROM orders o JOIN order_designs x ON x.order_id=o.id WHERE x.design_id=? ORDER BY o.id DESC', d.id).filter(o => can(req.user, 'alljobs') || o.designer_id === req.user.id || o.salesman_id === req.user.id);
+    const jobs = db.all(`SELECT o.* FROM orders o JOIN order_designs x ON x.order_id=o.id WHERE x.design_id=? ${jobScope(req.user)} ORDER BY o.id DESC`, d.id);
     const die = d.die_id && findDie(d.die_id), close = !die && seeDies ? matchDies(allDies(), d, tolerance(req.s)).slice(0, 5) : [];
     res.page(d.title, html`<p class="sub">${can(req.user, 'customers') ? html`<a href="/customers/${d.party_id}">${d.customer}</a>` : d.customer}</p><div class="head"><h1>${d.title}</h1><span class="sub">${t(d.kind)} ${size(d)}</span></div>
       <section class="card"><h2>${t('Mockups')}</h2>${files.length ? html`<div class="gallery">${files.map(f => fileCard(req, f))}</div>` : html`<p class="empty">${t('No mockups yet')}</p>`}
@@ -79,19 +79,19 @@ export function designRoutes(app, db) {
   app.post('/designs/:id/die', mockups, (req, res) => { const d = find(req.params.id); db.update('designs', d.id, withDie({ l: d.l, w: d.w, h: d.h }, req.body.die_id)); res.redirect(`/designs/${d.id}`); });
   app.post('/designs/:id/delete', mockups, async (req, res) => {
     const d = find(req.params.id), files = filesOf(db, 'mockup', d.id);
-    db.tx(() => { for (const q of ['DELETE FROM files WHERE design_id=?', 'DELETE FROM order_designs WHERE design_id=?', 'DELETE FROM designs WHERE id=?']) db.run(q, d.id); });
+    db.tx(() => { for (const f of db.all('SELECT id FROM files WHERE design_id=?', d.id)) db.remove('files', f.id); db.run('DELETE FROM order_designs WHERE design_id=?', d.id); db.remove('designs', d.id); });
     await app.locals.eraseFiles(files);
     res.redirect(can(req.user, 'customers') ? `/customers/${d.party_id}` : '/');
   });
   app.post('/orders/:id/designs', mockups, (req, res) => {
-    const o = db.get('SELECT * FROM orders WHERE id=?', req.params.id), d = find(Number(req.body.design_id));
+    const o = db.get(`SELECT * FROM orders o WHERE id=? ${jobScope(req.user)}`, req.params.id), d = find(Number(req.body.design_id));
     if (!o || d.party_id !== o.customer_id) throw new UserError(t('Record not found'), 404);
     db.run('INSERT OR IGNORE INTO order_designs(order_id, design_id) VALUES(?,?)', o.id, d.id);
     res.redirect(`/orders/${o.id}`);
   });
 
   // ---- dies ----
-  const dieForm = (d, action) => html`<form method="post" action="${action}" class="card" data-die-match="${d.id ?? ''}"><h2>${d.id ? t('Edit die') : t('Add die')}</h2><div class="grid">
+  const dieForm = (d, action) => html`<form method="post" action="${action}" class="card" ${!d.id && html`id="add"`} data-die-match="${d.id ?? ''}"><h2>${d.id ? t('Edit die') : t('Add die')}</h2><div class="grid">
     ${field(t('Name'), input('name', d.name, { required: true, placeholder: t('Example: Sweet box with window') }))}${field(t('Type'), select('kind', DIE_KINDS.map(k => [k, t(k)]), d.kind))}
     ${sizeFields(d)}${field(t('Where it is kept'), input('location', d.location, { placeholder: t('Example: Rack 3') }))}${field(t('Notes'), area('notes', d.notes))}</div>${matchBox}<button class="btn">${t('Save')}</button></form>`;
   const readDie = b => {
@@ -116,7 +116,7 @@ export function designRoutes(app, db) {
     const d = findDie(req.params.id), files = filesOf(db, 'dieline', d.id);
     const used = db.all(`SELECT d.id, d.title, d.party_id, p.name customer, o.id order_id, o.title job, o.status, o.date FROM designs d JOIN parties p ON p.id=d.party_id
       LEFT JOIN order_designs x ON x.design_id=d.id LEFT JOIN orders o ON o.id=x.order_id WHERE d.die_id=? ORDER BY o.id DESC, d.id DESC`, d.id);
-    const link = can(req.user, 'alljobs');
+    const link = can(req.user, 'alljobs') && !req.user.branch_id;
     res.page(dieNo(d.id), html`<div class="head"><div><h1>${n(dieNo(d.id))} ${d.name}</h1><p class="sub">${t(d.kind)}${d.location && html` · ${d.location}`}</p></div><dl class="facts"><div><dt>${t('Length × width × height')}</dt><dd>${size(d)}</dd></div></dl></div>
       ${d.notes && html`<p class="card pre">${d.notes}</p>`}
       <section class="card"><h2>${t('Die line')}</h2>${files.length ? html`<div class="gallery">${files.map(f => fileCard(req, f))}</div>` : html`<p class="empty">${t('No die line uploaded yet')}</p>`}${can(req.user, 'dies') && uploadForm(req, 'dieline', d.id)}<p class="sub">${t('Customers cannot see die lines.')}</p></section>

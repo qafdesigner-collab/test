@@ -34,7 +34,7 @@ async function head(path) {
 }
 
 // Streams the "file" (and optional preview "thumb") parts to disk, so a 150 MB upload never sits in memory.
-async function receive(req, dir, maxBytes) {
+export async function receive(req, dir, maxBytes) {
   if (!req.is('multipart/form-data')) throw new UserError(t('Choose a file'));
   const got = {}, writes = [];
   let failed = false, bb;
@@ -92,7 +92,7 @@ export function fileRoutes(app, db, dir) {
       await rename(file.path, join(dir, disk));
       if (hasThumb) await rename(small.path, join(dir, `${disk}-t`));
       db.tx(() => {
-        for (const o of old) db.run('DELETE FROM files WHERE id=?', o.id);
+        for (const o of old) db.remove('files', o.id);
         db.insert('files', { kind, disk, party_id: kind === 'logo' ? owner.id : kind === 'mockup' ? owner.party_id : null, design_id: kind === 'mockup' ? owner.id : null, die_id: kind === 'dieline' ? owner.id : null,
           name: file.name.slice(0, 200), mime: ext === '.ai' ? 'application/octet-stream' : mime, size: file.size, has_thumb: hasThumb ? 1 : 0, user_id: req.user.id, at: req.now });
       });
@@ -120,7 +120,7 @@ export function fileRoutes(app, db, dir) {
   app.post('/files/:id/delete', async (req, res) => {
     const f = find(req.params.id), k = KINDS[f.kind];
     if (!can(req.user, k.cap)) throw new UserError(t('You do not have permission for this change'), 403);
-    db.run('DELETE FROM files WHERE id=?', f.id);
+    db.remove('files', f.id);
     await erase(f);
     res.redirect(k.back + f[k.owner]);
   });

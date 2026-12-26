@@ -39,3 +39,7 @@ test('impossible sizes and bad values are refused', () => {
   assert.throws(() => readSpec('other', { qty: '1.5', unitCost: '1', margin: '0' }), CalcError);
   assert.throws(() => readSpec('other', { qty: '1', unitCost: '-1', margin: '0' }), CalcError);
 });
+test('markup may be empty only when a selling price is typed', () => {
+  assert.equal(readSpec('other', { qty: '1', unitCost: '10', margin: '', price: '100' }).margin, 0);
+  assert.throws(() => readSpec('other', { qty: '1', unitCost: '10', margin: '', price: '' }));
+});

@@ -3,18 +3,24 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { hasArabic, setLangSource, t } from '../public/i18n.js';
 import { TYPES, MARGIN } from '../public/calc.js';
-import { STATUS, ROLES, METHODS, EXPENSES, MOVES, PRODUCTS, DIE_KINDS } from '../src/util.js';
+import { STATUS, ROLES, METHODS, EXPENSES, MOVES, PRODUCTS, DIE_KINDS, CAPS } from '../src/util.js';
 import { DAYS } from '../src/plan.js';
+import { SEEDED } from '../src/migrations.js';
+import { TILES } from '../src/home.js';
+import { NAV_LABELS } from '../src/layout.js';
+import { MASTERS, MACHINE_KINDS, MACHINE_STATUS, CUSTOMER_TYPES, MATERIAL_KINDS, FORMS, GRAINS, BASES, UNITS } from '../src/masters.js';
 import { EMIRATES, REASONS } from '../src/einvoice.js';
 
 test('every visible string has an Arabic translation', () => {
   const root = new URL('..', import.meta.url), keys = [];
   for (const f of ['public/calc.js', 'public/app.js', ...readdirSync(new URL('src', root)).map(f => `src/${f}`)])
     for (const m of readFileSync(new URL(f, root), 'utf8').matchAll(/(?<![\w.])t\('((?:[^'\\]|\\.)*)'/g)) keys.push(m[1].replace(/\\'/g, "'"));
-  for (const m of [STATUS, ROLES, MOVES, EMIRATES, REASONS]) keys.push(...Object.values(m));
-  keys.push(...METHODS, ...EXPENSES, ...PRODUCTS, ...DIE_KINDS, ...DAYS, 'Customers', 'Suppliers', 'Owes you', 'You owe', 'Logo', 'Mockup', 'Die line file');
+  for (const m of [STATUS, ROLES, MOVES, EMIRATES, REASONS, CAPS, MACHINE_STATUS, CUSTOMER_TYPES, FORMS, GRAINS, UNITS]) keys.push(...Object.values(m));
+  keys.push(...METHODS, ...EXPENSES, ...PRODUCTS, ...DIE_KINDS, ...DAYS, 'Customers', 'Suppliers', 'Owes you', 'You owe', 'Logo', 'Mockup', 'Die line file', ...SEEDED, ...NAV_LABELS, ...TILES.map(x => x[1]), ...MACHINE_KINDS, ...MATERIAL_KINDS, ...Object.values(BASES).map(b => b[0]));
+  for (const m of Object.values(MASTERS)) keys.push(m.title, ...m.add ? [m.add] : [], ...m.fields.flatMap(x => [x.label, x.unit, x.hint, x.placeholder]).filter(Boolean));
   for (const f of [MARGIN, ...Object.values(TYPES).flatMap(x => [x, ...x.fields])]) keys.push(f.label, ...f.unit && f.unit !== '%' ? [f.unit] : []);
-  assert.deepEqual([...new Set(keys)].filter(k => !hasArabic(k)), []);
+  const left = [...new Set(keys)].filter(k => !hasArabic(k));
+  assert.deepEqual(left, [], left.join('\n'));
 });
 test('arguments are filled in either language', () => {
   setLangSource(() => 'ar');

@@ -14,6 +14,8 @@ Needs Node.js 22.13 or later.
 Open http://localhost:3000. On first start the server log prints a setup code; the setup page asks for it
 and creates the admin account.
 
+To try it with invented data, run `npm run demo`. It uses its own folder, `data/demo`, and answers only on this computer.
+
 | Variable | Meaning |
 |---|---|
 | `PORT` | Default `3000` |
@@ -34,21 +36,9 @@ To restore, stop the app, unpack the backup `.tar` into the data folder (`press.
 
 ## Roles
 
-Every person gets their own login. Staff are added in Settings; customer logins on the customer's page.
-
-| Role | Sees and does |
-|---|---|
-| Admin | Everything, including settings, users and backup |
-| Manager | Everything except settings, users and backup |
-| Order desk | Customers, quotations, orders, assigning designer and salesman, plan |
-| Accountant | Invoices, payments, expenses, suppliers, stock orders, reports |
-| Designer | Own jobs only, customer profiles, mockups, dies. No prices |
-| Production | All jobs, stages, plan, stock quantities, dies. No prices |
-| Die maker and die-cutting | All jobs, stages, plan, dies. No prices |
-| Salesman | Own jobs, own sales, commission and target. No costs |
-| Customer | Own jobs with their stage, and own mockups. No prices, dies or die lines |
-
-The rules are the `CAPS` table in `src/util.js`.
+Every person gets their own login. Staff are added in Settings; customer logins on the customer's page. There are 13 staff
+roles, and an admin can change what each may do on the Permissions page. The standard list and the branch rules are in
+[docs/WORKFLOWS_AND_PERMISSIONS.md](docs/WORKFLOWS_AND_PERMISSIONS.md).
 
 ## Mockups, dies and planning
 
@@ -77,5 +67,6 @@ package) and the UBL 2.1 schema. `npm test` does not repeat that check, so redo 
 
 - `public/calc.js`: costing formulas, shared by browser and server
 - `public/i18n.js`: Arabic translations; the English text is the key
+- `docs/`: requirements, architecture, database, formulas, tests, installation and progress. Start with [docs/PROGRESS.md](docs/PROGRESS.md)
 - `src/`: one file per area. Money is stored in thousandths of a dirham.
 - `npm test`: runs all tests

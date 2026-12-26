@@ -2,12 +2,13 @@ import { t } from '../public/i18n.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname, basename } from 'node:path';
-import { UserError, html, str, num, date, oneOf, toMills, METHODS, EXPENSES, ROLES, can } from './util.js';
+import { UserError, html, str, num, date, oneOf, toMills, METHODS, EXPENSES, ROLES, CAPS, DEFAULT_CAPS, capsOf, can } from './util.js';
 import { TYPES, MARGIN } from '../public/calc.js';
 import { spawn } from 'node:child_process';
+import { changes } from './db.js';
 import { MAX_MB } from './files.js';
 import { need, hashPassword, companyFields, saveCompany } from './auth.js';
-import { options, field, input, numInput, select, table, post, money, cash, n } from './layout.js';
+import { options, field, input, numInput, select, table, post, money, cash, n, tabs } from './layout.js';
 import { receivables, payables } from './parties.js';
 
 // Profit for a period. Cost of materials is what was issued or lost, not what was bought.
@@ -33,7 +34,7 @@ export function adminRoutes(app, db) {
     const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(req.query.month) ? req.query.month : req.today.slice(0, 7);
     const rows = db.all("SELECT * FROM expenses WHERE substr(date,1,7)=? ORDER BY date DESC, id DESC", month);
     res.page(t('Expenses'), html`<div class="head"><h1>${t('Expenses')}</h1><dl class="facts"><div><dt>${t('Month total')}</dt><dd>${cash(req, rows.reduce((sum, e) => sum + (e.voided ? 0 : e.amount), 0))}</dd></div></dl></div>
-      <section class="card"><h2>${t('New expense')}</h2><form method="post" class="row">${field(t('Type'), select('category', EXPENSES.map(c => [c, t(c)])))}${field(t('Amount'), numInput('amount', '', { required: true }), req.s.currency)}
+      <section class="card" id="add"><h2>${t('New expense')}</h2><form method="post" class="row">${field(t('Type'), select('category', EXPENSES.map(c => [c, t(c)])))}${field(t('Amount'), numInput('amount', '', { required: true }), req.s.currency)}
       ${field(t('Method'), select('method', METHODS.map(m => [m, t(m)])))}${field(t('Date'), input('date', req.today, { type: 'date', required: true }))}${field(t('Note'), input('note'))}<button class="btn">${t('Save')}</button></form>
       <p class="sub">${t('Record material purchases on the Stock page, not here.')}</p></section>
       <form class="filter">${input('month', month, { type: 'month', 'aria-label': t('Month') })}<button class="btn ghost">${t('Show')}</button></form>
@@ -46,7 +47,7 @@ export function adminRoutes(app, db) {
     db.insert('expenses', { date: date(b.date, t('Date')), category: oneOf(b.category, EXPENSES, t('Type')), amount, method: oneOf(b.method, METHODS, t('Method')), note: str(b.note, t('Note'), { required: false }), user_id: req.user.id });
     res.redirect('/expenses');
   });
-  app.post('/expenses/:id/void', need('void'), (req, res) => { db.run('UPDATE expenses SET voided=1 WHERE id=?', req.params.id); res.redirect('/expenses'); });
+  app.post('/expenses/:id/void', need('void'), (req, res) => { db.update('expenses', req.params.id, { voided: 1 }); res.redirect('/expenses'); });
 
   app.get('/reports', need('reports'), (req, res) => {
     const from = req.query.from ? date(req.query.from, t('From')) : req.today.slice(0, 8) + '01', to = req.query.to ? date(req.query.to, t('To')) : req.today;
@@ -61,24 +62,44 @@ export function adminRoutes(app, db) {
 
   const rateKeys = [...Object.entries(TYPES).flatMap(([type, T]) => T.fields.filter(f => f.rate).map(f => [`rate_${type}_${f.k}`, f, type])), ['rate_all_margin', MARGIN, null]];
   app.get('/settings', admin, (req, res) => res.page(t('Settings'), html`<h1>${t('Settings')}</h1>
-    <form method="post" class="card"><h2>${t('Press details')}</h2><div class="grid">${companyFields(req.s)}</div><button class="btn">${t('Save')}</button></form>
-    <form method="post" action="/settings/rates" class="card"><h2>${t('Default cost rates')}</h2><p class="sub">${t('Filled in automatically when you add an item. You can change them on each item.')}</p>
+    ${tabs([['press', t('Press details')], ['users', t('Users')], ['rates', t('Quotation defaults')], ['files', t('Uploads')], ['backup', t('Backup')]])}
+    <form method="post" class="card" data-tab="press"><h2>${t('Press details')}</h2><div class="grid">${companyFields(req.s)}</div><button class="btn">${t('Save')}</button></form>
+    <form method="post" action="/settings/rates" class="card" data-tab="rates"><h2>${t('Default cost rates')}</h2><p class="sub">${t('Filled in automatically when you add an item. You can change them on each item.')}</p>
     ${[null, ...Object.keys(TYPES)].map(type => { const f = rateKeys.filter(k => k[2] === type); return f.length > 0 && html`<h3>${type ? t(TYPES[type].label) : t('General')}</h3><div class="grid">${f.map(([k, x]) => field(t(x.label), numInput(k, req.s[k]), x.unit ? t(x.unit) : req.s.currency))}</div>`; })}<button class="btn">${t('Save rates')}</button></form>
-    <section class="card"><h2>${t('Users')}</h2>${table([t('Name'), t('Username'), t('Role'), t('Status'), ''], db.all('SELECT * FROM users ORDER BY id').map(u => html`<tr><td>${u.name}</td><td>${n(u.username)}</td><td>${t(ROLES[u.role])}</td><td>${u.active ? t('Active') : t('Disabled')}</td>
+    <section class="card" data-tab="users"><h2>${t('Users')}</h2>${table([t('Name'), t('Username'), t('Role'), t('Status'), ''], db.all('SELECT * FROM users ORDER BY id').map(u => html`<tr><td>${u.name}</td><td>${n(u.username)}</td><td>${t(ROLES[u.role])}</td><td>${u.active ? t('Active') : t('Disabled')}</td>
       <td class="acts">${u.id !== req.user.id && html`<a href="/users/${u.id}">${t('Edit')}</a> ${post(`/users/${u.id}/toggle`, u.active ? t('Disable') : t('Enable'))}`}</td></tr>`))}
       <h3>${t('New user')}</h3><form method="post" action="/users" class="row">${userFields({})}<button class="btn">${t('Add')}</button></form>
-      <p class="sub">${t('Designers and salesmen see only their own jobs. Production, designers and die makers never see prices. Customer logins are created on the customer\'s page.')}</p></section>
-    <form method="post" action="/settings/uploads" class="card"><h2>${t('Uploads')}</h2><div class="row">${field(t('Largest mockup or die line'), numInput('mockup_mb', req.s.mockup_mb ?? 100, { required: true }), t('MB, up to {0}', MAX_MB))}<button class="btn ghost">${t('Save')}</button></div></form>
-    <section class="card"><h2>${t('Backup')}</h2><p>${t('Download a full copy of your data and uploaded files, and keep it somewhere safe.')}</p><a class="btn ghost" href="/backup">${t('Download backup')}</a></section>`));
-  const readStaff = req => ({ name: str(req.body.name, t('Name')), role: oneOf(req.body.role, Object.keys(STAFF), t('Role')), commission: num(req.body.commission, t('Commission'), { max: 100, empty: 0 }), target: toMills(num(req.body.target, t('Monthly target'), { empty: 0 }), req.s.dec) });
+      <p class="sub">${t('Designers and salesmen see only their own jobs. Production, designers and die makers never see prices. Customer logins are created on the customer\'s page.')} <a href="/permissions">${t('Change what each role can do')}</a></p></section>
+    <form method="post" action="/settings/uploads" class="card" data-tab="files"><h2>${t('Uploads')}</h2><div class="row">${field(t('Largest mockup or die line'), numInput('mockup_mb', req.s.mockup_mb ?? 100, { required: true }), t('MB, up to {0}', MAX_MB))}<button class="btn ghost">${t('Save')}</button></div></form>
+    <section class="card" data-tab="backup"><h2>${t('Backup')}</h2><p>${t('Download a full copy of your data and uploaded files, and keep it somewhere safe.')}</p><a class="btn ghost" href="/backup">${t('Download backup')}</a></section>`));
+  const pick = (table, v, l) => { if (!v) return null; const x = db.get(`SELECT id FROM ${table} WHERE id=?`, Number(v)); if (!x) throw new UserError(t('Choose “{0}”', l)); return x.id; };
+  const lists = (table, id) => db.all(`SELECT id, name FROM ${table} WHERE active=1 OR id=? ORDER BY id`, id ?? 0).map(x => [x.id, t(x.name)]);
+  const readStaff = req => ({ branch_id: pick('branches', req.body.branch_id, t('Branch')), department_id: pick('departments', req.body.department_id, t('Department')), name: str(req.body.name, t('Name')), role: oneOf(req.body.role, Object.keys(STAFF), t('Role')), commission: num(req.body.commission, t('Commission'), { max: 100, empty: 0 }), target: toMills(num(req.body.target, t('Monthly target'), { empty: 0 }), req.s.dec) });
   const userFields = u => html`${field(t('Name'), input('name', u.name, { required: true }))}${!u.id && field(t('Username'), input('username', '', { required: true, dir: 'ltr', autocomplete: 'off' }))}
-    ${field(t('Password'), input('password', '', { type: 'password', required: !u.id, minlength: 8, autocomplete: 'new-password' }), u.id ? t('Leave empty to keep the current one') : t('At least 8 characters'))}${u.role !== 'customer' && html`${field(t('Role'), select('role', options(STAFF), u.role ?? 'production'))}${field(t('Commission'), numInput('commission', u.commission ?? 0), t('% of sales, salesmen only'))}${field(t('Monthly target'), numInput('target', (u.target ?? 0) / 1000), t('Salesmen only'))}`}`;
+    ${field(t('Password'), input('password', '', { type: 'password', required: !u.id, minlength: 8, autocomplete: 'new-password' }), u.id ? t('Leave empty to keep the current one') : t('At least 8 characters'))}${u.role !== 'customer' && html`${field(t('Role'), select('role', options(STAFF), u.role ?? 'production'))}${field(t('Department'), select('department_id', [['', t('Not set')], ...lists('departments', u.department_id)], u.department_id))}${field(t('Branch'), select('branch_id', [['', t('All branches')], ...lists('branches', u.branch_id)], u.branch_id))}${field(t('Commission'), numInput('commission', u.commission ?? 0), t('% of sales, salesmen only'))}${field(t('Monthly target'), numInput('target', (u.target ?? 0) / 1000), t('Salesmen only'))}`}`;
   app.post('/settings', admin, (req, res) => { db.tx(() => saveCompany(db, req.body)); res.redirect('/settings'); });
   app.post('/settings/rates', admin, (req, res) => {
     db.tx(() => { for (const [k, f] of rateKeys) db.set(k, num(req.body[k], t(f.label), { empty: '' })); });
     res.redirect('/settings');
   });
   app.post('/settings/uploads', admin, (req, res) => { db.set('mockup_mb', Math.floor(num(req.body.mockup_mb, t('Largest mockup or die line'), { min: 1, max: MAX_MB }))); res.redirect('/settings'); });
+  // ---- permissions ----
+  const editable = Object.keys(STAFF).filter(r => r !== 'admin');
+  app.get('/permissions', admin, (req, res) => {
+    const role = editable.includes(req.query.role) ? req.query.role : editable[0], has = capsOf(db, role), changed = db.get('SELECT 1 FROM role_caps WHERE role=?', role);
+    res.page(t('Permissions'), html`<h1>${t('Permissions')}</h1><p class="sub">${t('Choose a role, then tick what it can do. Changes apply at once to everyone with that role. The admin can always do everything.')}</p>
+      <div class="pills">${editable.map(r => html`<a href="?role=${r}" ${r === role && html`aria-current="true"`}>${t(ROLES[r])}</a>`)}</div>
+      <form method="post" class="card"><h2>${t(ROLES[role])}</h2><input type="hidden" name="role" value="${role}"><div class="checks">${Object.entries(CAPS).map(([k, l]) => html`<label><input type="checkbox" name="${k}" value="1" ${has.includes(k) && html`checked`}> ${t(l)}</label>`)}</div><button class="btn">${t('Save')}</button></form>
+      ${changed && post('/permissions/reset', t('Back to the standard permissions'), { cls: 'btn ghost', fields: { role }, confirm: t('Put this role back to its standard permissions?') })}`);
+  });
+  const setCaps = (role, caps) => {
+    const old = capsOf(db, role).join(' ');
+    if (caps == null) db.run('DELETE FROM role_caps WHERE role=?', role); else db.run('INSERT INTO role_caps VALUES(?,?) ON CONFLICT(role) DO UPDATE SET caps=excluded.caps', role, caps);
+    changes.getStore()?.push({ table: 'permissions', id: role, diff: { can: [old, caps ?? DEFAULT_CAPS[role]] } });
+  };
+  app.post('/permissions', admin, (req, res) => { const role = oneOf(req.body.role, editable, t('Role')); setCaps(role, Object.keys(CAPS).filter(k => req.body[k]).join(' ')); res.redirect(`/permissions?role=${role}`); });
+  app.post('/permissions/reset', admin, (req, res) => { const role = oneOf(req.body.role, editable, t('Role')); setCaps(role, null); res.redirect(`/permissions?role=${role}`); });
+
   app.post('/users', admin, async (req, res) => {
     const b = req.body, username = str(b.username, t('Username'), { max: 50 }), pass = await hashPassword(b.password);
     if (db.get('SELECT 1 FROM users WHERE username=?', username)) throw new UserError(t('That username is already taken'));

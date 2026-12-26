@@ -1,0 +1,17 @@
+# Tests
+
+Run `npm test`. It uses databases in memory and temporary folders, never `data/press.db`.
+
+| File | Covers |
+|---|---|
+| `test/calc.test.js` | Numbers, layouts, all costing formulas |
+| `test/app.test.js` | Setup, order to invoice, tax, ledgers, stock cost, profit, backup, login protection |
+| `test/press.test.js` | Mockups, dies, customer login, salesman, plan, commission |
+| `test/phase1.test.js` | Upgrade from version 2, branch limits, permissions, machines, rates, units, credit limit, CSV, change log, next step |
+| `test/einvoice.test.js` | E-invoice files. Not the official validator, see README |
+| `test/i18n.test.js` | Every text on screen has an Arabic version |
+
+By hand after each phase: start `npm run demo`, open the main pages of each role in a browser in English and Arabic, on a
+computer and at phone width, take one job from new customer to paid using only buttons, and look for browser errors.
+
+Not covered: many people working at the same time, real phones and tablets, printers, and restoring a backup as an automatic test (done once by hand for version 2).

@@ -1,5 +1,5 @@
 import { t } from '../public/i18n.js';
-import { html, num, can, UserError, STAGES } from './util.js';
+import { html, num, can, jobScope, UserError, STAGES } from './util.js';
 import { need } from './auth.js';
 import { field, numInput, table, badge, n, orderNo } from './layout.js';
 
@@ -37,15 +37,16 @@ export function schedule(jobs, perDay) {
 }
 const firstDay = x => Math.floor(x + 1e-9), lastDay = x => Math.max(0, Math.ceil(x - 1e-9) - 1);
 
-export function buildPlan(db, s, today) {
+export function buildPlan(db, s, today, scope = '') {
   const rows = db.all(`SELECT o.*, p.name customer, u.name designer,
     (SELECT MAX(expected) FROM stock_orders WHERE order_id=o.id AND status='open') material_due,
     (SELECT COUNT(*) FROM stock_orders WHERE order_id=o.id AND status='open') material_open
     FROM orders o JOIN parties p ON p.id=o.customer_id LEFT JOIN users u ON u.id=o.designer_id
-    WHERE status IN ('design','printing','finishing') ORDER BY due='', due, o.id`);
+    WHERE status IN ('design','printing','finishing') ${scope} ORDER BY due='', due, o.id`);
   const perDay = WORK.map(w => Number(s[`plan_${w}`] || 8)), day = calendar(today, String(s.workdays ?? '1,2,3,4,5,6').split(',').map(Number));
   const timed = rows.filter(o => WORK.slice(WORK.indexOf(o.status)).every(w => o[`h_${w}`] != null));
-  const slots = schedule(timed.map(o => ({ ...o, hours: WORK.map(w => o[`h_${w}`] ?? 0) })), perDay);
+  // Each branch has its own people and machines, so each is scheduled on its own.
+  const slots = new Map([...new Set(timed.map(o => o.branch_id))].flatMap(b => [...schedule(timed.filter(o => o.branch_id === b).map(o => ({ ...o, hours: WORK.map(w => o[`h_${w}`] ?? 0) })), perDay)]));
   return {
     day, untimed: rows.filter(o => !timed.includes(o)),
     jobs: timed.map(o => {
@@ -61,7 +62,7 @@ export const planForm = o => html`<form method="post" action="/orders/${o.id}/pl
 export function planRoutes(app, db) {
   const plan = need('plan');
   app.get('/plan', plan, (req, res) => {
-    const p = buildPlan(db, req.s, req.today), days = Array.from({ length: 14 }, (_, i) => p.day(i)), on = String(req.s.workdays ?? '1,2,3,4,5,6').split(',');
+    const p = buildPlan(db, req.s, req.today, jobScope(req.user)), days = Array.from({ length: 14 }, (_, i) => p.day(i)), on = String(req.s.workdays ?? '1,2,3,4,5,6').split(',');
     const name = o => html`<a href="/orders/${o.id}">${o.title}</a><br><span class="sub">${n(orderNo(o.id))} · ${o.customer}</span>`;
     res.page(t('Production plan'), html`<h1>${t('Production plan')}</h1>
       <p class="sub">${t('Jobs due first go first. Each stage works on one job at a time.')}</p>
@@ -82,7 +83,7 @@ export function planRoutes(app, db) {
     res.redirect('/plan');
   });
   app.post('/orders/:id/plan', plan, (req, res) => {
-    if (!db.get('SELECT 1 FROM orders WHERE id=?', req.params.id)) throw new UserError(t('Order not found'), 404);
+    if (!db.get(`SELECT 1 FROM orders o WHERE id=? ${jobScope(req.user)}`, req.params.id)) throw new UserError(t('Order not found'), 404);
     db.update('orders', req.params.id, Object.fromEntries(WORK.map(w => [`h_${w}`, num(req.body[`h_${w}`], t(STAGES[w]), { max: 10000, empty: null })])));
     res.redirect(/\/plan$/.test(req.get('referer') ?? '') ? '/plan' : `/orders/${req.params.id}`);
   });

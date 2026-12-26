@@ -57,7 +57,7 @@ async function preview(file) {
     return await new Promise(r => { c.toBlob(r, 'image/jpeg', 0.85); });
   } catch { return null; }
 }
-for (const f of document.querySelectorAll('.upload')) f.addEventListener('submit', async e => {
+for (const f of document.querySelectorAll('.upload:not(.plain)')) f.addEventListener('submit', async e => {
   e.preventDefault();
   const file = f.elements.file.files[0], bar = f.querySelector('progress'), button = f.querySelector('button');
   if (file.size > f.dataset.max * 1024 * 1024) return alert(t('The file is larger than {0} MB', f.dataset.max));
@@ -92,4 +92,35 @@ for (const f of document.querySelectorAll('[data-die-match]')) {
     }
   };
   for (const k of ['l', 'w', 'h']) f.elements[k].addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(look, 250); });
+}
+
+// Menu button on small screens, and menu groups that stay the way each person left them.
+document.querySelector('[data-menu]')?.addEventListener('click', e => { e.target.setAttribute('aria-expanded', String(document.querySelector('.side nav').classList.toggle('open'))); });
+for (const d of document.querySelectorAll('[data-group]')) {
+  const key = `menu:${d.dataset.group}`;
+  if (localStorage.getItem(key) === 'closed' && !d.querySelector('[aria-current]')) d.open = false;
+  d.addEventListener('toggle', () => localStorage.setItem(key, d.open ? 'open' : 'closed'));
+}
+document.addEventListener('click', e => { const m = document.querySelector('.new[open]'); if (m && !m.contains(e.target)) m.open = false; });
+
+// Tabs: show one group of sections at a time. The choice survives saving a form, and #tab-name in a link opens that tab.
+const bar = document.querySelector('.tabs');
+if (bar) {
+  const parts = [...document.querySelectorAll('[data-tab]')], buttons = [...bar.children].filter(b => parts.some(p => p.dataset.tab === b.dataset.for) || b.remove()), key = `tab:${location.pathname}`;
+  const show = name => {
+    if (!buttons.some(b => b.dataset.for === name)) name = buttons[0]?.dataset.for;
+    for (const p of parts) p.hidden = p.dataset.tab !== name;
+    for (const b of buttons) { const on = b.dataset.for === name; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
+    sessionStorage.setItem(key, name);
+  };
+  const fromHash = () => /^#tab-(\w+)$/.exec(location.hash)?.[1];
+  bar.hidden = buttons.length < 2;
+  if (buttons.length) show(fromHash() ?? sessionStorage.getItem(key));
+  bar.addEventListener('click', e => { if (e.target.dataset.for) show(e.target.dataset.for); });
+  bar.addEventListener('keydown', e => {
+    const i = buttons.indexOf(document.activeElement), step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (i < 0 || !step) return;
+    const b = buttons.at((i + step * (document.dir === 'rtl' ? -1 : 1) + buttons.length) % buttons.length); b.focus(); show(b.dataset.for);
+  });
+  addEventListener('hashchange', () => { if (fromHash()) { show(fromHash()); bar.scrollIntoView(); } });
 }

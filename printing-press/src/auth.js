@@ -1,7 +1,7 @@
 import { t } from '../public/i18n.js';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { UserError, html, num, str, oneOf, can } from './util.js';
+import { UserError, html, num, str, oneOf, can, capsOf } from './util.js';
 import { field, input, numInput, select } from './layout.js';
 import { newToken } from './app.js';
 
@@ -24,8 +24,9 @@ const readCookie = req => /(?:^|; )sid=([\w-]+)/.exec(req.get('cookie') || '')?.
 
 export const loadUser = db => (req, res, next) => {
   const t = readCookie(req);
-  if (t) req.user = db.get(`SELECT u.id,u.name,u.username,u.role,u.party_id FROM sessions s JOIN users u ON u.id=s.user_id
+  if (t) req.user = db.get(`SELECT u.id,u.name,u.username,u.role,u.party_id,u.branch_id FROM sessions s JOIN users u ON u.id=s.user_id
     WHERE s.token_hash=? AND s.expires>? AND u.active=1`, sha(t), Date.now());
+  if (req.user) req.user.caps = capsOf(db, req.user.role);
   next();
 };
 export const need = level => (req, res, next) => {
@@ -70,6 +71,7 @@ export function authRoutes(app, db) {
     const t = newToken();
     db.run('DELETE FROM sessions WHERE expires<?', Date.now());
     db.insert('sessions', { token_hash: sha(t), user_id: id, expires: Date.now() + DAYS * 864e5 });
+    req.user ??= { id }; // so that signing in is in the change log
     res.cookie('sid', t, { httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge: DAYS * 864e5 });
   };
 
@@ -127,7 +129,7 @@ export function authRoutes(app, db) {
     throttle(key);
     const { pass } = db.get('SELECT pass FROM users WHERE id=?', req.user.id);
     if (!await verify(req.body.old, pass)) { failed(key); throw new UserError(t('The current password is not correct')); }
-    db.run('UPDATE users SET pass=? WHERE id=?', await hashPassword(req.body.password), req.user.id);
+    db.update('users', req.user.id, { pass: await hashPassword(req.body.password) });
     db.run('DELETE FROM sessions WHERE user_id=?', req.user.id);
     signIn(req, res, req.user.id);
     res.redirect('/');

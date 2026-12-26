@@ -1,7 +1,7 @@
 // UAE e-invoice files: Peppol PINT AE 1.0 (UBL 2.1), standard-rated domestic invoices and their credit notes.
 // Sending is done by an Accredited Service Provider; this module only builds the document.
 import { t } from '../public/i18n.js';
-import { UserError, html, str, num, oneOf, esc, toMills } from './util.js';
+import { UserError, html, str, num, oneOf, esc, toMills, can, jobScope } from './util.js';
 import { need } from './auth.js';
 import { options, field, input, numInput, select, table, post, n, cash } from './layout.js';
 import { TYPES } from '../public/calc.js';
@@ -103,10 +103,10 @@ export function buildXml(v, d, { credit = false } = {}) {
 
 export function einvoiceRoutes(app, db) {
   const office = need('billing'), admin = need('settings');
-  const find = id => db.get('SELECT * FROM invoices WHERE id=?', id) ?? (() => { throw new UserError(t('Invoice not found'), 404); })();
+  const find = req => db.get(`SELECT i.* FROM invoices i JOIN orders o ON o.id=i.order_id WHERE i.id=? ${jobScope(req.user)}`, req.params.id) ?? (() => { throw new UserError(t('Invoice not found'), 404); })();
 
   app.get('/einvoices', office, (req, res) => {
-    const rows = db.all('SELECT * FROM invoices ORDER BY id DESC LIMIT 200');
+    const rows = db.all(`SELECT i.* FROM invoices i JOIN orders o ON o.id=i.order_id WHERE 1 ${jobScope(req.user)} ORDER BY i.id DESC LIMIT 200`);
     const cell = (v, credit) => {
       const col = credit ? 'void_sent' : 'sent', q = credit ? '?credit=1' : '';
       return html`<a href="/invoices/${v.id}/xml${q}">${t('Download XML')}</a><br>${v[col] ? html`<span class="sub">${t('Sent on')} ${n(v[col])}</span>` : post(`/invoices/${v.id}/sent${q}`, t('Mark as sent'), { confirm: t('Have you actually sent it to your service provider?') })}`;
@@ -119,7 +119,7 @@ export function einvoiceRoutes(app, db) {
           ${gaps.length ? html`<td colspan="2"><b class="late">${t('Missing details')}</b><ul>${gaps.map(g => html`<li>${g}</li>`)}</ul><a href="/customers/${v.customer_id}">${t('Customer details')}</a></td>`
             : html`<td>${cell(v)}</td><td>${v.void_date && cell(v, true)}</td>`}</tr>`;
       }), t('No invoices issued yet'))}
-      ${req.user.role === 'admin' && html`<form method="post" action="/einvoices/settings" class="card"><h2>${t('Press details for e-invoicing')}</h2><div class="grid">
+      ${can(req.user, 'settings') && html`<form method="post" action="/einvoices/settings" class="card"><h2>${t('Press details for e-invoicing')}</h2><div class="grid">
         ${field(t('Trade licence number'), input('e_licence', req.s.e_licence, { dir: 'ltr' }))}${field(t('Licence issuing authority'), input('e_authority', req.s.e_authority, { placeholder: t('Example: Dubai Economy and Tourism') }))}
         ${field(t('City'), input('e_city', req.s.e_city))}${field(t('Emirate'), select('e_emirate', [['', t('Choose an emirate')], ...options(EMIRATES)], req.s.e_emirate))}
         ${field(t('IBAN'), input('e_iban', req.s.e_iban, { dir: 'ltr' }), t('Optional'))}${field(t('Payment terms'), numInput('e_terms', req.s.e_terms ?? 0), t('days'))}</div>
@@ -141,13 +141,13 @@ export function einvoiceRoutes(app, db) {
     res.redirect('/einvoices');
   });
   app.get('/invoices/:id/xml', office, (req, res) => {
-    const v = find(req.params.id), credit = req.query.credit === '1', d = invoiceData(db, req.s, v), gaps = missing(d, req.s);
+    const v = find(req), credit = req.query.credit === '1', d = invoiceData(db, req.s, v), gaps = missing(d, req.s);
     if (credit && !v.void_date) throw new UserError(t('This invoice has no credit note'), 404);
     if (gaps.length) throw new UserError(t('Missing details: {0}', gaps.join(t(', '))));
     res.attachment(credit ? `credit-note-CN-${v.no}.xml` : `invoice-${v.no}.xml`).type('application/xml').send(buildXml(v, d, { credit }));
   });
   app.post('/invoices/:id/sent', office, (req, res) => {
-    const v = find(req.params.id), credit = req.query.credit === '1';
+    const v = find(req), credit = req.query.credit === '1';
     if (missing(invoiceData(db, req.s, v), req.s).length || (credit && !v.void_date)) throw new UserError(t('The file for this invoice is not complete'));
     db.update('invoices', v.id, { [credit ? 'void_sent' : 'sent']: req.today });
     res.redirect('/einvoices');

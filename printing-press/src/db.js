@@ -1,7 +1,14 @@
 import { DatabaseSync } from 'node:sqlite';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { existsSync } from 'node:fs';
+import { MIGRATIONS } from './migrations.js';
+
+// Collects what one request changed, for the change log (see app.js).
+export const changes = new AsyncLocalStorage();
+const HIDDEN = ['pass', 'token_hash'], UNLOGGED = ['sessions', 'audit'];
 
 // All money columns are integers in 1/1000 of the currency unit, so 3-decimal currencies (KWD) work.
-const SCHEMA = `
+export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users(
   id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL,
@@ -88,9 +95,23 @@ export function openDb(path) {
   const raw = new DatabaseSync(path);
   raw.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   // Version 1 (before staff roles, designs and dies) was never put into use, so there is no upgrade path from it.
-  const version = raw.prepare('PRAGMA user_version').get().user_version;
+  let version = raw.prepare('PRAGMA user_version').get().user_version;
   if (!version && raw.prepare("SELECT 1 FROM sqlite_master WHERE name='users'").get()) throw new Error(`${path} was made by an older version. Start with a new DB_PATH.`);
-  raw.exec(SCHEMA + 'PRAGMA user_version=2;');
+  if (!version) { raw.exec(SCHEMA + 'PRAGMA user_version=2;'); version = 2; }
+  else if (version > MIGRATIONS.length + 2) throw new Error(`${path} was made by a newer version of this system.`);
+  else if (version < MIGRATIONS.length + 2) {
+    const copy = `${path}.v${version}.bak`;
+    if (path !== ':memory:' && !existsSync(copy)) raw.prepare('VACUUM INTO ?').run(copy);
+  }
+  for (; version < MIGRATIONS.length + 2; version++) {
+    raw.exec('PRAGMA foreign_keys=OFF; BEGIN IMMEDIATE;'); // off so that a table can be rebuilt; checked before committing
+    try {
+      raw.exec(MIGRATIONS[version - 2]);
+      if (raw.prepare('PRAGMA foreign_key_check').all().length) throw new Error('Upgrade left broken links');
+      raw.exec(`PRAGMA user_version=${version + 1}; COMMIT;`);
+    } catch (e) { raw.exec('ROLLBACK'); throw e; }
+    raw.exec('PRAGMA foreign_keys=ON;');
+  }
   const cache = new Map();
   const prep = sql => {
     if (!cache.has(sql)) cache.set(sql, raw.prepare(sql));
@@ -102,11 +123,23 @@ export function openDb(path) {
     run: (sql, ...p) => prep(sql).run(...p),
     insert(table, row) {
       const k = Object.keys(row);
-      return Number(prep(`INSERT INTO ${table}(${k}) VALUES(${k.map(() => '?')})`).run(...Object.values(row)).lastInsertRowid);
+      const id = Number(prep(`INSERT INTO ${table}(${k}) VALUES(${k.map(() => '?')})`).run(...Object.values(row)).lastInsertRowid);
+      if (!UNLOGGED.includes(table)) changes.getStore()?.push({ table, id, new: true });
+      return id;
     },
     update(table, id, row) {
       const k = Object.keys(row);
+      const log = changes.getStore(), old = log && prep(`SELECT * FROM ${table} WHERE id=?`).get(id);
+      if (old) {
+        const diff = Object.fromEntries(k.filter(c => old[c] !== row[c]).map(c => [c, HIDDEN.includes(c) ? ['', '***'] : [old[c], row[c]]]));
+        if (Object.keys(diff).length) log.push({ table, id: old.id, diff });
+      }
       prep(`UPDATE ${table} SET ${k.map(c => `${c}=?`)} WHERE id=?`).run(...Object.values(row), id);
+    },
+    remove(table, id) {
+      const old = prep(`SELECT * FROM ${table} WHERE id=?`).get(id);
+      if (old) changes.getStore()?.push({ table, id: old.id, gone: true, diff: Object.fromEntries(Object.entries(old).filter(([k, v]) => k !== 'id' && v != null && v !== '').map(([k, v]) => [k, [HIDDEN.includes(k) ? '***' : v, null]])) });
+      prep(`DELETE FROM ${table} WHERE id=?`).run(id);
     },
     tx(fn) {
       raw.exec('BEGIN IMMEDIATE');
@@ -114,7 +147,11 @@ export function openDb(path) {
     },
     close: () => raw.close(),
     settings: () => Object.fromEntries(db.all('SELECT key,value FROM settings').map(r => [r.key, r.value])),
-    set: (key, value) => prep('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, String(value)),
+    set(key, value) {
+      const log = changes.getStore(), old = log && db.get('SELECT value FROM settings WHERE key=?', key)?.value;
+      if (log && old !== String(value)) log.push({ table: 'settings', id: key, diff: { value: [old ?? null, String(value)] } });
+      prep('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, String(value));
+    },
   };
   return db;
 }

@@ -1,6 +1,7 @@
 import { t } from '../public/i18n.js';
-import { UserError, html, str, num, date, toMills, MOVES, can } from './util.js';
+import { UserError, html, str, num, date, toMills, MOVES, can, jobScope } from './util.js';
 import { need } from './auth.js';
+import { MASTERS, masterFields, readMaster, csvTools, historyOf, unitFactors, unitSelect, toBase } from './masters.js';
 import { orderNo, field, input, numInput, select, table, post, money, cash, n } from './layout.js';
 
 const round = q => Math.round(q * 1000) / 1000;
@@ -19,23 +20,21 @@ export function useStock(db, req, id, q, link) {
 
 export function stockRoutes(app, db) {
   const office = need('purchase'), stock = need('stock');
-  const mform = (req, m, action) => html`<form method="post" action="${action}" class="card"><h2>${m.id ? t('Edit material') : t('Add material')}</h2><div class="grid">
-    ${field(t('Name'), input('name', m.name, { required: true, placeholder: t('Example: Art paper 150 gsm 70×100') }))}
-    ${field(t('Unit'), input('unit', m.unit, { required: true, list: 'units', placeholder: t('sheet') }))}<datalist id="units">${[t('sheet'), t('paper'), t('m²'), t('plate'), t('kg'), t('litre'), t('roll')].map(u => html`<option value="${u}">`)}</datalist>
-    ${field(t('Alert level'), numInput('min_qty', m.min_qty ?? 0), t('Alerts when stock reaches this'))}
+  const spec = MASTERS.materials;
+  const mform = (req, m, action) => html`<form method="post" action="${action}" class="card" ${!m.id && html`id="add"`}><h2>${m.id ? t('Edit material') : t('Add material')}</h2><div class="grid">${masterFields(db, req, spec, m)}
     ${!m.id && html`${field(t('Current quantity'), numInput('qty', 0))}${field(t('Unit cost'), numInput('cost', 0), req.s.currency)}`}</div><button class="btn">${t('Save')}</button></form>`;
-  const read = b => ({ name: str(b.name, t('Name')), unit: str(b.unit, t('Unit'), { max: 20 }), min_qty: num(b.min_qty, t('Alert level'), { empty: 0 }) });
 
   app.get('/stock', stock, (req, res) => {
-    const isOffice = can(req.user, 'purchase'), rows = stockOf(db);
+    const isOffice = can(req.user, 'purchase'), off = req.query.off === '1', q = String(req.query.q ?? '').trim().toLowerCase(), rows = stockOf(db).filter(m => Boolean(m.active) !== off && (!q || `${m.name} ${m.brand} ${m.category}`.toLowerCase().includes(q)));
     res.page(t('Stock'), html`<div class="head"><h1>${t('Stock')}</h1>${isOffice && html`<dl class="facts"><div><dt>${t('Stock value')}</dt><dd>${cash(req, rows.reduce((sum, m) => sum + m.value, 0))}</dd></div></dl>`}</div>
+      <form class="filter">${input('q', q, { type: 'search', placeholder: t('Search'), 'aria-label': t('Search') })}<button class="btn ghost">${t('Search')}</button><a href="/stock${off ? '' : '?off=1'}">${off ? t('Show active') : t('Show switched off')}</a></form>
       ${table([t('Material'), t('Available'), t('Alert level'), ...isOffice ? [t('Average cost'), t('Value')] : []], rows.map(m => html`<tr class="${m.min_qty > 0 && m.qty <= m.min_qty ? 'low' : ''}"><td><a href="/stock/${m.id}">${m.name}</a></td><td>${n(m.qty)} ${m.unit}</td><td>${n(m.min_qty)}</td>
       ${isOffice && html`<td>${m.qty > 0 && n(m.value / m.qty / 1000)}</td><td>${money(req, m.value)}</td>`}</tr>`), t('No materials yet'))}
-      ${isOffice && mform(req, {}, '/stock')}`);
+      ${can(req.user, 'masters') && mform(req, {}, '/stock')}${csvTools(req, 'materials')}`);
   });
-  app.post('/stock', office, (req, res) => {
+  app.post('/stock', need('masters'), (req, res) => {
     const id = db.tx(() => {
-      const id = db.insert('materials', read(req.body)), q = round(num(req.body.qty, t('Qty'), { empty: 0 }));
+      const id = db.insert('materials', readMaster(db, req, spec, req.body)), q = round(num(req.body.qty, t('Qty'), { empty: 0 }));
       if (q > 0) db.insert('moves', { material_id: id, kind: 'opening', qty: q, value: Math.round(q * num(req.body.cost, t('Unit cost'), { empty: 0 }) * 1000), date: req.today, user_id: req.user.id });
       return id;
     });
@@ -45,25 +44,28 @@ export function stockRoutes(app, db) {
     const m = find(db, req.params.id), isOffice = can(req.user, 'purchase');
     const moves = db.all(`SELECT v.*, u.name who, p.name supplier, EXISTS(SELECT 1 FROM moves r WHERE r.reversal_of=v.id) reversed FROM moves v JOIN users u ON u.id=v.user_id
       LEFT JOIN parties p ON p.id=v.supplier_id WHERE material_id=? ORDER BY v.id DESC LIMIT 200`, m.id);
-    const sup = db.all("SELECT id,name FROM parties WHERE kind='supplier' ORDER BY name");
+    const sup = db.all("SELECT id,name FROM parties WHERE kind='supplier' AND active=1 ORDER BY name");
+    const kg = unitFactors(m).kg, facts = [[t('Type'), m.category && t(m.category)], [t('Weight'), m.gsm && `${m.gsm} gsm`], [t('Size'), m.width && [m.width, m.height].filter(Boolean).join(' × ') + ` ${t('cm')}`], [t('Grain'), m.grain && t(spec.fields.find(x => x.k === 'grain').options[m.grain])], [t('Brand'), m.brand], [t('Weight of 1,000 {0}', m.unit), kg && `${Math.round(1e6 / kg) / 1000} kg`]].filter(x => x[1]);
     res.page(m.name, html`<div class="head"><h1>${m.name}</h1><dl class="facts"><div class="${m.min_qty > 0 && m.qty <= m.min_qty ? 'late' : ''}"><dt>${t('Available')}</dt><dd>${n(m.qty)} ${m.unit}</dd></div></dl></div>
-      ${isOffice && html`<section class="card"><h2>${t('Purchase')}</h2><form method="post" action="/stock/${m.id}/purchase" class="row">
+      ${facts.length > 0 && html`<dl class="specs card">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`}
+      ${isOffice && html`<p><a class="btn" href="/purchasing?material=${m.id}#add">${t('Order stock')}</a></p><section class="card"><h2>${t('Purchase')}</h2><form method="post" action="/stock/${m.id}/purchase" class="row">
         ${field(t('Supplier'), select('supplier_id', [['', t('Choose a supplier')], ...sup.map(s => [s.id, s.name])], '', { required: true }), html`<a href="/suppliers">${t('Add supplier')}</a>`)}
-        ${field(t('Qty'), numInput('qty', '', { required: true }), m.unit)}${field(t('Purchase invoice total'), numInput('total', '', { required: true }), req.s.currency)}
+        ${field(t('Qty'), numInput('qty', '', { required: true }))}${field(t('Unit'), unitSelect(m))}${field(t('Purchase invoice total'), numInput('total', '', { required: true }), req.s.currency)}
         ${field(t('Date'), input('date', req.today, { type: 'date', required: true }))}${field(t('Note'), input('note', '', { placeholder: t('Supplier invoice number') }))}<button class="btn">${t('Add to stock')}</button></form>
         <p class="sub">${t('The amount is added to the supplier\'s account. Record what you pay them on the supplier\'s page.')}</p></section>
       <section class="card"><h2>${t('Physical count')}</h2><form method="post" action="/stock/${m.id}/count" class="row">${field(t('Quantity actually counted'), numInput('qty', '', { required: true }), m.unit)}${field(t('Reason'), input('note'))}<button class="btn ghost">${t('Adjust')}</button></form></section>`}
       <section class="card"><h2>${t('Movements')}</h2>${table([t('Date'), t('Movement'), t('Qty'), t('Details'), t('User'), ''], moves.map(v => html`<tr class="${v.reversed ? 'void' : ''}"><td>${n(v.date)}</td><td>${v.reversal_of && t('Reversal: ')}${t(MOVES[v.kind])}</td><td>${n(v.qty)}</td>
         <td>${v.order_id && html`<a href="/orders/${v.order_id}">${t('Order')} ${n(v.order_id)}</a>`} ${isOffice && v.supplier} ${v.note}</td><td>${v.who}</td>
         <td>${isOffice && !v.reversed && !v.reversal_of && post(`/moves/${v.id}/reverse`, t('Reverse'), { confirm: t('Reverse this movement?') })}</td></tr>`), t('No transactions'))}</section>
-      ${isOffice && mform(req, m, `/stock/${m.id}`)}`);
+      ${can(req.user, 'masters') && html`${mform(req, m, `/stock/${m.id}`)}${post(`/stock/${m.id}/active`, m.active ? t('Switch off') : t('Switch on'), { cls: 'btn ghost' })}`}${historyOf(db, req, `/stock/${m.id}`)}`);
   });
-  app.post('/stock/:id', office, (req, res) => { const m = find(db, req.params.id); db.update('materials', m.id, read(req.body)); res.redirect(`/stock/${m.id}`); });
+  app.post('/stock/:id', need('masters'), (req, res) => { const m = find(db, req.params.id); db.update('materials', m.id, readMaster(db, req, spec, req.body)); res.redirect(`/stock/${m.id}`); });
+  app.post('/stock/:id/active', need('masters'), (req, res) => { const m = find(db, req.params.id); db.update('materials', m.id, { active: m.active ? 0 : 1 }); res.redirect(`/stock/${m.id}`); });
   app.post('/stock/:id/purchase', office, (req, res) => {
     const b = req.body, m = find(db, req.params.id), s = db.get("SELECT id FROM parties WHERE id=? AND kind='supplier'", Number(b.supplier_id));
     if (!s) throw new UserError(t('Choose a supplier'));
     const total = toMills(num(b.total, t('Purchase invoice total')), req.s.dec);
-    db.insert('moves', { material_id: m.id, kind: 'purchase', qty: round(num(b.qty, t('Qty'), { min: 0.001 })), value: total, payable: total, supplier_id: s.id, date: date(b.date, t('Date')), note: str(b.note, t('Note'), { required: false }), user_id: req.user.id });
+    db.insert('moves', { material_id: m.id, kind: 'purchase', qty: round(toBase(m, num(b.qty, t('Qty'), { min: 0.001 }), b.in)), value: total, payable: total, supplier_id: s.id, date: date(b.date, t('Date')), note: str(b.note, t('Note'), { required: false }), user_id: req.user.id });
     res.redirect(`/stock/${m.id}`);
   });
   app.post('/stock/:id/count', office, (req, res) => {
@@ -96,11 +98,11 @@ export function stockRoutes(app, db) {
   app.get('/purchasing', office, (req, res) => {
     const open = db.all(`${LIST} WHERE s.status='open' ORDER BY s.expected IS NULL, s.expected, s.id`), old = db.all(`${LIST} WHERE s.status<>'open' ORDER BY s.id DESC LIMIT 50`);
     const job = s => s.order_id ? html`<a href="/orders/${s.order_id}">${n(orderNo(s.order_id))} ${s.job}</a><br><span class="sub">${s.customer} ${s.due && html`${t('· Due')} ${n(s.due)}`}</span>` : t('General stock');
-    const mats = stockOf(db), jobs = db.all(`SELECT o.id, o.title, p.name customer FROM orders o JOIN parties p ON p.id=o.customer_id WHERE status NOT IN ('delivered','cancelled') ORDER BY o.id DESC`);
+    const mats = stockOf(db).filter(m => m.active), picked = mats.find(m => m.id === Number(req.query.material)), jobs = db.all(`SELECT o.id, o.title, p.name customer FROM orders o JOIN parties p ON p.id=o.customer_id WHERE status NOT IN ('delivered','cancelled') ${jobScope(req.user)} ORDER BY o.id DESC`);
     res.page(t('Stock orders'), html`<h1>${t('Stock orders')}</h1>
-      <form method="post" class="card"><h2>${t('Order stock')}</h2><div class="grid">${field(t('Material'), select('material_id', [['', t('Choose a material')], ...mats.map(m => [m.id, `${m.name} (${m.qty} ${m.unit})`])], req.query.material, { required: true }), html`<a href="/stock">${t('Add material')}</a>`)}${field(t('Qty'), numInput('qty', '', { required: true }))}
+      <form method="post" class="card" id="add"><h2>${t('Order stock')}</h2><div class="grid">${field(t('Material'), select('material_id', [['', t('Choose a material')], ...mats.map(m => [m.id, `${m.name} (${m.qty} ${m.unit})`])], req.query.material, { required: true }), html`<a href="/stock">${t('Add material')}</a>`)}${field(t('Qty'), numInput('qty', '', { required: true }))}${field(t('Unit'), unitSelect(picked))}
         ${field(t('Which job is it for?'), select('order_id', [['', t('General stock')], ...jobs.map(o => [o.id, `${orderNo(o.id)} ${o.title} · ${o.customer}`])], req.query.job))}
-        ${field(t('Supplier'), select('supplier_id', [['', t('Choose a supplier')], ...db.all("SELECT id,name FROM parties WHERE kind='supplier' ORDER BY name").map(s => [s.id, s.name])], '', { required: true }), html`<a href="/suppliers">${t('Add supplier')}</a>`)}
+        ${field(t('Supplier'), select('supplier_id', [['', t('Choose a supplier')], ...db.all("SELECT id,name FROM parties WHERE kind='supplier' AND active=1 ORDER BY name").map(s => [s.id, s.name])], picked?.supplier_id, { required: true }), html`<a href="/suppliers">${t('Add supplier')}</a>`)}
         ${field(t('Expected on'), input('expected', '', { type: 'date' }))}${field(t('Note'), input('note'))}</div><button class="btn">${t('Save order')}</button></form>
       <h2>${t('Waiting for delivery')}</h2>${table([t('Material'), t('Qty'), t('For job'), t('Supplier'), t('Expected on'), t('When it arrives')], open.map(s => html`<tr><td>${s.material}${s.note && html`<br><span class="sub">${s.note}</span>`}</td><td>${n(s.qty)} ${s.unit}</td><td>${job(s)}</td><td>${s.supplier}</td><td class="${s.expected && s.expected < req.today ? 'late' : ''}">${n(s.expected ?? '')}</td>
         <td><form method="post" action="/purchasing/${s.id}/receive" class="receive">${field(t('Qty received'), numInput('qty', s.qty, { required: true }))}${field(t('Purchase invoice total'), numInput('total', '', { required: true }))}<button class="btn small">${t('Received')}</button></form>${post(`/purchasing/${s.id}/cancel`, t('Cancel'), { cls: 'link danger', confirm: t('Cancel this stock order?') })}</td></tr>`), t('Nothing on order'))}
@@ -109,9 +111,9 @@ export function stockRoutes(app, db) {
   app.post('/purchasing', office, (req, res) => {
     const b = req.body, m = find(db, Number(b.material_id)), s = db.get("SELECT id FROM parties WHERE id=? AND kind='supplier'", Number(b.supplier_id));
     if (!s) throw new UserError(t('Choose a supplier'));
-    const o = b.order_id ? db.get('SELECT id, status FROM orders WHERE id=?', Number(b.order_id)) : null;
+    const o = b.order_id ? db.get(`SELECT id, status FROM orders o WHERE id=? ${jobScope(req.user)}`, Number(b.order_id)) : null;
     if (b.order_id && (!o || o.status === 'cancelled')) throw new UserError(t('Order not found'));
-    db.insert('stock_orders', { material_id: m.id, supplier_id: s.id, order_id: o?.id ?? null, qty: round(num(b.qty, t('Qty'), { min: 0.001 })), date: req.today, expected: date(b.expected, t('Expected on'), { required: false }) || null, note: str(b.note, t('Note'), { required: false }), user_id: req.user.id });
+    db.insert('stock_orders', { material_id: m.id, supplier_id: s.id, order_id: o?.id ?? null, qty: round(toBase(m, num(b.qty, t('Qty'), { min: 0.001 }), b.in)), date: req.today, expected: date(b.expected, t('Expected on'), { required: false }) || null, note: str(b.note, t('Note'), { required: false }), user_id: req.user.id });
     res.redirect('/purchasing');
   });
   const openOrder = id => db.get("SELECT * FROM stock_orders WHERE id=? AND status='open'", id) ?? (() => { throw new UserError(t('This stock order is already closed')); })();
