@@ -109,7 +109,7 @@ test('buying: request, compare, order, part deliveries, refused goods, invoice, 
   const p = po(), go = `/purchasing/${p.id}`, l = () => lineOf(p.id); assert.deepEqual([p.status, l().price, l().order_id, db.get('SELECT status v FROM purchase_requests WHERE id=?', r).v], ['draft', 900000, id, 'ordered']);
   await who.buyer.no(400, `${go}/receive`, { [`q_${l().id}`]: '1' }); await who.buyer.ok(`${go}/order`, x); assert.equal(l().expected, plusDays(today(), 5));
   // The storekeeper receives and never sees a price.
-  const page = (await who.store.ok(go)).text; assert.equal(/0\.9|450/.test(page.replace(/<script.*?<\/script>/gs, '')), false); await who.store.no(403, `${go}/bill`, { no: '1', date: today(), amount: '1' });
+  const page = (await who.store.ok(go)).text; assert.equal(/0\.9|450/.test(page.replace(/name="key" value="[^"]*"/g, '')), false); await who.store.no(403, `${go}/bill`, { no: '1', date: today(), amount: '1' });
   const start = mat('Board').qty, key = randomUUID(), q = `q_${l().id}`;
   await who.store.no(400, `${go}/receive`, { [q]: '100', [`bad_${l().id}`]: '20' }, /Write why/);
   await Promise.all([1, 2].map(() => who.store.ok(`${go}/receive`, { key, [q]: '300', [`bad_${l().id}`]: '20', note: 'wet corners', doc: 'DN 7' })));
