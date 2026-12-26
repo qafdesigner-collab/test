@@ -40,6 +40,15 @@ Every person gets their own login. Staff are added in Settings; customer logins 
 roles, and an admin can change what each may do on the Permissions page. The standard list and the branch rules are in
 [docs/WORKFLOWS_AND_PERMISSIONS.md](docs/WORKFLOWS_AND_PERMISSIONS.md).
 
+## Pricing with product templates
+
+1. Enter your machines, Rates and the Price list (Stock and buying).
+2. Open **Product templates**, correct the examples to match your work, and approve them.
+3. In an order, choose the product. The page compares papers, cuts, machines and quantities and shows where each cost comes from.
+4. Every saved price is a version that later price changes never touch. Unusual ones need a technical check before the job starts.
+
+Formulas and limits: `docs/ESTIMATION_FORMULAS.md`. The starting templates are examples, not your real waste or sizes.
+
 ## Mockups, dies and planning
 
 - Mockups: PNG, JPG, WebP or PDF, up to 100 MB each. Settings can raise this to 150 MB.

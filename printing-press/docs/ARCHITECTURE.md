@@ -23,7 +23,9 @@ The master prompt recommends them, but also says to keep a working system. This 
 | `src/masters.js` | Machines, operations, departments, branches, rates, units, CSV, change log page |
 | `src/orders.js`, `src/plan.js`, `src/designs.js`, `src/files.js` | Orders, invoices, planning, mockups, dies, uploads |
 | `src/parties.js`, `src/stock.js`, `src/sales.js`, `src/admin.js`, `src/einvoice.js`, `src/portal.js` | Customers and suppliers, stock, commission, settings, e-invoice, customer pages |
-| `public/calc.js` | Costing formulas, the same file in the browser and on the server |
+| `src/formula.js`, `src/estimate.js` | Safe formulas and the estimator. No database, so easy to test |
+| `src/templates.js`, `src/quotes.js` | Product templates; pricing pages, cost sheets, technical check |
+| `public/calc.js` | Quick price formulas, the same file in the browser and on the server |
 
 ## Rules in the code
 

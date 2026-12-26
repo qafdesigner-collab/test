@@ -3,6 +3,37 @@
 const OPERATIONS = ['Artwork and prepress', 'Plate making', 'Offset printing', 'Digital printing', 'UV printing', 'Flex printing', 'Lamination', 'Foiling', 'Spot UV', 'Embossing', 'Die making', 'Die cutting', 'Creasing', 'Cutting', 'Folding', 'Pasting', 'Handle fixing', 'Cup forming', 'Gathering', 'Binding', 'Trimming', 'Inspection', 'Packing', 'Delivery'];
 const DEPARTMENTS = ['Design', 'Printing', 'Finishing', 'Stores', 'Sales', 'Accounts', 'Delivery'];
 const seed = (table, names) => `INSERT INTO ${table}(name) VALUES ${names.map(x => `('${x}')`).join(',')};`;
+
+/* Starting product templates for upgrade 4. Sizes, flaps and waste are examples: each template shows as "not checked" until someone at the press confirms it.
+   Fields are named by a short code used in the formulas. Numbers in ops are operation ids seeded by upgrade 3. */
+const F = (k, label, def, o = {}) => ({ k, label, unit: 'cm', def, ...o }), NONE = { unit: '' };
+const sheet = (k, name, w, h, o = {}) => ({ k, name, kind: 'sheet', w, h, bleed: 0.3, gap: 0, gripper: 1, front: 4, back: 0, ...o });
+const STEP = { art: ['Artwork', [1], 'once'], plate: ['Plates', [2], 'sheet', { only: [3] }], print: ['Printing', [3, 4], 'sheet', { print: true, waste: 3, setup: 50 }], lam: ['Lamination', [7], 'sheet', { waste: 1 }], foil: ['Foiling', [8], 'sheet', { waste: 2 }], uv: ['Spot UV', [9], 'sheet', { waste: 1 }], emb: ['Embossing', [10], 'sheet', { waste: 1 }],
+  die: ['New die', [11], 'once', { tool: true }], cutdie: ['Die cutting', [12], 'sheet', { waste: 2, setup: 20 }], cut: ['Cutting', [14], 'sheet'], fold: ['Folding', [15], 'piece', { waste: 1 }], paste: ['Pasting', [16], 'piece', { waste: 2 }], handle: ['Handle fixing', [17], 'product', { waste: 1 }], cup: ['Cup forming', [18], 'product', { waste: 3 }],
+  gather: ['Gathering', [19], 'product'], bind: ['Binding', [20], 'product', { waste: 2 }], trim: ['Trimming', [21], 'product'], flex: ['Printing', [6, 5], 'sheet', { print: true, waste: 2 }], pack: ['Packing', [23], 'product'], deliver: ['Delivery', [24], 'once'] };
+// x: 'name', 'name?' (off until ticked) or 'name+' (on until unticked); part: which part it works on; more: extra settings
+const steps = list => list.map(([x, part, more], i) => { const [name, ops, level, o] = STEP[x.replace(/[?+]$/, '')]; return { k: `s${i + 1}`, name, ops, level, ...level === 'sheet' || level === 'piece' ? { part: part ?? 'p1' } : {}, ...o, ...x.endsWith('?') ? { optional: 'off' } : x.endsWith('+') ? { optional: 'on' } : {}, ...more }; });
+const SIDES = F('LS', 'Laminated sides', 1, { ...NONE, choices: [[1, 'One side'], [2, 'Both sides']] }), LAM = { times: 'LS' };
+const flat = (w, h, back) => ({ fields: [F('W', 'Width', w), F('H', 'Height', h), SIDES], parts: [sheet('p1', 'Sheet', 'W', 'H', { back, mixed: true })], steps: steps([['art?'], ['plate'], ['print'], ['lam?', 'p1', LAM], ['foil?'], ['uv?'], ['cut'], ['fold?'], ['pack?'], ['deliver?']]) });
+const STARTERS_4 = [
+  ['Flyer or leaflet', 'Brochure', flat(14.8, 21, 4)],
+  ['Business card', 'Business card', flat(9, 5.5, 4)],
+  ['Folding box, straight tuck', 'Box', { fields: [F('L', 'Length', 10), F('W', 'Width', 5), F('H', 'Height', 15), F('G', 'Glue flap', 1.5), F('T', 'Tuck flap', 1.5)], die: { kind: 'Box', style: 'Straight tuck', l: 'L', w: 'W', h: 'H' },
+    parts: [sheet('p1', 'Box', '2*(L+W)+G', 'H+2*(W+T)', { die: true, gap: 0.3, bleed: 0 })], steps: steps([['art?'], ['plate'], ['print'], ['lam?'], ['foil?'], ['uv?'], ['emb?'], ['die'], ['cutdie'], ['paste'], ['pack?'], ['deliver?']]) }],
+  ['Paper bag', 'Bag', { fields: [F('W', 'Width', 24), F('G', 'Side depth', 10), F('H', 'Height', 32), F('S', 'Glue seam', 2), F('T', 'Top fold', 4), F('B', 'Extra for the bottom', 2), F('HN', 'Handles', 1, { ...NONE, choices: [[0, 'Without'], [1, 'With']] })], die: { kind: 'Bag', style: 'One piece', l: 'W', w: 'G', h: 'H' },
+    parts: [sheet('p1', 'Bag', '2*(W+G)+S', 'H+T+G/2+B', { die: true, bleed: 0 }), { k: 'p2', name: 'Handles', kind: 'count', pieces: '2', when: 'HN' }], steps: steps([['art?'], ['plate'], ['print'], ['lam?'], ['foil?'], ['die'], ['cutdie'], ['paste'], ['handle', null, { when: 'HN' }], ['pack?'], ['deliver?']]) }],
+  ['Paper cup', 'Other', { fields: [F('W', 'Side wall width, from the die line', 24), F('H', 'Side wall height, from the die line', 10), F('D', 'Bottom piece width', 7)],
+    parts: [sheet('p1', 'Side wall', 'W', 'H', { gap: 0.3, bleed: 0 }), { k: 'p2', name: 'Bottom', kind: 'roll', w: 'D', h: 'D', bleed: 0, gap: 0.2 }], steps: steps([['art?'], ['plate'], ['print'], ['cutdie'], ['cup'], ['pack+'], ['deliver?']]) }],
+  ['Book or catalogue', 'Book', { fields: [F('P', 'Pages without cover', 64, { ...NONE, int: true, min: 2 }), F('W', 'Width', 14.8), F('H', 'Height', 21), F('S', 'Spine', 0.5)],
+    parts: [sheet('p1', 'Inside pages', 'W', 'H', { pieces: 'ceil(P/2)', kinds: 'ceil(P/2)', back: 4 }), sheet('p2', 'Cover', '2*W+S', 'H')], steps: steps([['art?'], ['plate'], ['print'], ['plate', 'p2', { name: 'Cover plates' }], ['print', 'p2', { name: 'Cover printing' }], ['lam?', 'p2'], ['gather'], ['bind'], ['trim'], ['pack?'], ['deliver?']]) }],
+  ['Bill book', 'Bill book', { fields: [F('W', 'Width', 14.8), F('H', 'Height', 21), F('N', 'Sets in a book', 50, { ...NONE, int: true, min: 1 }), F('C', 'Copies in a set', 2, { ...NONE, int: true, min: 1 })],
+    parts: [sheet('p1', 'Sheets', 'W', 'H', { pieces: 'N*C', kinds: 'C', bleed: 0, front: 1 })], steps: steps([['art?'], ['plate'], ['print'], ['cut'], ['gather'], ['bind'], ['pack?'], ['deliver?']]) }],
+  ['Label or sticker', 'Label or sticker', { fields: [F('W', 'Width', 5), F('H', 'Height', 5)], die: { kind: 'Label or sticker', style: '', l: 'W', w: 'H', h: '0' }, parts: [sheet('p1', 'Label', 'W', 'H', { bleed: 0.1, gap: 0.2, die: true })], steps: steps([['art?'], ['plate'], ['print'], ['lam?'], ['die'], ['cutdie'], ['pack?'], ['deliver?']]) }],
+  ['Banner', 'Banner', { fields: [F('W', 'Width', 3, { unit: 'm' }), F('H', 'Height', 1, { unit: 'm' })], parts: [{ k: 'p1', name: 'Banner', kind: 'roll', w: 'W*100', h: 'H*100', bleed: 0, gap: 0, margin: 0, panels: true, overlap: 2 }], steps: steps([['art?'], ['flex'], ['pack?'], ['deliver?']]) }],
+  ['Printing only', 'Other', { fields: [F('W', 'Width', 50), F('H', 'Height', 35)], parts: [sheet('p1', 'Sheet', 'W', 'H', { bleed: 0 })], steps: steps([['plate'], ['print'], ['deliver?']]) }],
+];
+const words = s => [...s.fields.flatMap(f => [f.label, ...(f.choices ?? []).map(c => c[1])]), ...s.parts.map(p => p.name), ...s.steps.map(x => x.name), s.die?.style].filter(Boolean);
+export const TEMPLATE_WORDS = STARTERS_4.flatMap(([name, , spec]) => [name, ...words(spec)]);
 export const SEEDED = [...OPERATIONS, ...DEPARTMENTS, 'Main branch'];
 
 export const MIGRATIONS = [
@@ -58,4 +89,41 @@ export const MIGRATIONS = [
   CREATE INDEX i_contacts ON contacts(party_id);
   CREATE INDEX i_orders_customer ON orders(customer_id);
   CREATE INDEX i_log ON status_log(order_id);`,
+  // 4: product templates, estimates with versions, material prices, quantity tiers, tooling details
+  `ALTER TABLE operations ADD COLUMN machine_kind TEXT NOT NULL DEFAULT '';
+  ${Object.entries({ 2: 'Plate setter', 3: 'Offset press', 4: 'Digital press', 5: 'UV flatbed', 6: 'Flex printer', 7: 'Lamination', 8: 'Foiling', 12: 'Die cutting', 14: 'Cutting', 15: 'Folding', 16: 'Pasting', 17: 'Bag making', 18: 'Cup forming', 20: 'Binding' }).map(([id, kind]) => `UPDATE operations SET machine_kind='${kind}' WHERE id=${id};`).join('')}
+  ALTER TABLE op_rates ADD COLUMN machine_id INTEGER REFERENCES machines(id);
+  ALTER TABLE op_rates ADD COLUMN from_qty REAL NOT NULL DEFAULT 0;
+  ALTER TABLE op_rates ADD COLUMN stopped INTEGER NOT NULL DEFAULT 0;
+  -- Like op_rates: a new price is a new row. price is in millionths of the currency for one stock unit.
+  CREATE TABLE material_rates(id INTEGER PRIMARY KEY, material_id INTEGER NOT NULL REFERENCES materials(id), price INTEGER NOT NULL, starts TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  CREATE TABLE templates(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1);
+  -- A version is never edited: saving a template adds one. checked_by is the person who confirmed its sizes and waste.
+  CREATE TABLE template_versions(id INTEGER PRIMARY KEY, template_id INTEGER NOT NULL REFERENCES templates(id), no INTEGER NOT NULL, spec TEXT NOT NULL, user_id INTEGER REFERENCES users(id), at TEXT NOT NULL,
+    checked_by INTEGER REFERENCES users(id), checked_at TEXT, UNIQUE(template_id, no));
+  -- Never edited either: input, rates, formulas and result stay as they were. item_id has no link so that history survives deleting the item.
+  CREATE TABLE estimates(id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), item_id INTEGER, no INTEGER NOT NULL, template_version_id INTEGER NOT NULL REFERENCES template_versions(id),
+    input TEXT NOT NULL, result TEXT NOT NULL, reasons TEXT NOT NULL, die_id INTEGER REFERENCES dies(id), qty INTEGER NOT NULL, cost INTEGER NOT NULL, price INTEGER NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL, checked_by INTEGER REFERENCES users(id), checked_at TEXT);
+  ALTER TABLE items ADD COLUMN estimate_id INTEGER REFERENCES estimates(id);
+  ALTER TABLE dies ADD COLUMN tool TEXT NOT NULL DEFAULT 'die';
+  ALTER TABLE dies ADD COLUMN style TEXT NOT NULL DEFAULT '';
+  ALTER TABLE dies ADD COLUMN open_w REAL;
+  ALTER TABLE dies ADD COLUMN open_h REAL;
+  ALTER TABLE dies ADD COLUMN ups INTEGER;
+  ALTER TABLE dies ADD COLUMN sheet_w REAL;
+  ALTER TABLE dies ADD COLUMN sheet_h REAL;
+  ALTER TABLE dies ADD COLUMN gsm_min REAL;
+  ALTER TABLE dies ADD COLUMN gsm_max REAL;
+  ALTER TABLE dies ADD COLUMN party_id INTEGER REFERENCES parties(id);
+  ALTER TABLE dies ADD COLUMN reuse TEXT NOT NULL DEFAULT 'any';
+  ALTER TABLE dies ADD COLUMN condition TEXT NOT NULL DEFAULT 'good';
+  ALTER TABLE dies ADD COLUMN cost INTEGER;
+  ALTER TABLE dies ADD COLUMN life INTEGER;
+  ALTER TABLE dies ADD COLUMN active INTEGER NOT NULL DEFAULT 1;
+  CREATE TABLE tool_events(id INTEGER PRIMARY KEY, die_id INTEGER NOT NULL REFERENCES dies(id), order_id INTEGER REFERENCES orders(id), kind TEXT NOT NULL, qty INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', date TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id));
+  CREATE INDEX i_material_rates ON material_rates(material_id);
+  CREATE INDEX i_estimates ON estimates(order_id);
+  CREATE INDEX i_tool_events ON tool_events(die_id);
+  ${STARTERS_4.map(([name, kind, spec], i) => `INSERT INTO templates(id,name,kind) VALUES(${i + 1},'${name}','${kind}');INSERT INTO template_versions(template_id,no,spec,at) VALUES(${i + 1},1,'${JSON.stringify(spec)}','');`).join('')}`,
 ];

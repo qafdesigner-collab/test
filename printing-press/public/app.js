@@ -46,6 +46,35 @@ if (form) {
   update();
 }
 
+// Pricing with a template: the server works it out, this only sends the form and shows the answer.
+const est = document.querySelector('[data-estimate]');
+if (est) {
+  let timer, last = 0;
+  const refresh = async () => {
+    const id = ++last, at = document.activeElement, focus = at?.name && at.closest('[data-slot]') ? `[name="${CSS.escape(at.name)}"]${at.type === 'radio' ? `[value="${CSS.escape(at.value)}"]` : ''}` : null;
+    est.classList.add('busy');
+    try {
+      const r = await fetch(est.dataset.estimate, { method: 'POST', body: new URLSearchParams(new FormData(est)) });
+      if (id !== last) return;
+      if (!r.ok || r.redirected) return location.reload();
+      const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+      for (const s of doc.querySelectorAll('[data-slot]')) est.querySelector(`[data-slot="${s.dataset.slot}"]`).replaceWith(document.adoptNode(s));
+      if (focus) est.querySelector(focus)?.focus({ preventScroll: true });
+    } catch { /* offline: the numbers stay as they are, and saving checks everything again */ } finally { if (id === last) est.classList.remove('busy'); }
+  };
+  est.addEventListener('input', e => { if (e.target.closest('[data-slot]') || ['description', 'extra_note'].includes(e.target.name)) return; clearTimeout(timer); timer = setTimeout(refresh, 350); });
+  est.addEventListener('change', e => {
+    if (!e.target.closest('[data-slot]')) return;
+    // Another press may not take the sheet chosen before, so go back to its cheapest way.
+    if (e.target.tagName === 'SELECT') { const free = est.querySelector(`[data-for="${CSS.escape(e.target.name)}"][value=""]`); if (free) free.checked = true; }
+    // Choosing one way to print also chooses its press.
+    const press = e.target.dataset.for && est.elements[e.target.dataset.for];
+    if (press) press.value = [...press.options].some(o => o.value === e.target.dataset.src) ? e.target.dataset.src : '';
+    refresh();
+  });
+  if (est.elements.qtys.value) refresh();
+}
+
 // Uploads: check the size first, add a small preview made here (the server never decodes images), and show progress.
 async function preview(file) {
   if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return null;

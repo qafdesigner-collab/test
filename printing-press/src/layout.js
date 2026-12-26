@@ -4,8 +4,8 @@ import { html, raw, can, STATUS } from './util.js';
 const NAV = [
   ['', [['/', 'Home']]],
   ['Sales', [['/orders', 'Jobs and orders'], ['/customers', 'Customers', 'customers'], ['/sales', 'Sales', u => u.role === 'sales' || can(u, 'team')]]],
-  ['Production', [['/plan', 'Production plan', 'plan'], ['/dies', 'Dies', 'viewdies'], ['/machines', 'Machines', 'plan']]],
-  ['Stock and buying', [['/stock', 'Stock', 'stock'], ['/purchasing', 'Stock orders', 'purchase'], ['/suppliers', 'Suppliers', 'suppliers']]],
+  ['Production', [['/plan', 'Production plan', 'plan'], ['/dies', 'Dies and tooling', 'viewdies'], ['/machines', 'Machines', 'plan'], ['/templates', 'Product templates', 'technical']]],
+  ['Stock and buying', [['/stock', 'Stock', 'stock'], ['/stock/prices', 'Price list', 'rates'], ['/purchasing', 'Stock orders', 'purchase'], ['/suppliers', 'Suppliers', 'suppliers']]],
   ['Money', [['/expenses', 'Expenses', 'billing'], ['/einvoices', 'E-invoicing', 'billing'], ['/rates', 'Rates', 'rates'], ['/reports', 'Reports', 'reports']]],
   ['Management', [['/departments', 'Departments', 'masters'], ['/operations', 'Operations', 'rates'], ['/branches', 'Branches', 'settings'], ['/audit', 'Change log', 'audit'], ['/permissions', 'Permissions', 'settings'], ['/settings', 'Settings', 'settings']]],
 ];
@@ -32,7 +32,7 @@ const themer = req => { const dark = themeOf(req) === 'dark'; return html`<a cla
 
 export function layout(req, title, body, { print = false } = {}) {
   const u = req.user?.role && req.user, path = req.path, nav = u && !print, staff = nav && u.role !== 'customer';
-  const at = href => href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`);
+  const at = href => href === '/' ? path === '/' : path === href || (path.startsWith(`${href}/`) && !(href === '/stock' && path === '/stock/prices'));
   const groups = staff ? NAV.map(([g, l]) => [g, l.filter(x => allowed(u, x[2]))]).filter(([, l]) => l.length) : [];
   const here = groups.flatMap(([g, l]) => l.filter(x => at(x[0])).map(x => [g, ...x]))[0], create = staff ? CREATE.filter(x => can(u, x[2])) : [];
   const link = ([h, l]) => html`<a href="${h}" ${at(h) && raw('aria-current="page"')}>${t(l)}</a>`;

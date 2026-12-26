@@ -15,6 +15,7 @@ import { adminRoutes } from './admin.js';
 import { einvoiceRoutes } from './einvoice.js';
 import { fileRoutes } from './files.js';
 import { designRoutes } from './designs.js';
+import { templateRoutes } from './templates.js';
 import { planRoutes } from './plan.js';
 import { salesRoutes } from './sales.js';
 import { masterRoutes, rateRoutes } from './masters.js';
@@ -106,6 +107,7 @@ export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' }
   orderRoutes(app, db);
   partyRoutes(app, db);
   stockRoutes(app, db);
+  templateRoutes(app, db);
   masterRoutes(app, db, filesDir);
   rateRoutes(app, db);
   adminRoutes(app, db);

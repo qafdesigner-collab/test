@@ -8,15 +8,15 @@ Status: **done** = built and tested, **part** = a smaller version works, **no** 
 | Login, roles, permissions | done | 14 roles, permissions editable per role, checked on the server on every page | Approval chains | 3 |
 | Company and branches | part | One company; staff can be tied to a branch and then see only its jobs and invoices | Several companies in one database; stock and accounts per branch | 5, 6 |
 | Departments, operations | done | Lists with history, on/off, import and export | Workstations | 4 |
-| Customers | part | Types, contacts, credit limit and days, salesman, ledger, logo, login | Several addresses, price lists | 2, 3 |
+| Customers | part | Types, contacts, credit limit and days, salesman, ledger, logo, login | Several addresses, price lists | 3 |
 | Suppliers | part | Services, lead time, contacts, ledger | Quality history | 5 |
 | Materials | part | GSM, size, form, grain, brand, coating, pack size, unit conversion from real dimensions | Warehouses, racks, lots | 5 |
 | Machines | part | Sheet and print limits, GSM, colours, speed, setup, hourly cost, condition | Shifts, maintenance log, operator skills | 4 |
-| Rates | part | Setup, running and minimum charge per operation, in-house or supplier, with start dates | Used in quotations, quantity tiers, approval | 2 |
-| Costing | part | Offset, flex, digital, packaging, other; sheet layout by grid | Templates, components, books, bags, cups, quantity breaks, versions | 2 |
-| Dies and tooling | part | Numbers, sizes, files, near-size suggestions, use per job | Foil blocks, condition, reservation, ownership rules, machine fit | 2 |
+| Rates | part | Setup, running and minimum charge per operation, machine or supplier, quantity tiers, start dates, material price list | Approval of changes | 3 |
+| Costing | part | Own product templates, parts, layouts, alternatives, quantity breaks, frozen versions, technical check | Confirmation with real cost sheets, folding signatures | with the press |
+| Dies and tooling | part | Dies, blocks and plates with owner, condition, paper weight, use, reservation, suggestions | Exact fit to each die-cutting machine | 4 |
 | CRM | no | | Leads, visits, follow-ups | 3 |
-| Quotations and orders | part | Quote, several items, one job per order | Versions, several jobs per order, approvals | 3 |
+| Quotations and orders | part | Quote, several items with versions, other quantities, one job per order | Versions of the whole quotation, several jobs per order, approvals | 3 |
 | Design | part | Mockups with versions, designer per job | Customer approval, locking the approved version, checklist | 4 |
 | Workflow and shop floor | part | Fixed stages, plan by hours and due date, timeline, next-step button | Own routes, QR scan, quantities good and rejected, quality checks | 4 |
 | Stock and buying | part | Purchase, use, count, stock ordered for a job, average cost | Reservations, offcuts, partial receipt, requisitions | 5 |

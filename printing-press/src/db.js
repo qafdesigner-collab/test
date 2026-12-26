@@ -122,6 +122,7 @@ export function openDb(path) {
     get: (sql, ...p) => prep(sql).get(...p),
     run: (sql, ...p) => prep(sql).run(...p),
     insert(table, row) {
+      row = Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined));
       const k = Object.keys(row);
       const id = Number(prep(`INSERT INTO ${table}(${k}) VALUES(${k.map(() => '?')})`).run(...Object.values(row)).lastInsertRowid);
       if (!UNLOGGED.includes(table)) changes.getStore()?.push({ table, id, new: true });

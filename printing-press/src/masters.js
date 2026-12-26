@@ -1,6 +1,6 @@
 import { t } from '../public/i18n.js';
 import { readFile, rm } from 'node:fs/promises';
-import { UserError, html, str, num, oneOf, can, toMills, date } from './util.js';
+import { UserError, html, str, num, oneOf, can, toMills, date, DIE_KINDS } from './util.js';
 import { need } from './auth.js';
 import { field, input, numInput, select, area, table, post, n, money, cash } from './layout.js';
 import { receive } from './files.js';
@@ -28,7 +28,7 @@ export const MASTERS = {
   check(r) {
     for (const [a, b] of [['min_w', 'max_w'], ['min_h', 'max_h'], ['print_w', 'max_w'], ['print_h', 'max_h'], ['gsm_min', 'gsm_max']]) if (r[a] != null && r[b] != null && r[a] > r[b]) throw new UserError(t('“{0}” cannot be more than “{1}”', label('machines', a), label('machines', b)));
   } },
-  operations: { title: 'Operations', add: 'Add operation', view: 'rates', edit: 'rates', list: ['department_id'], fields: [f('name', 'Name', 'text', { req: true }), DEP, NOTES] },
+  operations: { title: 'Operations', add: 'Add operation', view: 'rates', edit: 'rates', list: ['department_id', 'machine_kind'], fields: [f('name', 'Name', 'text', { req: true }), DEP, f('machine_kind', 'Machine type', 'select', { options: same(MACHINE_KINDS) }), NOTES] },
   departments: { title: 'Departments', add: 'Add department', view: 'masters', edit: 'masters', list: ['notes'], fields: [f('name', 'Name', 'text', { req: true }), NOTES] },
   branches: { title: 'Branches', add: 'Add branch', view: 'settings', edit: 'settings', list: ['phone', 'address'], fields: [f('name', 'Name', 'text', { req: true }), f('phone', 'Phone'), f('address', 'Address')] },
   // The next three have pages of their own (parties.js, stock.js) and use this description for their extra fields and CSV.
@@ -48,6 +48,22 @@ export const MASTERS = {
     if (!r.unit) throw new UserError(t('Enter “{0}”', t('Unit')));
   } },
 };
+// Tooling keeps its own page (designs.js); this describes its extra fields and CSV.
+export const TOOLS = { die: 'Cutting die', foil: 'Foil block', emboss: 'Embossing block', plate: 'Plate', other: 'Other' };
+export const REUSE = { any: 'Any customer', ask: 'Others only if the owner agrees', owner: 'Only the owner' };
+export const CONDITION = { good: 'Good', worn: 'Worn', damaged: 'Damaged', lost: 'Lost' };
+MASTERS.dies = { title: 'Dies and tooling', page: true, created: true, view: 'viewdies', edit: 'dies', fields: [
+  f('name', 'Name', 'text', { req: true }), f('kind', 'Type', 'select', { req: true, options: same(DIE_KINDS) }), f('l', 'Length', 'num', { req: true, unit: 'cm', max: 1000 }), f('w', 'Width', 'num', { req: true, unit: 'cm', max: 1000 }), f('h', 'Height', 'num', { def: 0, unit: 'cm', max: 1000 }), f('location', 'Where it is kept'),
+  f('tool', 'Tool', 'select', { req: true, def: 'die', options: TOOLS }), f('style', 'Construction', 'text', { max: 80, placeholder: 'Example: Straight tuck' }), f('condition', 'Condition', 'select', { req: true, def: 'good', options: CONDITION }),
+  f('open_w', 'Flat width', 'num', { unit: 'cm' }), f('open_h', 'Flat height', 'num', { unit: 'cm' }), f('ups', 'Pieces cut at once', 'int'), f('sheet_w', 'Sheet width it needs', 'num', { unit: 'cm' }), f('sheet_h', 'Sheet height it needs', 'num', { unit: 'cm' }),
+  f('gsm_min', 'Thinnest paper', 'num', { unit: 'gsm' }), f('gsm_max', 'Thickest paper', 'num', { unit: 'gsm' }), f('party_id', 'Belongs to', 'ref', { sql: "SELECT id, name FROM parties WHERE kind='customer' AND (active=1 OR id=?) ORDER BY name", from: 'parties' }), f('reuse', 'Who may use it', 'select', { req: true, def: 'any', options: REUSE }),
+  f('cost', 'Making cost', 'money', { cap: 'prices' }), f('life', 'Expected uses', 'int'), NOTES],
+check(r) {
+  if (r.reuse !== undefined && r.reuse !== 'any' && !r.party_id) throw new UserError(t('Choose “{0}”', t('Belongs to')));
+  const l = k => t(MASTERS.dies.fields.find(x => x.k === k).label);
+  if (r.gsm_min != null && r.gsm_max != null && r.gsm_min > r.gsm_max) throw new UserError(t('“{0}” cannot be more than “{1}”', l('gsm_min'), l('gsm_max')));
+  for (const [a, b] of [['open_w', 'open_h'], ['sheet_w', 'sheet_h']]) if (Boolean(r[a]) !== Boolean(r[b])) throw new UserError(t('Enter both “{0}” and “{1}”, or neither', l(a), l(b)));
+} };
 const label = (m, k) => t(MASTERS[m].fields.find(x => x.k === k).label);
 const visible = (req, spec, group) => spec.fields.filter(x => (!x.cap || can(req.user, x.cap)) && (!group || group.includes(x.k)));
 
@@ -66,7 +82,7 @@ export const readMaster = (db, req, spec, b, only) => {
     else if (x.type === 'select') r[x.k] = v || x.def || x.req ? oneOf(v || x.def, Object.keys(x.options), l) : '';
     else if (x.type === 'ref') { r[x.k] = v ? Number(v) : null; if (v && !db.all(x.sql, 0).some(o => o.id === r[x.k]) && !db.get(`SELECT 1 FROM ${x.from} WHERE id=? AND active=0`, r[x.k])) throw new UserError(t('Choose “{0}”', l)); }
     else {
-      r[x.k] = num(v, l, { max: x.max ?? 1e9, empty: x.def ?? null });
+      r[x.k] = num(v, l, { max: x.max ?? 1e9, min: x.min ?? 0, empty: x.req && x.def == null ? undefined : x.def ?? null });
       if (x.type === 'int' && r[x.k] != null && !Number.isInteger(r[x.k])) throw new UserError(t('“{0}” must be a whole number', l));
       if (x.type === 'money' && r[x.k] != null) r[x.k] = toMills(r[x.k], req.s.dec);
     }
@@ -140,7 +156,7 @@ export function masterRoutes(app, db, dir) {
           // Columns missing from the file keep their value; a new row gets the defaults.
           if (old) for (const c of cols) if (!names.includes(c.k)) b[c.k] = c.type === 'money' && old[c.k] != null ? old[c.k] / 1000 : old[c.k];
           const row = readMaster(db, req, spec, b);
-          if (old) db.update(tab, id, Object.fromEntries(Object.entries(row).filter(([k]) => used.includes(k) || k === 'unit'))); else db.insert(tab, { ...row, ...spec.kind ? { kind: spec.kind, created: req.today } : {} });
+          if (old) db.update(tab, id, Object.fromEntries(Object.entries(row).filter(([k]) => used.includes(k) || k === 'unit'))); else db.insert(tab, { ...row, ...spec.kind ? { kind: spec.kind } : {}, ...spec.kind || spec.created ? { created: req.today } : {} });
         } catch (e) {
           const dup = /UNIQUE/.test(e.message);
           if (!(e instanceof UserError) && !dup) throw e;
@@ -194,32 +210,38 @@ export function masterRoutes(app, db, dir) {
 
 // ---- rates ----
 // per: how many units one charge covers.
-export const BASES = { job: ['Per job', 0], hour: ['Per hour', 1], sheet: ['Per sheet', 1], ksheet: ['Per 1,000 sheets', 1000], click: ['Per click or impression', 1], kclick: ['Per 1,000 impressions', 1000], plate: ['Per plate', 1], colour: ['Per colour', 1], side: ['Per side', 1], piece: ['Per piece', 1], kpiece: ['Per 1,000 pieces', 1000], m2: ['Per m²', 1], metre: ['Per metre', 1], kg: ['Per kg', 1] };
+export const BASES = { job: ['Per job', 0], hour: ['Per hour', 1], sheet: ['Per sheet', 1], ksheet: ['Per 1,000 sheets', 1000], kcolour: ['Per 1,000 sheets per colour', 1000], click: ['Per click or impression', 1], kclick: ['Per 1,000 impressions', 1000], plate: ['Per plate', 1], colour: ['Per colour', 1], side: ['Per side', 1], piece: ['Per piece', 1], kpiece: ['Per 1,000 pieces', 1000], m2: ['Per m²', 1], metre: ['Per metre', 1], kg: ['Per kg', 1] };
 // Setup plus running charge, but never less than the minimum. Money in thousandths.
 export const charge = (rate, qty) => Math.max(rate.minimum, rate.setup + Math.round(rate.run * (BASES[rate.basis][1] ? qty / BASES[rate.basis][1] : 1) / 1000));
-export const currentRates = (db, today) => db.all(`SELECT r.*, o.name operation, s.name supplier FROM op_rates r JOIN operations o ON o.id=r.operation_id LEFT JOIN parties s ON s.id=r.supplier_id
-  WHERE r.id=(SELECT id FROM op_rates x WHERE x.operation_id=r.operation_id AND x.basis=r.basis AND x.supplier_id IS r.supplier_id AND x.starts<=? ORDER BY starts DESC, id DESC LIMIT 1) ORDER BY o.name, s.name`, today);
+export const currentRates = (db, today) => db.all(`SELECT r.*, o.name operation, s.name supplier, m.name machine FROM op_rates r JOIN operations o ON o.id=r.operation_id LEFT JOIN parties s ON s.id=r.supplier_id LEFT JOIN machines m ON m.id=r.machine_id
+  WHERE r.stopped=0 AND r.id=(SELECT id FROM op_rates x WHERE x.operation_id=r.operation_id AND x.basis=r.basis AND x.supplier_id IS r.supplier_id AND x.machine_id IS r.machine_id AND x.from_qty=r.from_qty AND x.starts<=? ORDER BY starts DESC, id DESC LIMIT 1) ORDER BY o.name, s.name, m.name, r.basis, r.from_qty`, today);
 
 export function rateRoutes(app, db) {
   const gate = need('rates');
   app.get('/rates', gate, (req, res) => {
-    const qty = num(req.query.qty, t('Quantity'), { empty: 1000 }), rows = currentRates(db, req.today), all = db.all(`SELECT r.*, o.name operation, s.name supplier, u.name who FROM op_rates r JOIN operations o ON o.id=r.operation_id LEFT JOIN parties s ON s.id=r.supplier_id JOIN users u ON u.id=r.user_id ORDER BY r.id DESC LIMIT 100`);
-    const line = r => html`<td>${t(r.operation)}</td><td>${r.supplier ?? t('Our press')}</td><td>${t(BASES[r.basis][0])}</td><td>${money(req, r.setup)}</td><td>${n((r.run / 1e6).toLocaleString('en-US', { maximumFractionDigits: 6 }))}</td><td>${money(req, r.minimum)}</td><td>${n(r.starts)}</td>`;
+    const qty = num(req.query.qty, t('Quantity'), { empty: 1000 }), rows = currentRates(db, req.today), all = db.all(`SELECT r.*, o.name operation, s.name supplier, m.name machine, u.name who FROM op_rates r JOIN operations o ON o.id=r.operation_id LEFT JOIN parties s ON s.id=r.supplier_id LEFT JOIN machines m ON m.id=r.machine_id JOIN users u ON u.id=r.user_id ORDER BY r.id DESC LIMIT 100`);
+    const line = r => html`<td>${t(r.operation)}</td><td>${r.supplier ?? r.machine ?? t('Our press')}</td><td>${t(BASES[r.basis][0])}${r.from_qty > 0 && html`<br><small>${t('from {0}', r.from_qty.toLocaleString('en-US'))}</small>`}${r.stopped === 1 && html`<br><small class="late">${t('stopped')}</small>`}</td><td>${money(req, r.setup)}</td><td>${n((r.run / 1e6).toLocaleString('en-US', { maximumFractionDigits: 6 }))}</td><td>${money(req, r.minimum)}</td><td>${n(r.starts)}</td>`;
     const head = [t('Operation'), t('Done by'), t('Charged'), t('Setup'), t('Rate'), t('Minimum'), t('From date')];
     res.page(t('Rates'), html`<div class="head"><h1>${t('Rates')}</h1><a class="btn" href="#add">${t('Add rate')}</a></div>
-      <p class="sub">${t('What each operation costs you, in your press or at a supplier. A new price is added with its start date, so old prices stay on record.')}</p>
+      <p class="sub">${t('What each operation costs you, in your press or at a supplier. A new price is added with its start date, so old prices stay on record.')}</p><p class="sub">${t('Quotations use the cheapest machine or supplier. When one of them is charged in several ways, the charges are added together, so stop a rate you no longer use.')}</p>
       <form class="filter">${field(t('Show the cost for a quantity of'), numInput('qty', qty))}<button class="btn ghost">${t('Calculate')}</button></form>
-      ${table([...head, t('Cost for {0}', qty)], rows.map(r => html`<tr>${line(r)}<td><b>${cash(req, charge(r, qty))}</b></td></tr>`), t('No rates yet'))}
-      <form method="post" class="card" id="add"><h2>${t('Add rate')}</h2><div class="grid">${field(t('Operation'), select('operation_id', db.all('SELECT id, name FROM operations WHERE active=1 ORDER BY name').map(o => [o.id, t(o.name)])), html`<a href="/operations">${t('Add operation')}</a>`)}
-        ${field(t('Done by'), select('supplier_id', [['', t('Our press')], ...db.all("SELECT id, name FROM parties WHERE kind='supplier' AND active=1 ORDER BY name").map(s => [s.id, s.name])]))}${field(t('Charged'), select('basis', Object.entries(BASES).map(([k, [l]]) => [k, t(l)])))}
-        ${field(t('Setup'), numInput('setup', 0), req.s.currency)}${field(t('Rate'), numInput('run', '', { required: true }), req.s.currency)}${field(t('Minimum'), numInput('minimum', 0), req.s.currency)}${field(t('From date'), input('starts', req.today, { type: 'date', required: true }))}${field(t('Note'), input('note'))}</div><button class="btn">${t('Save')}</button></form>
+      ${table([...head, t('Cost for {0}', qty), ''], rows.map(r => html`<tr>${line(r)}<td><b>${cash(req, charge(r, qty))}</b></td><td>${post(`/rates/${r.id}/stop`, t('Stop'), { cls: 'link danger', confirm: t('Stop using this rate from today?') })}</td></tr>`), t('No rates yet'))}
+      <form method="post" class="card" id="add"><h2>${t('Add rate')}</h2><div class="grid">${field(t('Operation'), select('operation_id', db.all('SELECT id, name FROM operations WHERE active=1 ORDER BY name').map(o => [o.id, t(o.name)]), req.query.op), html`<a href="/operations">${t('Add operation')}</a>`)}
+        ${field(t('Done by'), select('by', [['', t('Our press')], ...db.all('SELECT id, name FROM machines WHERE active=1 ORDER BY name').map(m => [`m${m.id}`, m.name]), ...db.all("SELECT id, name FROM parties WHERE kind='supplier' AND active=1 ORDER BY name").map(s => [`s${s.id}`, `${t('Supplier')}: ${s.name}`])]))}${field(t('Charged'), select('basis', Object.entries(BASES).map(([k, [l]]) => [k, t(l)])))}
+        ${field(t('Setup'), numInput('setup', 0), req.s.currency)}${field(t('Rate'), numInput('run', '', { required: true }), req.s.currency)}${field(t('Minimum'), numInput('minimum', 0), req.s.currency)}${field(t('From quantity'), numInput('from_qty', 0), t('for a lower price on long runs'))}${field(t('From date'), input('starts', req.today, { type: 'date', required: true }))}${field(t('Note'), input('note'))}</div><button class="btn">${t('Save')}</button></form>
       <details class="card"><summary>${t('All rates, newest first')}</summary>${table([...head, t('User')], all.map(r => html`<tr>${line(r)}<td>${r.who}</td></tr>`), t('No rates yet'))}</details>`);
   });
   app.post('/rates', gate, (req, res) => {
-    const b = req.body, o = db.get('SELECT id FROM operations WHERE id=?', Number(b.operation_id)), s = b.supplier_id ? db.get("SELECT id FROM parties WHERE id=? AND kind='supplier'", Number(b.supplier_id)) : null;
-    if (!o || (b.supplier_id && !s)) throw new UserError(t('Record not found'));
+    const b = req.body, o = db.get('SELECT id FROM operations WHERE id=?', Number(b.operation_id)), [, side, by] = /^([ms])(\d+)$/.exec(b.by || (b.supplier_id ? `s${b.supplier_id}` : '')) ?? [], s = side === 's' ? db.get("SELECT id FROM parties WHERE id=? AND kind='supplier'", Number(by)) : null, mc = side === 'm' ? db.get('SELECT id FROM machines WHERE id=?', Number(by)) : null;
+    if (!o || (side && !s && !mc)) throw new UserError(t('Record not found'));
     const m = (k, l) => toMills(num(b[k], l, { empty: 0 }), req.s.dec);
-    db.insert('op_rates', { operation_id: o.id, supplier_id: s?.id ?? null, basis: oneOf(b.basis, Object.keys(BASES), t('Charged')), setup: m('setup', t('Setup')), run: Math.round(num(b.run, t('Rate'), { max: 1e6 }) * 1e6), minimum: m('minimum', t('Minimum')), starts: date(b.starts, t('From date')), note: str(b.note, t('Note'), { required: false }), user_id: req.user.id, at: req.now });
+    db.insert('op_rates', { operation_id: o.id, supplier_id: s?.id ?? null, machine_id: mc?.id ?? null, from_qty: num(b.from_qty, t('From quantity'), { empty: 0 }), basis: oneOf(b.basis, Object.keys(BASES), t('Charged')), setup: m('setup', t('Setup')), run: Math.round(num(b.run, t('Rate'), { max: 1e6 }) * 1e6), minimum: m('minimum', t('Minimum')), starts: date(b.starts, t('From date')), note: str(b.note, t('Note'), { required: false }), user_id: req.user.id, at: req.now });
+    res.redirect('/rates');
+  });
+  // Stopping is also a new row, so what was charged before stays readable.
+  app.post('/rates/:id/stop', gate, (req, res) => {
+    const r = db.get('SELECT * FROM op_rates WHERE id=?', req.params.id); if (!r) throw new UserError(t('Record not found'), 404);
+    db.insert('op_rates', { ...r, id: undefined, starts: req.today, stopped: 1, user_id: req.user.id, at: req.now });
     res.redirect('/rates');
   });
 }

@@ -8,6 +8,10 @@ The stages are fixed until Phase 4. The job page shows them as a timeline, and o
 The invoice can be issued at any time after approval. Approving a quotation is refused when it takes the customer over the
 credit limit, unless the person may approve that. Used credit = unpaid balance + approved work not yet invoiced.
 
+A job priced with a template cannot start until someone with "Product templates and technical approval" has checked it, if: the template is not checked,
+a flat size or a cost was typed by hand, the die is only close in size, worn, reserved, someone else's or without a saved construction, the margin is
+below the minimum in Settings, or the price is below the cost. Starting the job reserves the die; ready, delivered or cancelled frees it.
+
 ## Who sees what
 
 - **Own jobs only**: designers and salesmen see jobs assigned to them. Others with "See every job" see all.
@@ -26,7 +30,7 @@ The admin can change these on the Permissions page.
 | Manager | Everything except settings, users, permissions and backup |
 | Sales manager | See every job, not only their own; See costs and prices; Create and change orders; Customer profiles; Products and mockups; See every salesman's figures; See dies |
 | Order desk | See every job, not only their own; See costs and prices; Create and change orders; See stock; Issue stock to jobs; Move a job to the next step; Customer profiles; Products and mockups; See dies; Production plan |
-| Estimator | See every job, not only their own; See costs and prices; Create and change orders; Customer profiles; Products and mockups; See dies; See stock; Rates; Production plan |
+| Estimator | See every job, not only their own; See costs and prices; Create and change orders; Customer profiles; Products and mockups; See dies; See stock; Rates; Production plan; Product templates and technical approval |
 | Accountant | See every job, not only their own; See costs and prices; Invoices, payments and expenses; Order, buy and correct stock; See stock; Issue stock to jobs; Customer profiles; Set credit limits and approve over the limit; Suppliers; Reports |
 | Designer | Move a job to the next step; Customer profiles; Products and mockups; See dies; Add and change dies |
 | Production supervisor | See every job, not only their own; See stock; Issue stock to jobs; Move a job to the next step; See dies; Production plan; Products and mockups; Machines, materials and departments |

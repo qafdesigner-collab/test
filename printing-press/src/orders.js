@@ -10,6 +10,7 @@ import { balanceOf } from './parties.js';
 import { nextStep, nextButton } from './home.js';
 import { designsOf, designsOfOrder, gallery, newDesignForm, dieNo } from './designs.js';
 import { filesOf, logoOf, logoImg, thumb } from './files.js';
+import { quoteRoutes, templateButtons, reserveDies, unchecked } from './quotes.js';
 import { planForm } from './plan.js';
 
 const find = (db, id) => db.get('SELECT o.*, p.name customer FROM orders o JOIN parties p ON p.id=o.customer_id WHERE o.id=?', id)
@@ -34,8 +35,13 @@ const setStatus = (db, req, id, status) => {
 };
 const due = (req, o) => o.due && html`<span class="${o.due < req.today && !['delivered', 'cancelled', 'quote'].includes(o.status) ? 'late' : ''}">${n(o.due)}</span>`;
 
+// Items priced with a template have type "product"; the others are the quick types in calc.js.
+const typeName = i => i.type === 'product' ? t(JSON.parse(i.spec).template) : t(TYPES[i.type].label);
+
 export function orderRoutes(app, db) {
   const office = need('orders'), billing = need('billing');
+  const checkDiscount = (req, o) => { if (o.discount > orderTotals(itemsOf(db, o.id), 0, 0, req.s.dec).sub) throw new UserError(t('The order discount is larger than its value. Change the discount first.')); };
+  const { partFacts, facts: factList } = quoteRoutes(app, db, { visible, editable, checkDiscount });
 
   // ---- list ----
   app.get('/orders', (req, res) => {
@@ -117,7 +123,10 @@ export function orderRoutes(app, db) {
     const inv = activeInvoice(db, o.id), paid = paidOn(db, o.id), keys = Object.keys(STAGES), at = keys.indexOf(o.status);
     const open = isOffice && !inv && o.status !== 'cancelled';
     const moves = db.all(`SELECT m.*, x.name, x.unit, EXISTS(SELECT 1 FROM moves r WHERE r.reversal_of=m.id) reversed FROM moves m JOIN materials x ON x.id=m.material_id WHERE order_id=? AND kind='use' AND reversal_of IS NULL ORDER BY m.id`, o.id);
-    const used = new Set(moves.filter(m => !m.reversed).map(m => m.item_id));
+    const used = new Set(moves.filter(m => !m.reversed).map(m => `${m.item_id}/${m.material_id}`)), waiting = isOffice ? unchecked(db, o.id) : [];
+    // A priced product can need several materials; a quick item has at most one.
+    const needs = items.flatMap(i => i.estimate_id ? JSON.parse(db.get('SELECT result FROM estimates WHERE id=?', i.estimate_id).result).parts.filter(p => !p.own).map(p => ({ i, id: p.material, name: p.material_name, unit: p.unit, qty: p.material_qty })) : i.material_id ? [{ i, id: i.material_id, name: i.material, unit: i.unit, qty: i.material_qty }] : []).filter(x => !used.has(`${x.i.id}/${x.id}`));
+    const quick = cls => html`${Object.entries(TYPES).map(([k, x]) => html`<a class="${cls}" href="/orders/${o.id}/items/new?type=${k}">${t(x.label)}</a>`)}`;
     const voided = costs ? db.all('SELECT id,no FROM invoices WHERE order_id=? AND void_date IS NOT NULL', o.id) : [];
     const mats = can(req.user, 'use') ? stockOf(db).filter(m => m.active) : [], designs = designsOfOrder(db, o.id), others = can(req.user, 'mockups') ? designsOf(db, o.customer_id).filter(d => !designs.some(x => x.id === d.id)) : [];
     const ordered = db.all('SELECT s.*, m.name, m.unit FROM stock_orders s JOIN materials m ON m.id=s.material_id WHERE order_id=? ORDER BY s.id', o.id);
@@ -134,15 +143,16 @@ export function orderRoutes(app, db) {
         ${keys.map((s, i) => { const l = when(s), done = i <= at; return html`<li class="c-${s} ${done ? 'done' : ''} ${i === at ? 'now' : ''}" ${i === at && raw('aria-current="step"')}>${stage && at >= 0 && i !== at ? post(`/orders/${o.id}/status`, t(STAGES[s]), { cls: 'link', fields: { status: s }, confirm: i === at + 1 ? undefined : t('Move this job to “{0}”?', t(STAGES[s])) }) : html`<b>${t(STAGES[s])}</b>`}${done && l && stamp(l.at, l.name)}</li>`; })}
         ${prices && html`<li class="${inv ? 'done' : ''}"><b>${t('Invoice')}</b>${inv && stamp(inv.date, costs ? html`<a href="/invoices/${inv.id}">${n(inv.no)}</a>` : n(inv.no))}</li><li class="${inv && paid >= inv.total ? 'done' : ''}"><b>${t('Payment')}</b>${inv && paid >= inv.total ? stamp('', t('Paid')) : paid > 0 && stamp('', t('Part paid'))}</li>`}</ol>
       ${step && html`<section class="next"><div><small>${t('Next step')}</small><h2>${step.text}</h2></div>
-        <div class="actions">${step.pick ? Object.entries(TYPES).map(([k, x]) => html`<a class="btn" href="/orders/${o.id}/items/new?type=${k}">${t(x.label)}</a>`) : nextButton(step, 'btn big')}${step.then && nextButton(step.then, 'btn ghost')}
+        <div class="actions">${step.pick ? (costs ? templateButtons(db, o.id, 'btn') : quick('btn')) : nextButton(step, 'btn big')}${step.then && nextButton(step.then, 'btn ghost')}
         ${o.status === 'quote' && items.length > 0 && html`<a class="btn ghost" href="/orders/${o.id}/quote">${t('Print quotation')}</a>`}</div></section>`}
+      ${waiting.length > 0 && o.status !== 'cancelled' && html`<section class="card warn"><h2>${t('Needs a technical check before the job starts')}</h2>${waiting.map(w => html`<p>${costs ? html`<a href="/estimates/${w.id}">${w.description}</a>` : w.description}</p>`)}</section>`}
       ${!step && o.status !== 'cancelled' && html`<p class="sub">${o.status === 'delivered' && inv && paid >= inv.total ? t('This job is complete.') : t('Nothing for you to do on this job right now.')}</p>`}
       ${tabs([['items', t('Items')], ['design', t('Design')], ['production', t('Production')], ['stock', t('Stock')], ['money', t('Payments')], ['history', t('History')]])}
       ${o.notes && html`<p class="card pre">${o.notes}</p>`}
       <section class="card" data-tab="items"><div class="head"><h2>${t('Items')}</h2></div>
-      ${open && html`<div class="actions add"><span>${t('Add item:')}</span>${Object.entries(TYPES).map(([k, x]) => html`<a class="btn small ghost" href="/orders/${o.id}/items/new?type=${k}">${t(x.label)}</a>`)}</div>`}
-      ${table([t('Item'), t('Type'), t('Quantity'), ...costs ? [t('Cost')] : [], ...prices ? [t('Price'), ''] : []], items.map(i => html`<tr><td>${i.description}</td><td>${t(TYPES[i.type].label)}</td><td>${n(i.qty)}</td>
-        ${costs && html`<td>${money(req, i.cost)}</td>`}${prices && html`<td>${money(req, i.price)}</td><td class="acts">${open && html`<a href="/orders/${o.id}/items/${i.id}">${t('Edit')}</a> ${post(`/orders/${o.id}/items/${i.id}/delete`, t('Delete'), { cls: 'link danger', confirm: t('Delete this item?') })}`}</td>`}</tr>`), t('No items yet'))}
+      ${open && html`${costs && html`<div class="actions add"><span>${t('Add item:')}</span>${templateButtons(db, o.id, 'btn small ghost')}</div>`}<details class="quick" ${!costs && html`open`}><summary>${t('Quick price, without a template')}</summary><div class="actions add">${quick('btn small ghost')}</div></details>`}
+      ${table([t('Item'), t('Type'), t('Quantity'), ...costs ? [t('Cost')] : [], ...prices ? [t('Price'), ''] : []], items.map(i => html`<tr><td>${i.description}</td><td>${typeName(i)}${costs && i.estimate_id && html` <a href="/estimates/${i.estimate_id}">${t('Cost sheet')}</a>`}</td><td>${n(i.qty)}</td>
+        ${costs && html`<td>${money(req, i.cost)}</td>`}${prices && html`<td>${money(req, i.price)}</td><td class="acts">${open && html`${(costs || !i.estimate_id) && html`<a href="/orders/${o.id}/${i.estimate_id ? 'estimate' : 'items'}/${i.id}">${t('Edit')}</a>`} ${post(`/orders/${o.id}/items/${i.id}/delete`, t('Delete'), { cls: 'link danger', confirm: t('Delete this item?') })}`}</td>`}</tr>`), t('No items yet'))}
       ${prices && items.length > 0 && totals(req, sum, o.vat_rate, html`<div><dt>${t('Paid')}</dt><dd>${money(req, paid)}</dd></div><div class="grand"><dt>${t('Remaining')}</dt><dd>${cash(req, sum.total - paid)}</dd></div>`)}
       ${costs && html`<div class="actions">
         ${bill && at >= 0 && o.status !== 'delivered' && !inv && items.length > 0 && post(`/orders/${o.id}/invoice`, t('Issue invoice'), { cls: 'btn ghost', confirm: t('Items cannot be changed after the invoice is issued. Continue?') })}
@@ -162,7 +172,7 @@ export function orderRoutes(app, db) {
         ${field(t('Amount'), numInput('amount', '', { required: true }), req.s.currency)}${field(t('Method'), select('method', METHODS.map(m => [m, t(m)])))}
         ${field(t('Date'), input('date', req.today, { type: 'date', required: true }))}${field(t('Note'), input('note'))}<button class="btn">${t('Save payment')}</button></form></section>`}
       ${o.status !== 'quote' && can(req.user, 'stock') && html`<section class="card" data-tab="stock"><h2>${t('Materials issued')}</h2>
-        ${o.status !== 'cancelled' && items.filter(i => i.material_id && !used.has(i.id)).map(i => html`<p class="suggest">${i.description}: ${i.material}${t(',')} ${n(i.material_qty)} ${i.unit} ${post(`/orders/${o.id}/use`, t('Issue from stock'), { cls: 'btn small', fields: { material_id: i.material_id, qty: i.material_qty, item_id: i.id } })}</p>`)}
+        ${o.status !== 'cancelled' && needs.map(x => html`<p class="suggest">${x.i.description}: ${x.name}${t(',')} ${n(x.qty)} ${x.unit} ${can(req.user, 'use') && post(`/orders/${o.id}/use`, t('Issue from stock'), { cls: 'btn small', fields: { material_id: x.id, qty: x.qty, item_id: x.i.id } })}</p>`)}
         ${table([t('Date'), t('Material'), t('Qty'), ''], moves.map(m => html`<tr class="${m.reversed ? 'void' : ''}"><td>${n(m.date)}</td><td>${m.name}</td><td>${n(-m.qty)} ${m.unit}</td><td>${m.reversed ? t('Returned') : can(req.user, 'purchase') && post(`/moves/${m.id}/reverse`, t('Return'), { confirm: t('Return this quantity to stock?') })}</td></tr>`), t('No materials issued'))}
         ${costs && moves.some(m => !m.reversed) && html`<p>${t('Cost of materials issued')}: <b>${cash(req, -moves.reduce((x, m) => x + (m.reversed ? 0 : m.value), 0))}</b></p>`}
         ${o.status !== 'cancelled' && mats.length > 0 && html`<form method="post" action="/orders/${o.id}/use" class="row">${field(t('Another material'), select('material_id', mats.map(m => [m.id, `${m.name} (${m.qty} ${m.unit})`])))}${field(t('Qty'), numInput('qty', '', { required: true }))}<button class="btn ghost">${t('Issue')}</button></form>`}</section>`}
@@ -176,10 +186,11 @@ export function orderRoutes(app, db) {
     db.tx(() => {
       const o = visible(db, req), to = oneOf(req.body.status, Object.keys(STATUS), t('Status')), isOffice = can(req.user, 'orders');
       if (o.status === to) return;
-      if (o.status in STAGES && to in STAGES) return setStatus(db, req, o.id, to);
+      if (o.status in STAGES && to in STAGES) { setStatus(db, req, o.id, to); return reserveDies(db, req, o.id, !['ready', 'delivered'].includes(to)); }
       if (!isOffice) throw new UserError(t('You do not have permission for this change'), 403);
       if (o.status === 'quote' && to === 'design') {
         if (!itemsOf(db, o.id).length) throw new UserError(t('Add at least one item'));
+        if (unchecked(db, o.id).length) throw new UserError(t('A product on this order still needs a technical check. Open its cost sheet to see why.'));
         const limit = db.get('SELECT credit_limit v FROM parties WHERE id=?', o.customer_id).v;
         if (limit != null && !can(req.user, 'credit')) {
           const used = balanceOf(db, o.customer_id) + openWork(req, o.customer_id, o.id);
@@ -188,6 +199,7 @@ export function orderRoutes(app, db) {
       } else if (to === 'cancelled') editable(db, o);
       else if (!(o.status === 'cancelled' && to === 'quote')) throw new UserError(t('This status change is not allowed'));
       setStatus(db, req, o.id, to);
+      if (to === 'design') reserveDies(db, req, o.id, true); else if (to === 'cancelled') reserveDies(db, req, o.id, false);
     });
     res.redirect(req.body.back === '/' ? '/' : `/orders/${req.params.id}`);
   });
@@ -196,7 +208,7 @@ export function orderRoutes(app, db) {
       const o = visible(db, req);
       if (!(o.status in STAGES)) throw new UserError(t('Approve the order first'));
       const item = req.body.item_id ? db.get('SELECT id FROM items WHERE id=? AND order_id=?', Number(req.body.item_id), o.id) : null;
-      if (req.body.item_id && (!item || db.get('SELECT 1 FROM moves m WHERE item_id=? AND NOT EXISTS(SELECT 1 FROM moves r WHERE r.reversal_of=m.id) AND reversal_of IS NULL', item.id))) throw new UserError(t('The material for this item has already been issued'));
+      if (req.body.item_id && (!item || db.get('SELECT 1 FROM moves m WHERE item_id=? AND material_id=? AND NOT EXISTS(SELECT 1 FROM moves r WHERE r.reversal_of=m.id) AND reversal_of IS NULL', item.id, Number(req.body.material_id)))) throw new UserError(t('The material for this item has already been issued'));
       useStock(db, req, Number(req.body.material_id), num(req.body.qty, t('Qty'), { min: 0.001 }), { order_id: o.id, item_id: item?.id ?? null });
     });
     res.redirect(`/orders/${req.params.id}`);
@@ -204,7 +216,7 @@ export function orderRoutes(app, db) {
 
   // ---- items ----
   const itemPage = (req, res, o, type, item) => {
-    const T = TYPES[type]; if (!T) throw new UserError(t('Unknown type'), 404);
+    const T = Object.hasOwn(TYPES, String(type)) && TYPES[type]; if (!T) throw new UserError(t('Unknown type'), 404);
     const spec = item ? JSON.parse(item.spec) : null;
     const val = f => spec ? spec[f.k] : f.rate ? req.s[`rate_${f.k === 'margin' ? 'all' : type}_${f.k}`] ?? '' : f.def ?? '';
     const ctl = f => field(t(f.label), numInput(f.k, val(f), { required: f !== MARGIN }), f.unit ? t(f.unit) : (f.money ? req.s.currency : null));
@@ -230,14 +242,15 @@ export function orderRoutes(app, db) {
     db.tx(() => {
       editable(db, o);
       if (id) db.update('items', id, row); else db.insert('items', { order_id: o.id, ...row });
-      if (o.discount > orderTotals(itemsOf(db, o.id), 0, 0, req.s.dec).sub) throw new UserError(t('The order discount is larger than its value. Change the discount first.'));
+      checkDiscount(req, o);
     });
   };
-  const itemOf = req => db.get('SELECT * FROM items WHERE id=? AND order_id=?', req.params.item, req.params.id) ?? (() => { throw new UserError(t('Item not found'), 404); })();
+  const itemOf = req => db.get('SELECT * FROM items WHERE id=? AND order_id=?', req.params.item, req.params.id) ??  (() => { throw new UserError(t('Item not found'), 404); })();
+  const quickItem = req => { const i = itemOf(req); if (i.estimate_id) throw new UserError(t('Item not found'), 404); return i; };
   app.get('/orders/:id/items/new', office, (req, res) => { const o = visible(db, req); editable(db, o); itemPage(req, res, o, req.query.type); });
   app.post('/orders/:id/items/new', office, (req, res) => { saveItem(req, visible(db, req)); res.redirect(`/orders/${req.params.id}`); });
-  app.get('/orders/:id/items/:item', office, (req, res) => { const o = visible(db, req); editable(db, o); const i = itemOf(req); itemPage(req, res, o, i.type, i); });
-  app.post('/orders/:id/items/:item', office, (req, res) => { saveItem(req, visible(db, req), itemOf(req).id); res.redirect(`/orders/${req.params.id}`); });
+  app.get('/orders/:id/items/:item', office, (req, res) => { const o = visible(db, req); editable(db, o); const i = quickItem(req); itemPage(req, res, o, i.type, i); });
+  app.post('/orders/:id/items/:item', office, (req, res) => { saveItem(req, visible(db, req), quickItem(req).id); res.redirect(`/orders/${req.params.id}`); });
   app.post('/orders/:id/items/:item/delete', office, (req, res) => {
     db.tx(() => {
       const o = visible(db, req); editable(db, o);
@@ -257,7 +270,7 @@ export function orderRoutes(app, db) {
     <article class="paper"><header><div><h2>${d.company.name}</h2><p>${d.company.address}</p><p>${n(d.company.phone ?? '')}</p>${d.company.tax_no && html`<p>${t('TRN:')} ${n(d.company.tax_no)}</p>`}</div>
     <div><h1>${title}</h1>${meta.map(([k, v]) => html`<p>${k}: ${n(v)}</p>`)}</div></header><i class="bar"></i>
     ${logoImg(d.logo)}<p class="to">${t('To:')} <b>${d.customer.name}</b> ${d.customer.phone && html`· ${n(d.customer.phone)}`}${d.customer.address && html`<br>${d.customer.address}`}${d.customer.tax_no && html`<br>${t('TRN:')} ${n(d.customer.tax_no)}`}</p>
-    <h3>${d.title}</h3><table><thead><tr><th>${t('Item')}</th><th>${t('Quantity')}</th><th>${t('Unit price')}</th><th>${t('Amount')}</th></tr></thead><tbody>${d.items.map(i => html`<tr><td>${i.description}</td><td>${n(i.qty)}</td><td>${n(fmt(i.price / i.qty, 3))}</td><td>${money(req, i.price)}</td></tr>`)}</tbody></table>
+    <h3>${d.title}</h3><table><thead><tr><th>${t('Item')}</th><th>${t('Quantity')}</th><th>${t('Unit price')}</th><th>${t('Amount')}</th></tr></thead><tbody>${d.items.map(i => html`<tr><td>${i.description}${i.breaks?.length > 1 && html`<br><small>${t('Other quantities')}: ${i.breaks.filter(b => b.qty !== i.qty).map((b, k) => html`${k > 0 && ' · '}${n(b.qty)} = ${money(req, b.price)}`)}</small>`}</td><td>${n(i.qty)}</td><td>${n(fmt(i.price / i.qty, 3))}</td><td>${money(req, i.price)}</td></tr>`)}</tbody></table>
     ${totals(req, d.t, d.vat_rate, extra)}${foot}</article>`, { print: true });
   const snapshot = (req, o) => {
     const items = itemsOf(db, o.id);
@@ -269,7 +282,9 @@ export function orderRoutes(app, db) {
   app.get('/orders/:id/quote', (req, res) => {
     const o = visible(db, req);
     if (!can(req.user, 'prices') && req.user.role !== 'sales') throw new UserError(t('You do not have permission for this page'), 403);
-    doc(req, res, t('Quotation'), `/orders/${o.id}`, [[t('No.'), orderNo(o.id)], [t('Date'), o.date], ...o.due ? [[t('Due date'), o.due]] : []], { ...snapshot(req, o), logo: logoOf(db, o.customer_id) }, null, o.notes && html`<p class="pre">${o.notes}</p>`);
+    // Only the price of other quantities goes to the customer, never a cost.
+    const quoted = snapshot(req, o); itemsOf(db, o.id).forEach((i, k) => { if (i.estimate_id) quoted.items[k].breaks = JSON.parse(db.get('SELECT result FROM estimates WHERE id=?', i.estimate_id).result).breaks; });
+    doc(req, res, t('Quotation'), `/orders/${o.id}`, [[t('No.'), orderNo(o.id)], [t('Date'), o.date], ...o.due ? [[t('Due date'), o.due]] : []], { ...quoted, logo: logoOf(db, o.customer_id) }, null, o.notes && html`<p class="pre">${o.notes}</p>`);
   });
   app.post('/orders/:id/invoice', billing, (req, res) => {
     const id = db.tx(() => {
@@ -302,6 +317,11 @@ export function orderRoutes(app, db) {
     res.page(t('Job ticket'), html`<div class="tools"><button class="btn" data-print>${t('Print')}</button> <a href="/orders/${o.id}">${t('Back')}</a></div>
       <article class="paper"><header><div><h1>${t('Job ticket no.')} ${n(orderNo(o.id))}</h1><p>${o.title}</p></div><div>${logoImg(logoOf(db, o.customer_id))}<p>${t('Customer:')} ${o.customer} ${n(c.phone)}</p>${o.due && html`<p>${t('Due:')} ${n(o.due)}</p>`}</div></header><i class="bar"></i>
       ${itemsOf(db, o.id).map(i => {
+        if (i.estimate_id) {
+          const e = db.get('SELECT * FROM estimates WHERE id=?', i.estimate_id), r = JSON.parse(e.result), all = [...r.parts.flatMap(p => p.steps.map(s => [p, s])), ...r.steps.map(s => [null, s])];
+          return html`<section><h3>${i.description} <small>${typeName(i)} · ${t('Quantity')} ${n(i.qty)}</small></h3>${e.die_id && can(req.user, 'viewdies') && html`<p>${t('Die')}: <b>${n(dieNo(e.die_id))}</b></p>`}${r.parts.map(p => html`<h4>${t(p.name)}</h4>${factList(partFacts(p))}`)}
+            <table><thead><tr><th>${t('Work')}</th><th>${t('Done by')}</th><th>${t('Input')}</th><th>${t('Good output')}</th><th>${t('Actual')}</th></tr></thead><tbody>${all.map(([p, s]) => html`<tr><td>${t(s.name)}${p && r.parts.length > 1 && html` <small>${t(p.name)}</small>`}</td><td>${s.who || t('Our press')}</td><td>${s.level !== 'once' && n(s.input)}</td><td>${s.level !== 'once' && n(s.output)}</td><td></td></tr>`)}</tbody></table></section>`;
+        }
         const spec = JSON.parse(i.spec), info = calc(i.type, spec).info;
         return html`<section><h3>${i.description} <small>${t(TYPES[i.type].label)}</small></h3><dl class="specs">
           ${TYPES[i.type].fields.filter(f => !f.money).map(f => html`<div><dt>${t(f.label)}</dt><dd>${n(spec[f.k])} ${f.unit && t(f.unit)}</dd></div>`)}

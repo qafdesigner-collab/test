@@ -8,6 +8,11 @@ const round = q => Math.round(q * 1000) / 1000;
 const SQL = `SELECT m.*, COALESCE((SELECT ROUND(SUM(qty),3) FROM moves WHERE material_id=m.id),0) qty,
   COALESCE((SELECT SUM(value) FROM moves WHERE material_id=m.id),0) value FROM materials m`;
 export const stockOf = db => db.all(`${SQL} ORDER BY name`);
+// The price for quotations: the price list if it has one that has started, else the average cost of the stock. In millionths.
+export function pricedStock(db, today) {
+  const list = new Map(db.all('SELECT material_id, price FROM material_rates WHERE starts<=? ORDER BY starts, id', today).map(r => [r.material_id, r.price]));
+  return stockOf(db).map(m => list.has(m.id) ? { ...m, price: list.get(m.id), price_from: 'list' } : { ...m, price: m.qty > 0 ? Math.round(m.value * 1000 / m.qty) : null, price_from: 'stock' });
+}
 const find = (db, id) => db.get(`${SQL} WHERE m.id=?`, id) ?? (() => { throw new UserError(t('Material not found'), 404); })();
 // Value of taking q units out at average cost. Emptying the stock takes all remaining value, so no rounding residue stays.
 const valueOut = (m, q) => q >= m.qty ? m.value : Math.round(m.value * q / m.qty);
@@ -40,6 +45,19 @@ export function stockRoutes(app, db) {
     });
     res.redirect(`/stock/${id}`);
   });
+  // ---- price list ----
+  const pricing = need('rates');
+  app.get('/stock/prices', pricing, (req, res) => {
+    const rows = pricedStock(db, req.today).filter(m => m.active), show = p => p == null ? '' : String(p / 1e6);
+    res.page(t('Price list'), html`<h1>${t('Price list')}</h1><p class="sub">${t('The price of one unit used in new quotations. Without a price here, the average cost of your stock is used. Saved quotations never change.')}</p>
+      ${rows.length ? html`<form method="post"><div class="row">${field(t('New prices apply from'), input('starts', req.today, { type: 'date', required: true }))}<button class="btn">${t('Save changed prices')}</button></div>${table([t('Material'), t('Unit'), t('Average stock cost'), t('Price now'), t('New price')], rows.map(m => html`<tr><td><a href="/stock/${m.id}">${m.name}</a></td><td>${m.unit}</td><td>${m.qty > 0 && n(show(Math.round(m.value * 1000 / m.qty)))}</td><td>${m.price_from === 'list' ? n(show(m.price)) : html`<span class="sub">${t('Average stock cost')}</span>`}</td><td>${numInput(`p_${m.id}`, '', { 'aria-label': m.name })}</td></tr>`), '')}</form>` : html`<p class="empty">${t('No materials yet')}</p>`}`);
+  });
+  app.post('/stock/prices', pricing, (req, res) => {
+    const starts = date(req.body.starts, t('New prices apply from'));
+    db.tx(() => { for (const [k, v] of Object.entries(req.body)) if (/^p_\d+$/.test(k) && String(v).trim()) { const m = find(db, Number(k.slice(2))); db.insert('material_rates', { material_id: m.id, price: Math.round(num(v, m.name, { max: 1e6 }) * 1e6), starts, user_id: req.user.id, at: req.now }); } });
+    res.redirect('/stock/prices');
+  });
+
   app.get('/stock/:id', stock, (req, res) => {
     const m = find(db, req.params.id), isOffice = can(req.user, 'purchase');
     const moves = db.all(`SELECT v.*, u.name who, p.name supplier, EXISTS(SELECT 1 FROM moves r WHERE r.reversal_of=v.id) reversed FROM moves v JOIN users u ON u.id=v.user_id
