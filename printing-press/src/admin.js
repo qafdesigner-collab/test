@@ -17,12 +17,14 @@ export function report(db, from, to) {
   const sum = col => v(`SELECT COALESCE(SUM(${col}),0) v FROM invoices WHERE date BETWEEN ? AND ?`, from, to)
     - v(`SELECT COALESCE(SUM(${col}),0) v FROM invoices WHERE void_date BETWEEN ? AND ?`, from, to);
   const sales = sum('net'), vat = sum('vat');
-  const materials = -v("SELECT COALESCE(SUM(value),0) v FROM moves WHERE kind IN ('use','adjust') AND date BETWEEN ? AND ?", from, to);
+  // For supplier invoices and goods sent back, what we owe can change by more than the stock does. The rest is a cost.
+  const materials = -v("SELECT COALESCE(SUM(CASE WHEN kind IN ('bill','sendback') THEN value-payable ELSE value END),0) v FROM moves WHERE kind IN ('use','return','adjust','scrap','bill','sendback') AND date BETWEEN ? AND ?", from, to);
+  const outside = v('SELECT COALESCE(SUM(amount),0) v FROM bills WHERE outwork_id IS NOT NULL AND void_at IS NULL AND date BETWEEN ? AND ?', from, to);
   const byCat = db.all('SELECT category, SUM(amount) amount FROM expenses WHERE voided=0 AND date BETWEEN ? AND ? GROUP BY category ORDER BY 2 DESC', from, to);
   const expenses = byCat.reduce((sum, e) => sum + e.amount, 0);
   const flow = d => v('SELECT COALESCE(SUM(amount),0) v FROM payments WHERE voided=0 AND direction=? AND date BETWEEN ? AND ?', d, from, to);
   const cashIn = flow('in'), cashOut = flow('out') + expenses;
-  return { sales, vat, materials, byCat, expenses, profit: sales - materials - expenses, cashIn, cashOut };
+  return { sales, vat, materials, outside, byCat, expenses, profit: sales - materials - outside - expenses, cashIn, cashOut };
 }
 
 const STAFF = Object.fromEntries(Object.entries(ROLES).filter(([k]) => k !== 'customer'));
@@ -53,7 +55,7 @@ export function adminRoutes(app, db) {
     const from = req.query.from ? date(req.query.from, t('From')) : req.today.slice(0, 8) + '01', to = req.query.to ? date(req.query.to, t('To')) : req.today;
     const r = report(db, from, to), line = (l, v, c = '') => html`<div class="${c}"><dt>${l}</dt><dd>${money(req, v)}</dd></div>`;
     res.page(t('Reports'), html`<h1>${t('Reports')}</h1><form class="filter">${field(t('From'), input('from', from, { type: 'date' }))}${field(t('To'), input('to', to, { type: 'date' }))}<button class="btn ghost">${t('Show')}</button></form>
-      <div class="cols"><section class="card"><h2>${t('Profit and loss')}</h2><dl class="totals wide">${line(t('Sales before VAT'), r.sales)}${line(t('Materials issued'), -r.materials)}${r.byCat.map(e => line(t(e.category), -e.amount))}
+      <div class="cols"><section class="card"><h2>${t('Profit and loss')}</h2><dl class="totals wide">${line(t('Sales before VAT'), r.sales)}${line(t('Materials issued'), -r.materials)}${r.outside !== 0 && line(t('Outside work'), -r.outside)}${r.byCat.map(e => line(t(e.category), -e.amount))}
       <div class="grand"><dt>${r.profit < 0 ? t('Net loss') : t('Net profit')}</dt><dd>${cash(req, r.profit)}</dd></div></dl><p class="sub">${t('Sales count when the invoice is issued. Materials count when they are issued from stock.')}</p></section>
       <section class="card"><h2>${t('Cash flow')}</h2><dl class="totals wide">${line(t('Received'), r.cashIn)}${line(t('Paid to suppliers, expenses and refunds'), -r.cashOut)}<div class="grand"><dt>${t('Net')}</dt><dd>${cash(req, r.cashIn - r.cashOut)}</dd></div></dl></section>
       <section class="card"><h2>${t('Balances today')}</h2><dl class="totals wide">${line(t('Owed by customers'), receivables(db))}${line(t('Owed to suppliers'), payables(db))}</dl></section>
@@ -62,7 +64,7 @@ export function adminRoutes(app, db) {
 
   const rateKeys = [...Object.entries(TYPES).flatMap(([type, T]) => T.fields.filter(f => f.rate).map(f => [`rate_${type}_${f.k}`, f, type])), ['rate_all_margin', MARGIN, null]];
   app.get('/settings', admin, (req, res) => res.page(t('Settings'), html`<h1>${t('Settings')}</h1>
-    ${tabs([['press', t('Press details')], ['users', t('Users')], ['rates', t('Quotation defaults')], ['files', t('Uploads')], ['backup', t('Backup')]])}
+    ${tabs([['press', t('Press details')], ['users', t('Users')], ['rates', t('Quotation defaults')], ['stock', t('Stock')], ['files', t('Uploads')], ['backup', t('Backup')]])}
     <form method="post" class="card" data-tab="press"><h2>${t('Press details')}</h2><div class="grid">${companyFields(req.s)}</div><button class="btn">${t('Save')}</button></form>
     <form method="post" action="/settings/rates" class="card" data-tab="rates"><h2>${t('Default cost rates')}</h2><p class="sub">${t('Filled in automatically when you add an item. You can change them on each item.')}</p>
     ${[null, ...Object.keys(TYPES)].map(type => { const f = rateKeys.filter(k => k[2] === type); return f.length > 0 && html`<h3>${type ? t(TYPES[type].label) : t('General')}</h3><div class="grid">${f.map(([k, x]) => field(t(x.label), numInput(k, req.s[k]), x.unit ? t(x.unit) : req.s.currency))}</div>`; })}
@@ -71,6 +73,7 @@ export function adminRoutes(app, db) {
       <td class="acts">${u.id !== req.user.id && html`<a href="/users/${u.id}">${t('Edit')}</a> ${post(`/users/${u.id}/toggle`, u.active ? t('Disable') : t('Enable'))}`}</td></tr>`))}
       <h3>${t('New user')}</h3><form method="post" action="/users" class="row">${userFields({})}<button class="btn">${t('Add')}</button></form>
       <p class="sub">${t('Designers and salesmen see only their own jobs. Production, designers and die makers never see prices. Customer logins are created on the customer\'s page.')} <a href="/permissions">${t('Change what each role can do')}</a></p></section>
+    <form method="post" action="/settings/stock" class="card" data-tab="stock"><h2>${t('Stock')}</h2><label class="tick"><input type="checkbox" name="auto_reserve" value="1" ${req.s.auto_reserve === '1' && html`checked`}> ${t('When a job starts, reserve its materials at once')}</label><p class="sub">${t('Only what is free is reserved. The rest shows as missing on the job.')}</p><button class="btn ghost">${t('Save')}</button></form>
     <form method="post" action="/settings/uploads" class="card" data-tab="files"><h2>${t('Uploads')}</h2><div class="row">${field(t('Largest mockup or die line'), numInput('mockup_mb', req.s.mockup_mb ?? 100, { required: true }), t('MB, up to {0}', MAX_MB))}<button class="btn ghost">${t('Save')}</button></div></form>
     <section class="card" data-tab="backup"><h2>${t('Backup')}</h2><p>${t('Download a full copy of your data and uploaded files, and keep it somewhere safe.')}</p><a class="btn ghost" href="/backup">${t('Download backup')}</a></section>`));
   const pick = (table, v, l) => { if (!v) return null; const x = db.get(`SELECT id FROM ${table} WHERE id=?`, Number(v)); if (!x) throw new UserError(t('Choose “{0}”', l)); return x.id; };
@@ -87,6 +90,7 @@ export function adminRoutes(app, db) {
       db.set('min_margin', num(req.body.min_margin, t('Smallest profit margin without approval'), { max: 99, empty: '' })); });
     res.redirect('/settings');
   });
+  app.post('/settings/stock', admin, (req, res) => { db.set('auto_reserve', req.body.auto_reserve === '1' ? '1' : '0'); res.redirect('/settings'); });
   app.post('/settings/uploads', admin, (req, res) => { db.set('mockup_mb', Math.floor(num(req.body.mockup_mb, t('Largest mockup or die line'), { min: 1, max: MAX_MB }))); res.redirect('/settings'); });
   // ---- permissions ----
   const editable = Object.keys(STAFF).filter(r => r !== 'admin');

@@ -29,8 +29,9 @@ export const loadUser = db => (req, res, next) => {
   if (req.user) req.user.caps = capsOf(db, req.user.role);
   next();
 };
-export const need = level => (req, res, next) => {
-  if (!can(req.user, level)) throw new UserError(t('You do not have permission for this page'), 403);
+// Several levels: any one of them is enough.
+export const need = (...levels) => (req, res, next) => {
+  if (!levels.some(l => can(req.user, l))) throw new UserError(t('You do not have permission for this page'), 403);
   next();
 };
 

@@ -1,5 +1,5 @@
 import { t } from '../public/i18n.js';
-import { UserError, html, str, num, date, oneOf, toMills, METHODS, can, jobScope } from './util.js';
+import { UserError, html, str, num, date, oneOf, toMills, METHODS, MOVES, can, jobScope } from './util.js';
 import { need, hashPassword } from './auth.js';
 import { designsOf, gallery, newDesignForm } from './designs.js';
 import { logoOf, logoImg, uploadForm } from './files.js';
@@ -12,7 +12,7 @@ import { options, field, input, numInput, select, area, table, post, money, cash
 const BALANCE = {
   customer: `p.opening + (SELECT COALESCE(SUM(total),0) FROM invoices WHERE customer_id=p.id AND void_date IS NULL)
     - (SELECT COALESCE(SUM(CASE direction WHEN 'in' THEN amount ELSE -amount END),0) FROM payments WHERE party_id=p.id AND voided=0)`,
-  supplier: `p.opening + (SELECT COALESCE(SUM(payable),0) FROM moves WHERE supplier_id=p.id)
+  supplier: `p.opening + (SELECT COALESCE(SUM(payable),0) FROM moves WHERE supplier_id=p.id) + (SELECT COALESCE(SUM(amount),0) FROM bills WHERE supplier_id=p.id AND outwork_id IS NOT NULL AND void_at IS NULL)
     - (SELECT COALESCE(SUM(CASE direction WHEN 'out' THEN amount ELSE -amount END),0) FROM payments WHERE party_id=p.id AND voided=0)`,
 };
 // Customers in credit (advances) must not hide what others owe, so only positive balances are summed.
@@ -27,8 +27,10 @@ export function ledger(db, p) {
   if (cust) for (const v of db.all('SELECT * FROM invoices WHERE customer_id=?', p.id)) {
     rows.push({ date: v.date, text: t('Invoice {0}', v.no), href: `/invoices/${v.id}`, amount: v.total });
     if (v.void_date) rows.push({ date: v.void_date, text: t('Credit note CN-{0}', v.no), amount: -v.total });
-  } else for (const m of db.all('SELECT m.*, x.name FROM moves m JOIN materials x ON x.id=m.material_id WHERE m.supplier_id=? AND payable<>0', p.id)) {
-    rows.push({ date: m.date, text: `${m.reversal_of ? t('Purchase reversal') : t('Purchase')} ${m.name}`, href: `/stock/${m.material_id}`, amount: m.payable });
+  } else {
+    for (const m of db.all('SELECT m.*, x.name, l.po_id FROM moves m JOIN materials x ON x.id=m.material_id LEFT JOIN stock_orders l ON l.id=m.line_id WHERE m.supplier_id=? AND payable<>0', p.id))
+      rows.push({ date: m.date, text: `${m.kind === 'bill' || m.kind === 'sendback' ? t(MOVES[m.kind]) : m.reversal_of ? t('Purchase reversal') : t('Purchase')} ${m.name}`, href: m.po_id ? `/purchasing/${m.po_id}` : `/stock/${m.material_id}`, amount: m.payable });
+    for (const b of db.all('SELECT b.*, w.what FROM bills b JOIN outwork w ON w.id=b.outwork_id WHERE b.supplier_id=? AND void_at IS NULL', p.id)) rows.push({ date: b.date, text: `${t('Outside work')} ${b.what} (${b.no})`, href: `/outwork/${b.outwork_id}`, amount: b.amount });
   }
   for (const y of db.all('SELECT * FROM payments WHERE party_id=? AND voided=0', p.id)) {
     const settles = (y.direction === 'in') === cust;

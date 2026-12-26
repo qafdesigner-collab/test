@@ -36,7 +36,7 @@ To restore, stop the app, unpack the backup `.tar` into the data folder (`press.
 
 ## Roles
 
-Every person gets their own login. Staff are added in Settings; customer logins on the customer's page. There are 13 staff
+Every person gets their own login. Staff are added in Settings; customer logins on the customer's page. There are 14 staff
 roles, and an admin can change what each may do on the Permissions page. The standard list and the branch rules are in
 [docs/WORKFLOWS_AND_PERMISSIONS.md](docs/WORKFLOWS_AND_PERMISSIONS.md).
 
@@ -65,6 +65,16 @@ Details: [docs/WORKFLOWS_AND_PERMISSIONS.md](docs/WORKFLOWS_AND_PERMISSIONS.md).
 3. Upload the artwork, check it and get the customer's yes. Printing cannot start before that.
 4. Workers open **Shop floor** on a phone, or scan the QR code on the job ticket, and type what they made. The job moves on by itself.
 5. **Production plan** shows each machine's days; report a broken machine under **Repairs** and the plan moves.
+
+## Stock, buying, outside work and delivery
+
+1. Add your racks under **Places in the store**. Reserve and issue material on the job's Stock tab; what is missing goes to **Purchase orders** with one button.
+2. Prepare the order, press **Order now**, receive the goods in one or more parts, then enter the supplier invoice. A different amount needs a note.
+3. **Send work outside** on a job gives one step or the whole job to another shop. Everything that left must come back as good, bad or lost.
+4. Pack and print box labels on the Delivery tab, then plan the delivery. The driver opens it on a phone and types who took the goods.
+5. Settings, tab Stock: reserve materials when a job starts. **Approval rules**: which orders and stock corrections need a yes.
+
+Do not enter supplier invoices for goods or outside work again under Expenses; they are already in the supplier's account.
 
 ## Mockups, dies and planning
 

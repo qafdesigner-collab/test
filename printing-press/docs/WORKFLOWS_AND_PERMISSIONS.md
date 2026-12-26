@@ -21,7 +21,7 @@ An agreed job is locked. "Change the agreed job" needs a reason, and the job can
 ## Approvals
 
 The admin sets on **Approval rules** what needs a yes, and up to three roles that answer one after the other: discount above a percentage, profit below
-a percentage of the price, over the credit limit, cancelling a job in production, new rates and prices. Only the credit rule is on at the start.
+a percentage of the price, over the credit limit, cancelling a job in production, new rates and prices, purchase orders and stock corrections above an amount. An order without a price counts as above it. Only the credit rule is on at the start.
 Nobody except the admin can approve their own request. The last role in the list, and the admin, can do these things without asking. A refusal needs a reason. Requests and answers are never deleted.
 
 ## A job
@@ -59,6 +59,26 @@ machines, quantities and times taken from the cost sheet where there is one. It 
 The **plan** puts steps on machines by urgency, then due date, one job at a time per machine, within the machine's hours, working days, holidays and repairs.
 It never invents a time: a job with a missing time is listed with what is missing. Jobs without a card are planned separately by stage.
 
+## Stock and buying
+
+Stock shows what is there, what is **reserved** for jobs and what is **free**. A job takes its own reservation first, then free stock, never what another job reserved.
+When a count finds less than was reserved, the newest reservations are reduced. A delivered or cancelled job lets its reservations go.
+
+Request → order (draft) → approval if a rule asks for it → ordered → received in parts → supplier invoice. Refused goods are counted but do not enter the stock.
+The invoice is compared with what came; a difference needs a note and changes the supplier's account and the stock value by that difference. Material owned by a customer has
+no value and can only be used for that customer. Leftovers are offered on a job when they are big enough; a person decides.
+
+## Work done outside
+
+One step of a job card, or the whole job, goes to a supplier with a slip that does not name the customer. More cannot come back than was sent, and bad or lost pieces need a reason.
+The step counts the same pieces and closes when nothing is left. The invoice goes to the supplier's account and to the cost of the job.
+
+## Delivery
+
+Planned → on the way → delivered, with the name of who took the goods, and a photo if wanted. A delivery can hold part of a job, or several jobs of one customer.
+A job with a job card can only send pieces that its last steps finished. The job becomes Delivered when all its pieces have arrived; "Yes, delivered" does it without a delivery note.
+Returned goods and complaints are decided by the order desk or quality: send good pieces, print again, give money back, or nothing. The page itself moves no money.
+
 ## Who sees what
 
 - **Own jobs only**: designers and salesmen see jobs assigned to them. Others with "See every job" see all.
@@ -66,7 +86,9 @@ It never invents a time: a job with a missing time is listed with what is missin
 - **Leads**: salesmen see leads given to them or added by them, and under "My customers" the customers given to them. Others with "Leads, visits and follow-ups" who see every job see all leads of their branch.
 - **Quotations**: salesmen see those of their own jobs, without costs or profit.
 - **Prices**: hidden from anyone without "See costs and prices". The change log shows prices, so give that permission with care.
-- **Customers**: their own jobs and mockups. Never dies, die lines or prices.
+- **Drivers**: only deliveries that are theirs or have no driver yet. No jobs, customers or prices.
+- **Storekeepers** receive and count goods without seeing prices.
+- **Customers**: their own jobs, mockups and deliveries. Never dies, die lines or prices.
 - Only the admin has settings, users, permissions and backup. This cannot be given to another role.
 
 ## Standard permissions
@@ -78,13 +100,14 @@ The admin can change these on the Permissions page. A role whose list was change
 | Admin | Everything |
 | Manager | Everything except settings, users, permissions and backup |
 | Sales manager | See every job, not only their own; See costs and prices; Create and change orders; Leads, visits and follow-ups; Customer profiles; Products and mockups; See every salesman's figures; See dies |
-| Order desk | See every job, not only their own; See costs and prices; Create and change orders; Leads, visits and follow-ups; See stock; Issue stock to jobs; Move a job to the next step; Customer profiles; Products and mockups; See dies; Production plan; Job cards, workflows and holds |
+| Order desk | See every job, not only their own; See costs and prices; Create and change orders; Leads, visits and follow-ups; See stock; Issue stock to jobs; Move a job to the next step; Customer profiles; Products and mockups; See dies; Production plan; Job cards, workflows and holds; Work done outside; Packing and deliveries |
 | Estimator | See every job, not only their own; See costs and prices; Create and change orders; Leads, visits and follow-ups; Customer profiles; Products and mockups; See dies; See stock; Rates; Production plan; Product templates and technical approval |
 | Accountant | See every job, not only their own; See costs and prices; Invoices, payments and expenses; Order, buy and correct stock; See stock; Issue stock to jobs; Customer profiles; Set credit limits and approve over the limit; Suppliers; Reports |
 | Designer | Move a job to the next step; Customer profiles; Products and mockups; Check artwork before printing; See dies; Add and change dies |
-| Production supervisor | See every job, not only their own; See stock; Issue stock to jobs; Move a job to the next step; See dies; Production plan; Products and mockups; Machines, materials and departments; Job cards, workflows and holds; Quality checks; Check artwork before printing |
+| Production supervisor | See every job, not only their own; See stock; Issue stock to jobs; Move a job to the next step; See dies; Production plan; Products and mockups; Machines, materials and departments; Job cards, workflows and holds; Quality checks; Check artwork before printing; Receive, count and move stock; Work done outside; Packing and deliveries |
 | Production | See every job, not only their own; See stock; Issue stock to jobs; Move a job to the next step; See dies; Production plan |
 | Die maker and die-cutting | See every job, not only their own; Move a job to the next step; See dies; Add and change dies; Production plan |
-| Storekeeper | See every job, not only their own; See stock; Issue stock to jobs; See dies |
-| Purchaser | See every job, not only their own; See stock; Order, buy and correct stock; Suppliers; Machines, materials and departments |
+| Storekeeper | See every job, not only their own; See stock; Issue stock to jobs; See dies; Receive, count and move stock; Packing and deliveries |
+| Purchaser | See every job, not only their own; See stock; Order, buy and correct stock; Suppliers; Machines, materials and departments; Receive, count and move stock; Work done outside |
 | Salesman | Own jobs, quotations and customers, own sales and commission; Leads, visits and follow-ups |
+| Driver | Packing and deliveries |

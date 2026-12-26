@@ -165,7 +165,7 @@ test('bag with handles: two materials issued once each; cup, book, banner, bill 
   for (const e of db.all("SELECT id FROM estimates WHERE order_id=? AND checked_at IS NULL", o.split('/').at(-1))) await who.est.ok(`/estimates/${e.id}/check`, { a: 1 });
   await who.desk.ok(`${o}/status`, { status: 'design' });
   await who.admin.ok(`${o}/use`, { material_id: rope, qty: '2022', item_id: bag }); assert.equal((await who.admin.req(`${o}/use`, { material_id: rope, qty: '1', item_id: bag })).status, 400);
-  assert.match((await who.store.ok(o)).text, /Paper bag: Board/); assert.equal((await who.store.ok(o)).text.includes('Paper bag: Rope'), false);
+  const stock = (await who.store.ok(o)).text, line = name => stock.match(new RegExp(`${name}[^<]*</a>.*?</tr>`, 's'))[0]; assert.match(line('Board'), /Issue|to buy/); assert.doesNotMatch(line('Rope handle'), /Issue /, 'nothing more to issue');
   await who.admin.ok(`${o}/invoice`, { a: 1 }); assert.equal((await who.est.req(`${o}/estimate`, box())).status, 400, 'an invoiced order is closed');
 });
 

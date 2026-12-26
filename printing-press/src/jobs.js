@@ -27,6 +27,8 @@ export const paidOn = (db, id) => db.get(`SELECT COALESCE(SUM(CASE direction WHE
 export const setStatus = (db, req, id, status) => {
   db.update('orders', id, { status });
   db.insert('status_log', { order_id: id, status, user_id: req.user.id, at: req.now });
+  // Nothing more is needed for it, so other jobs may take what was reserved.
+  if (['delivered', 'cancelled'].includes(status)) for (const r of db.all('SELECT id FROM reservations WHERE order_id=?', id)) db.remove('reservations', r.id);
 };
 export const totalOf = (db, s, o) => orderTotals(itemsOf(db, o.id), o.discount, o.vat_rate, s.dec);
 // Approved work not invoiced yet, plus the jobs being approved.

@@ -12,10 +12,11 @@ Run `npm test`. It uses databases in memory and temporary folders, never `data/p
 | `test/phase2.test.js` | Templates, estimates and versions, checks, dies, price list, permissions, several materials |
 | `test/phase3.test.js` | Several jobs per order, quotation versions, online link, approvals, credit, repeat orders, leads, files, permissions, upgrade from version 4 |
 | `test/phase4.test.js` | Artwork versions, link and approval, workflows, job card release, order of steps, split counts and rejected pieces, quality checks and rework, holds, machine plan, repairs, permissions, upgrade from version 5 |
+| `test/phase5.test.js` | Reserve, issue and return with many requests at once, places, customer's material, buying from request to invoice and return, approvals, leftovers, outside work in parts, deliveries in parts, complaints, driver, upgrade from version 6 |
 | `test/einvoice.test.js` | E-invoice files. Not the official validator, see README |
 | `test/i18n.test.js` | Every text on screen has an Arabic version |
 
 By hand after each phase: start `npm run demo`, open the main pages of each role in a browser in English and Arabic, on a
 computer and at phone width, take one job from new customer to paid using only buttons, and look for browser errors.
 
-Not covered: many people working at the same time, real phones and tablets, printers, and restoring a backup as an automatic test (done once by hand for version 2).
+Not covered: a long day with many people working at the same time, real phones and tablets, printers, and restoring a backup as an automatic test (done once by hand for version 2).

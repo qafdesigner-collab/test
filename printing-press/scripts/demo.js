@@ -9,7 +9,7 @@ mkdirSync(dir, { recursive: true });
 const db = openDb(path), app = createApp(db, { setupCode: 'demo', filesDir: `${dir}/files` });
 const server = app.listen(port, '127.0.0.1', async () => {
   if (fresh) try { await fill(); } catch (e) { console.error(e); server.close(); db.close(); rmSync(dir, { recursive: true, force: true }); process.exit(1); }
-  console.log(`Demo: http://localhost:${port}\nUsers: admin, manager, estimator, orders, accountant, designer, supervisor, production, die, store, buyer, sales, customer\nPassword for all: ${PASSWORD}\nDelete ${dir} to start again.`);
+  console.log(`Demo: http://localhost:${port}\nUsers: admin, manager, estimator, orders, accountant, designer, supervisor, production, die, store, buyer, driver, sales, customer\nPassword for all: ${PASSWORD}\nDelete ${dir} to start again.`);
 });
 
 async function fill() {
@@ -24,7 +24,7 @@ async function fill() {
   await post('/setup', { code: 'demo', name: 'Demo Printing Press', currency: 'AED', decimals: '2', vat: '5', timezone: 'Asia/Dubai', phone: '+971 4 000 0000', address: 'Al Quoz', admin: 'Owner', username: 'admin', password: PASSWORD });
   db.set('demo', '1');
   const D = n => id('departments', n);
-  for (const [name, username, role, dep, commission = '', target = ''] of [['Imran', 'manager', 'manager', 'Sales'], ['Omar', 'orders', 'orders', 'Sales'], ['Leena', 'estimator', 'estimator', 'Sales'], ['Priya', 'accountant', 'accountant', 'Accounts'], ['Sara', 'designer', 'designer', 'Design'], ['Bilal', 'designer2', 'designer', 'Design'], ['Yusuf', 'production', 'production', 'Printing'], ['Rashid', 'supervisor', 'supervisor', 'Finishing'], ['Kamal', 'die', 'die', 'Finishing'], ['Anil', 'store', 'storekeeper', 'Stores'], ['Maria', 'buyer', 'purchaser', 'Stores'], ['Hassan', 'sales', 'sales', 'Sales', '5', '20000']])
+  for (const [name, username, role, dep, commission = '', target = ''] of [['Imran', 'manager', 'manager', 'Sales'], ['Omar', 'orders', 'orders', 'Sales'], ['Leena', 'estimator', 'estimator', 'Sales'], ['Priya', 'accountant', 'accountant', 'Accounts'], ['Sara', 'designer', 'designer', 'Design'], ['Bilal', 'designer2', 'designer', 'Design'], ['Yusuf', 'production', 'production', 'Printing'], ['Rashid', 'supervisor', 'supervisor', 'Finishing'], ['Kamal', 'die', 'die', 'Finishing'], ['Anil', 'store', 'storekeeper', 'Stores'], ['Maria', 'buyer', 'purchaser', 'Stores'], ['Karim', 'driver', 'driver', 'Stores'], ['Hassan', 'sales', 'sales', 'Sales', '5', '20000']])
     await post('/users', { name, username, role, password: PASSWORD, department_id: D(dep), commission, target });
   for (const m of [['Heidelberg SM 74', 'Offset press', 'Printing', 74, 52, 12000, 260], ['HP Indigo 7900', 'Digital press', 'Printing', 33, 48, 4000, 180], ['Mimaki UJF', 'UV flatbed', 'Printing', 71, 51, 20, 120], ['Roland VG3', 'Flex printer', 'Printing', 160, '', 25, 90], ['Bobst SP 104', 'Die cutting', 'Finishing', 104, 74, 6000, 150], ['Polar 115', 'Cutting', 'Finishing', 115, '', '', 80]])
     await post('/machines', { name: m[0], kind: m[1], department_id: D(m[2]), status: m[0].startsWith('Mimaki') ? 'maintenance' : 'working', max_w: m[3], max_h: m[4], speed: m[5], setup_min: '30', hours_day: '9', hour_rate: m[6] });
@@ -59,7 +59,7 @@ async function fill() {
   const quote = await post('/orders/new', { customer_id: C('Marina Perfumes'), title: 'Gift boxes, new size', due: day(14), designer_id: id('users', 'Sara') });
   await post(`${quote}/estimate`, { template: tpl.id, description: 'Gift box 8 × 8 × 12 cm', qtys: '5000, 10000, 20000', v_L: '8', v_W: '8', v_H: '12', v_G: '1.5', v_T: '1.5', mat_p1: '1', front_p1: '4', back_p1: '0', how: 'markup', percent: '30', overhead: '8' });
   await post('/designs/1/die', { die_id: 1 });
-  await post('/purchasing', { material_id: 1, supplier_id: C('Gulf Paper Trading'), order_id: 1, qty: '15', in: 'pack', expected: day(2) });
+  await post('/purchasing', { material_id: 1, supplier_id: C('Gulf Paper Trading'), order_id: 1, qty: '15', in: 'pack', price: '110', expected: day(2) });
   await post('/orders/1/use', { material_id: 1, qty: '400' });
   // One order with three jobs, a sent quotation, leads with follow-ups, and requests that wait for the manager.
   const job = (o, title, price, cost = 0.65) => post(`${o}/items/new`, { type: 'other', description: title, qty: '1', unitCost: Math.round(price * cost), margin: '0', price });
@@ -69,7 +69,7 @@ async function fill() {
   for (const [title, price] of [['Paper bags with handle', 3100], ['Menus A4, laminated', 900]]) await job(await post(`/sales-orders/${so}/jobs`, { title, due: day(15) }), title, price);
   await post(`/sales-orders/${so}`, { title: 'Coffee shop opening', po: 'CPH-2291', address_id: 1, blind: '1' });
   await post(`${await post(`/sales-orders/${so}/quotation`, { a: 1 })}/sent`, { how: 'whatsapp' });
-  await post('/approval-rules', { credit_on: '1', credit_0: 'manager', discount_on: '1', discount_limit: '10', discount_0: 'manager', margin_0: 'manager', cancel_on: '1', cancel_0: 'manager', rates_0: 'manager' });
+  await post('/approval-rules', { credit_on: '1', credit_0: 'manager', discount_on: '1', discount_limit: '10', discount_0: 'manager', margin_0: 'manager', cancel_on: '1', cancel_0: 'manager', rates_0: 'manager', purchase_on: '1', purchase_limit: '3000', purchase_0: 'manager', adjust_on: '1', adjust_limit: '500', adjust_0: 'manager' });
   const S = id('users', 'Hassan'), lead = (title, name, value, source, stage) => post('/leads', { title, name, value, source, phone: '+971 50 000 0003', salesman_id: S }).then(async l => { if (stage) await post(`${l}/stage`, { stage }); return l.split('/').at(-1); });
   const [l1, l2, l3] = [await lead('10,000 burger boxes', 'Burger Corner', '7500', 'Social media'), await lead('Luxury bags for Ramadan', 'Oud House', '12000', 'Recommendation', 'contacted'), await lead('Medicine cartons', 'Health First Pharmacy', '20000', 'Website', 'pricing')];
   await post('/login', { username: 'sales', password: PASSWORD });
@@ -102,6 +102,31 @@ async function fill() {
   await post(`/orders/${tags}/route`, { a: 1 }); await post(`/orders/${leaf}/urgent`, { a: 1 });
   await as('production'); await all(gift, 'Plates'); await work(gift, 'Printing', { do: 'start' }); await work(gift, 'Printing', { do: 'report', good: Math.floor(find(gift, 'Printing').plan_out / 2) });
   await all(leaf, 'Plates'); await work(leaf, 'Printing', { do: 'start' }); await work(leaf, 'Printing', { do: 'done', good: 5900, bad: 100, defect: 'Wrong colour' }); await all(leaf, 'Cutting', 5900);
+  // Stock and buying: places, a price comparison, an order in two parts, one that waits for a yes, requests, a leftover, and paper a customer brought.
+  await as('store'); await post('/places', { name: 'Rack A' }); await post('/places', { name: 'Rack B' });
+  const place = n => id('places', n), board = 1, paper = 2, step = (o, name) => find(o, name).id, last = table => db.get(`SELECT MAX(id) v FROM ${table}`).v;
+  await post(`/stock/${board}/transfer`, { place: 1, to: place('Rack A'), qty: '1200' }); await post(`/stock/${paper}/transfer`, { place: 1, to: place('Rack B'), qty: '200' });
+  await as('admin'); await post('/settings/stock', { auto_reserve: '1' });
+  const own = (await post('/stock', { name: 'Gold board 350 gsm, customer’s own', category: 'Paper and board', form: 'sheet', gsm: 350, width: 70, height: 100, owner_id: C('Marina Perfumes') })) && last('materials');
+  await as('store'); await post(`/stock/${own}/given`, { qty: '600', note: 'Their driver' });
+  const po1 = db.get('SELECT po_id v FROM stock_orders WHERE material_id=1').v; await post(`/purchasing/${po1}/receive`, { [`q_${db.get('SELECT id FROM stock_orders WHERE po_id=?', po1).id}`]: '900', [`bad_${db.get('SELECT id FROM stock_orders WHERE po_id=?', po1).id}`]: '60', note: 'Corners bent', doc: 'GP-7781', place: place('Rack A') });
+  await as('admin'); await post('/suppliers', { name: 'Al Noor Paper', services: 'Paper and board', lead_days: 5 });
+  await as('buyer'); for (const [m, s, qty, price, days] of [[paper, 'Gulf Paper Trading', 1000, 0.55, 2], [paper, 'Al Noor Paper', 1000, 0.52, 5], [board, 'Gulf Paper Trading', 1000, 1.12, 2], [board, 'Al Noor Paper', 5000, 1.02, 6]]) await post('/offers', { material_id: m, supplier_id: C(s), qty, price, lead_days: days });
+  await post('/purchasing', { material_id: board, supplier_id: C('Al Noor Paper'), qty: '5000', price: '1.02', note: 'Stock for the season' });
+  await as('supervisor'); await post('/purchase-requests', { material_id: paper, qty: '800', order_id: leaf, note: 'For the next run' }); await post('/offcuts', { material_id: board, w: '52', h: '74', qty: '140', condition: 'good', place: place('Rack B'), note: 'Long grain', order_id: gift });
+  // Work given to another shop: the first half is back, the second half is still there.
+  await as('manager'); await post(`/orders/${gift}/reserve`, { all: 1 }); await as('orders');
+  const foil = await make('Invitation cards with foil', 'Marina Perfumes', 2000, 7, 3600), away = await post(`/orders/${foil}/outwork`, { step: '', what: 'Gold foil on the front', supplier_id: C('Emirates Foil Works'), qty: '2000', unit: 'pcs', price: '180', basis: 'kpiece', due: day(1), goods: 'Printed sheets, foil block' });
+  await as('store'); await post(`${away}/send`, { qty: '2000', doc: 'Own driver' }); await post(`${away}/back`, { good: '970', bad: '30', reason: 'Foil not straight', doc: 'EF-204' });
+  // Packing and deliveries: one on the way, one planned, one finished job that still needs a plan, and a complaint.
+  const boxes = await make('Perfume boxes, second order', 'Marina Perfumes', 5000, 1, 6900), item = db.get('SELECT id FROM items WHERE order_id=?', boxes).id;
+  await as('manager'); for (const s of ['printing', 'finishing', 'ready']) await post(`/orders/${boxes}/status`, { status: s });
+  await as('store'); await post(`/orders/${boxes}/pack-note`, { note: '250 in a box, white paper between the layers' }); await post(`/orders/${boxes}/packs`, { item, qty: '3000', per_box: '250', place: 'Rack A' });
+  await as('orders'); await post(`/customers/${C('Marina Perfumes')}/addresses`, { label: 'Factory', address: 'Plot 7, Industrial City', city: 'Dubai', person: 'Gate 2', phone: '+971 4 000 0009' });
+  const to = db.get('SELECT id FROM addresses WHERE party_id=?', C('Marina Perfumes')).id, send = (qty, k, now) => post('/deliveries', { job: boxes, [`q_${item}`]: qty, place: to, date: day(k), driver: id('users', 'Karim'), vehicle: 'Van 2', ...now && { now: 1 } });
+  await send('2000', -1, true); await as('driver'); await post(`/deliveries/${last('deliveries')}/done`, { name: 'Security, gate 2' });
+  await as('orders'); await send('1000', 0, true); await send('2000', 2); await post(`/orders/${boxes}/complaints`, { kind: 'return', item, qty: '120', reason: 'Boxes at the bottom are crushed' });
+  await as('production');
   await post('/repairs', { machine_id: id('machines', 'Polar 115'), reason: 'Blade has to be sharpened', till: day(1) });
 }
 

@@ -5,9 +5,10 @@ import { field, input, numInput, select, table, n, orderNo } from './layout.js';
 
 /* Some decisions need another person's yes. Each kind has a rule: on or off, from which percentage, and up to three roles that agree one after the other.
    The roles are copied into approval_steps when somebody asks, so changing a rule later does not change open requests. */
-export const KINDS = { discount: 'Discount', margin: 'Low profit', credit: 'Over the credit limit', cancel: 'Cancelling a job in production', rates: 'New rates and prices' };
-export const LIMITS = { discount: 'More than this % off', margin: 'Profit below this % of the price' };
-export const ASKS = { discount: 'Discount of {0}% on “{1}”', margin: 'Profit of {0}% of the price on “{1}”', credit: '“{0}” goes over the credit limit. Used: {1}, limit: {2}', cancel: 'Cancel the job “{0}”', rate: 'New rate for {0}', stop: 'Stop a rate for {0}', prices: 'New prices for {0} materials' };
+export const KINDS = { discount: 'Discount', margin: 'Low profit', credit: 'Over the credit limit', cancel: 'Cancelling a job in production', rates: 'New rates and prices', purchase: 'Purchase orders', adjust: 'Stock corrections' };
+export const LIMITS = { discount: 'More than this % off', margin: 'Profit below this % of the price', purchase: 'Orders of more than', adjust: 'Corrections worth more than' };
+const MONEY = ['purchase', 'adjust']; // their limit is an amount, and empty means every one
+export const ASKS = { discount: 'Discount of {0}% on “{1}”', margin: 'Profit of {0}% of the price on “{1}”', credit: '“{0}” goes over the credit limit. Used: {1}, limit: {2}', cancel: 'Cancel the job “{0}”', rate: 'New rate for {0}', stop: 'Stop a rate for {0}', prices: 'New prices for {0} materials', purchase: 'Purchase order {0} to {1}: {2}', adjust: 'Correct the stock of “{0}” by {1} {2}' };
 export const OUTCOME = { open: 'Waiting', approved: 'Approved', refused: 'Refused', cancelled: 'No longer needed' };
 export const APPROVERS = ['salesmanager', 'supervisor', 'accountant', 'manager', 'admin'];
 const START = { credit: { on: 1 } };
@@ -18,7 +19,9 @@ export const asks = (req, kind) => Boolean(ruleOf(req.s, kind).on) && !decides(r
 export const askText = info => t(ASKS[info[0]], ...info.slice(1).map(x => typeof x === 'string' ? t(x) : x));
 
 // What happens after the last yes. Filled in by the modules that know how: { kind: (req, approval) => {} }
-export const onApproved = {};
+export const onApproved = {}, onRefused = {};
+// For kinds with an amount as limit: does this amount need a yes?
+export const asksAbove = (req, kind, mills) => { const l = ruleOf(req.s, kind).limit; return asks(req, kind) && (l === null || mills > l * 1000); };
 export function ask(db, req, kind, { order_id = null, quotation_id = null, info, data = null, reason = '' }) {
   const open = (order_id || quotation_id) && db.get("SELECT id FROM approvals WHERE status='open' AND kind=? AND order_id IS ? AND quotation_id IS ?", kind, order_id, quotation_id);
   if (open) return open.id;
@@ -45,14 +48,14 @@ export function decide(db, req, id, ok, note) {
   // The admin's answer settles every step that is left.
   const mine = req.user.role === 'admin' && ok ? db.all('SELECT * FROM approval_steps WHERE approval_id=? AND ok IS NULL ORDER BY no', a.id) : [step];
   for (const s of mine) db.update('approval_steps', s.id, { user_id: req.user.id, at: req.now, ok: ok ? 1 : 0, note });
-  if (!ok) return db.update('approvals', a.id, { status: 'refused' });
+  if (!ok) { db.update('approvals', a.id, { status: 'refused' }); onRefused[a.kind]?.(req, a); return; }
   if (nextOf(db, a.id)) return;
   db.update('approvals', a.id, { status: 'approved' });
   onApproved[a.kind]?.(req, a);
 }
 
 export const approvalCard = (req, db, a, back) => {
-  const steps = db.all('SELECT s.*, u.name who FROM approval_steps s LEFT JOIN users u ON u.id=s.user_id WHERE approval_id=? ORDER BY no', a.id), step = steps.find(s => s.ok === null), href = a.quotation_id ? `/quotations/${a.quotation_id}` : a.order_id ? `/orders/${a.order_id}` : null;
+  const steps = db.all('SELECT s.*, u.name who FROM approval_steps s LEFT JOIN users u ON u.id=s.user_id WHERE approval_id=? ORDER BY no', a.id), step = steps.find(s => s.ok === null), href = a.quotation_id ? `/quotations/${a.quotation_id}` : a.order_id ? `/orders/${a.order_id}` : JSON.parse(a.data)?.link ?? null;
   return html`<article class="todo"><div><b>${askText(JSON.parse(a.info))}</b>${href && html` <a href="${href}">${t('Open')}</a>`}<br><span class="sub">${t('Asked by')} ${a.who} · ${n(a.at)}${a.reason && ` · ${a.reason}`}</span>
     <ol class="steps">${steps.map(s => html`<li>${t(ROLES[s.role])}: ${s.ok === null ? t(a.status === 'open' ? OUTCOME.open : OUTCOME.cancelled) : html`${s.ok ? t('Yes') : t('No')} · ${s.who} · ${n(s.at)}${s.note && ` · ${s.note}`}`}</li>`)}</ol></div>
     ${a.status === 'open' && mayDecide(req.user, a, step) ? html`<form method="post" action="/approvals/${a.id}" class="do">${back && html`<input type="hidden" name="back" value="${back}">`}${input('note', '', { placeholder: t('Note. Needed when you refuse'), 'aria-label': t('Note') })}<button class="btn" name="ok" value="1">${t('Approve')}</button><button class="btn ghost" name="ok" value="0">${t('Refuse')}</button></form>` : html`<b class="${a.status === 'refused' ? 'late' : ''}">${t(OUTCOME[a.status])}</b>`}</article>`;
@@ -76,14 +79,14 @@ export function approvalRoutes(app, db) {
   const admin = need('settings');
   app.get('/approval-rules', admin, (req, res) => res.page(t('Approval rules'), html`<h1>${t('Approval rules')}</h1><p class="sub">${t('Choose what needs another person’s yes, and who gives it. With several people, they answer one after the other. The last one, and the admin, can do these things without asking.')}</p>
     <form method="post">${Object.entries(KINDS).map(([k, l]) => { const r = ruleOf(req.s, k); return html`<section class="card"><h2>${t(l)}</h2><label class="tick"><input type="checkbox" name="${k}_on" value="1" ${r.on && html`checked`}> ${t('Needs approval')}</label>
-      ${k === 'credit' && html`<p class="sub">${t('When this is off, only people who may approve over the limit can start the job.')}</p>`}<div class="grid">${LIMITS[k] && field(t(LIMITS[k]), numInput(`${k}_limit`, r.limit), '%')}${[0, 1, 2].map(i => field([t('First'), t('Then'), t('Last')][i], select(`${k}_${i}`, [['', t('Nobody')], ...APPROVERS.map(x => [x, t(ROLES[x])])], r.steps[i])))}</div></section>`; })}<button class="btn big">${t('Save')}</button></form>`));
+      ${k === 'credit' && html`<p class="sub">${t('When this is off, only people who may approve over the limit can start the job.')}</p>`}<div class="grid">${LIMITS[k] && field(t(LIMITS[k]), numInput(`${k}_limit`, r.limit), MONEY.includes(k) ? t('{0}. Empty means all', req.s.currency) : '%')}${[0, 1, 2].map(i => field([t('First'), t('Then'), t('Last')][i], select(`${k}_${i}`, [['', t('Nobody')], ...APPROVERS.map(x => [x, t(ROLES[x])])], r.steps[i])))}</div></section>`; })}<button class="btn big">${t('Save')}</button></form>`));
   app.post('/approval-rules', admin, (req, res) => {
     db.tx(() => {
       for (const [k, l] of Object.entries(KINDS)) {
         const steps = [...new Set([0, 1, 2].map(i => req.body[`${k}_${i}`]).filter(x => APPROVERS.includes(x)))], on = req.body[`${k}_on`] === '1' ? 1 : 0;
         if (on && !steps.length) throw new UserError(t('“{0}”: choose who approves', t(l)));
-        const limit = LIMITS[k] ? num(req.body[`${k}_limit`], t(LIMITS[k]), { max: 100, empty: null }) : null;
-        if (on && LIMITS[k] && limit === null) throw new UserError(t('“{0}”: enter the percentage', t(l)));
+        const limit = LIMITS[k] ? num(req.body[`${k}_limit`], t(LIMITS[k]), { max: MONEY.includes(k) ? 1e9 : 100, empty: null }) : null;
+        if (on && LIMITS[k] && limit === null && !MONEY.includes(k)) throw new UserError(t('“{0}”: enter the percentage', t(l)));
         db.set(`rule_${k}`, JSON.stringify({ on, limit, steps: steps.length ? steps : ['manager'] }));
       }
     });

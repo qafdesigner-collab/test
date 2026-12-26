@@ -6,8 +6,8 @@ Read this first in a new session, and update it at the end of each phase.
 - [x] **Phase 2: templates, estimation, tooling** (built and tested; formulas still to be confirmed with real cost sheets)
 - [x] Phase 3: CRM, approvals, quotations, several jobs per order
 - [x] Phase 4: artwork approval, workflows, job cards, scheduling, quality (step times are examples until the press enters its own)
-- [ ] Phase 5: stock, purchasing, outsourcing, delivery ← next
-- [ ] Phase 6: accounting, actual cost
+- [x] Phase 5: stock, purchasing, leftovers, outside work, packing and delivery
+- [ ] Phase 6: accounting, partial invoices, actual cost and profit ← next
 - [ ] Phase 7: HR, payroll, commission
 - [ ] Phase 8: portal, notifications, reports
 - [ ] Phase 9: acceptance, training, installation
@@ -69,14 +69,34 @@ In a browser: the new pages in English and Arabic, computer and phone width, no 
 delivered using only buttons, including a broken machine that blocked the work; the QR code was read back and opened the right job.
 Not verified: a real phone camera, a USB scanner, a printer, and the step times of a real press.
 
+## Phase 5
+
+Built: places in the store; reserved, free and issued stock per job; return of unused material; count of a whole place; damaged goods; material a customer
+brings; leftovers with real size that are suggested and never taken by the system; requests to buy, supplier prices side by side, purchase orders with approval,
+part deliveries, refused goods, supplier invoice compared with the goods, goods sent back, supplier report; outside work for one step or a whole job, in parts, with
+good, bad and lost pieces, slip and invoice; packing with box labels; deliveries in parts and for several jobs, driver role and page, delivery note, photo,
+failed trips, returns and complaints, the customer confirms receipt in the customer login; material and outside cost on each job.
+
+Left out on purpose: following single lots (stock cost is an average per material); a signature drawn on the screen (a photo of the signed note instead);
+the cost of a trip is only a note and not in the accounts (6); part invoices (6); messages to suppliers and customers sent by the system (8).
+Goods ordered without a price cost jobs nothing until the supplier invoice is entered; the order says so. A role whose permissions were changed by hand
+does not get the three new permissions by itself.
+
+Verified: `npm test` passes all 94 tests, including many people reserving the same material at once and outside work coming back in parts. A Phase 4 database
+upgraded with its old data unchanged, its jobs open, and an old stock order was received. In a browser: 288 page views of 10 roles in English and Arabic, computer and
+phone width, no errors and nothing wider than the screen; from a request to buy to the supplier invoice, outside work, delivery on a phone and a complaint using only buttons.
+Not verified: a label printer, a real phone camera, and the minimum stock and prices of a real press.
+
 ## Decisions
 
 | Decision | Why |
 |---|---|
 | Keep Node.js and SQLite instead of Laravel and MySQL | The prompt says to preserve a working system. See ARCHITECTURE.md for when to change |
 | One company per database, branches inside it | Simplest safe start |
-| Branch limits cover jobs and invoices only | Stock and accounts per branch need Phases 5 and 6 |
+| Branch limits cover jobs and invoices only | Stock is shared; accounts per branch need Phase 6 |
 | A job card is optional unless Workflows says otherwise | Running jobs and small jobs keep working as before |
+| Goods are owed for from the day they arrive, at the price of the order | The supplier invoice then only changes the difference, and a missing invoice is visible |
+| Leftovers have no value | The first job paid for the whole sheet, so nothing is counted twice |
 | Migrations only add; the database is copied first | Safe to go back |
 
 ## Assumptions to confirm with the owner
@@ -86,6 +106,9 @@ Not verified: a real phone camera, a USB scanner, a printer, and the step times 
 - The order desk may record the customer's yes; the online link alone does not start a job
 - Used credit = unpaid balance + approved work not yet invoiced, including VAT
 - Commission is on the invoice amount. The master prompt proposes money collected instead; to be decided in Phase 7
+- Reserving materials when a job starts is off until it is switched on in Settings
+- Approvals for purchase orders and stock corrections are off; the amounts are to be chosen by the owner
+- Outside work is paid for good pieces only when the price is per piece; another amount needs a note
 - The standard permissions of each role
 
 - Overhead is a percentage of materials and work

@@ -32,6 +32,7 @@ export const MASTERS = {
   operations: { title: 'Operations', add: 'Add operation', view: 'rates', edit: 'rates', list: ['department_id', 'machine_kind'], fields: [f('name', 'Name', 'text', { req: true }), DEP, f('machine_kind', 'Machine type', 'select', { options: same(MACHINE_KINDS) }), NOTES] },
   departments: { title: 'Departments', add: 'Add department', view: 'masters', edit: 'masters', list: ['lanes', 'notes'], fields: [f('name', 'Name', 'text', { req: true }), f('lanes', 'Jobs at the same time', 'int', { min: 1, max: 100, hint: 'For work without a machine. Empty means 1' }), NOTES] },
   branches: { title: 'Branches', add: 'Add branch', view: 'settings', edit: 'settings', list: ['phone', 'address'], fields: [f('name', 'Name', 'text', { req: true }), f('phone', 'Phone'), f('address', 'Address')] },
+  places: { title: 'Places in the store', add: 'Add place', view: 'stock', edit: 'store', list: ['branch_id', 'notes'], fields: [f('name', 'Name', 'text', { req: true, placeholder: 'Example: Main store, rack A2' }), BRANCH, NOTES] },
   // The next three have pages of their own (parties.js, stock.js) and use this description for their extra fields and CSV.
   customers: { title: 'Customers', table: 'parties', kind: 'customer', page: true, view: 'customers', edit: 'customers', fields: [
     f('name', 'Name', 'text', { req: true }), f('type', 'Customer type', 'select', { options: CUSTOMER_TYPES }), f('phone', 'Phone'), f('email', 'Email'), f('address', 'Address'), f('city', 'City'), f('tax_no', 'Tax registration number (TRN)'),
@@ -195,6 +196,7 @@ export function masterRoutes(app, db, dir) {
     app.post(`${base}/:id/active`, edit, (req, res) => {
       const r = find(req.params.id);
       if (key === 'branches' && r.active && db.get('SELECT COUNT(*) c FROM branches WHERE active=1').c < 2) throw new UserError(t('Keep at least one branch switched on'));
+      if (key === 'places' && r.active && (r.id === 1 || db.get('SELECT 1 FROM moves WHERE place_id=? GROUP BY material_id HAVING ROUND(SUM(qty),3)<>0 LIMIT 1', r.id))) throw new UserError(t('This place is the main store or still holds stock'));
       db.update(key, r.id, { active: r.active ? 0 : 1 }); res.redirect(`${base}/${r.id}`);
     });
   }

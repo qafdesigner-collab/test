@@ -111,3 +111,8 @@ progress.bar{appearance:none;border:0;border-radius:6px;overflow:hidden;backgrou
 @media(max-width:560px){.paper .specs{grid-template-columns:1fr}.paper section{overflow-x:auto}}
 @media print{.paper section{overflow:visible}}
 @media(max-width:900px){.board.three{grid-template-columns:1fr}.art{grid-template-columns:1fr}.step{grid-template-columns:18px minmax(0,1fr) auto}.step .end{grid-column:2}.step>.btn,.step>span:last-child{grid-row:1;grid-column:3}}
+.badge.p-closed,.badge.o-done,.badge.d-delivered{background:var(--done);color:var(--card);border-color:transparent}.badge.p-open,.badge.o-out,.badge.d-out{background:var(--yellow);color:#1b1d22;border-color:transparent}.badge.p-cancelled,.badge.o-cancelled,.badge.d-cancelled{color:var(--mute)}.badge.p-waiting{color:var(--bad);border-color:currentColor}
+.suggest+.suggest{border-top:1px solid var(--line);margin-top:.6rem;padding-top:.6rem}.acts form.inline{margin-inline-end:.3rem}
+.labels{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}.label{display:flex;justify-content:space-between;gap:12px;background:#fff;color:#1b1d22;border:1px solid #1b1d22;border-radius:4px;padding:12px;break-inside:avoid}.label h2,.label p{margin:0 0 .3rem}.label .pcs{font-size:1.5rem;font-weight:700}.label svg{width:92px;height:92px;flex:none}
+@media screen and (max-width:700px){.paper{overflow-x:auto}.tools .inline select{max-width:60vw}}
+.card>.head{margin-bottom:.8rem}.suggest>span:first-child{flex:1 1 320px}.suggest .btn{white-space:nowrap}

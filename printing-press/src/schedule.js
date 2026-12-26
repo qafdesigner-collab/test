@@ -44,6 +44,8 @@ export function jobSchedule(db, s, today) {
   const orders = db.all(`SELECT o.*, p.name customer FROM orders o JOIN parties p ON p.id=o.customer_id WHERE route='released' AND status IN (${MAKING.map(m => `'${m}'`)}) ORDER BY o.id`);
   const machines = new Map(db.all('SELECT * FROM machines').map(m => [m.id, m])), depts = new Map(db.all('SELECT * FROM departments').map(d => [d.id, d])), suppliers = new Map(db.all("SELECT id, name, lead_days FROM parties WHERE kind='supplier'").map(p => [p.id, p]));
   const off = new Set(db.all('SELECT date FROM days_off').map(x => x.date)), stops = db.all('SELECT * FROM machine_stops WHERE done_at IS NULL'), workdays = String(s.workdays ?? '1,2,3,4,5,6').split(',').map(Number), stageHours = w => Number(s[`plan_${w}`] || 8);
+  // Work that has left: the supplier's promise counts, not the usual time.
+  const trips = new Map(db.all("SELECT w.step_id, w.due, p.name supplier FROM outwork w JOIN parties p ON p.id=w.supplier_id WHERE w.status='open' AND w.step_id IS NOT NULL AND EXISTS(SELECT 1 FROM outwork_moves m WHERE m.outwork_id=w.id AND m.void=0)").map(w => [w.step_id, w]));
   const lanes = new Map(), steps = [], info = new Map();
   const lane = (key, name, hours, machine) => { if (!lanes.has(key)) lanes.set(key, { name, hours, machine }); return key; };
   for (const o of orders) {
@@ -59,7 +61,9 @@ export function jobSchedule(db, s, today) {
       // Work sent back by a check has to be finished before the check can close.
       if (x.kind === 'check') row.after.push(...all.filter(r => r.rework_of === x.id && !['done', 'skipped'].includes(r.status)).map(r => r.id));
       const name = t(x.name);
-      if (sup) { if (sup.lead_days == null) gaps.add(t('{0} has no usual delivery time', sup.name)); row.days = sup.lead_days ?? 0; }
+      const away = trips.get(x.id);
+      if (away?.due) { if (away.due < today) gaps.add(t('{0} is late with “{1}”', away.supplier, name)); row.days = Math.max(0, daysBetween(today, away.due)); row.from = 0; }
+      else if (sup) { if (sup.lead_days == null) gaps.add(t('{0} has no usual delivery time', sup.name)); row.days = sup.lead_days ?? 0; }
       else {
         if (x.plan_min == null) gaps.add(t('No time entered for “{0}”', name));
         if (m) { l.push([lane(`m${m.id}`, m.name, m.hours_day ?? stageHours(x.stage), m.id)]); const stop = stops.find(z => z.machine_id === m.id && !z.till && z.starts <= today); if (stop || (m.status !== 'working' && !stops.some(z => z.machine_id === m.id && z.starts <= today))) gaps.add(t('{0} is not working and has no repair date', m.name)); }

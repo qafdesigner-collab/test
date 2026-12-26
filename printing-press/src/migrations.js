@@ -227,4 +227,55 @@ export const MIGRATIONS = [
   CREATE INDEX i_files_order ON files(order_id);
   ${LISTS_6.map(([name, points], i) => `INSERT INTO checklists(id,name,points) VALUES(${i + 1},'${q(name)}','${q(JSON.stringify(points))}');`).join('')}
   ${FLOWS_6.map(([name, fits, spec], i) => `INSERT INTO workflows(id,name,fits) VALUES(${i + 1},'${q(name)}','${fits}');INSERT INTO workflow_versions(workflow_id,no,spec,at) VALUES(${i + 1},1,'${q(JSON.stringify(spec))}','');`).join('')}`,
+  // 7: places, reservations, offcuts, purchase orders with parts arriving, supplier invoices, outside work, packing, deliveries, complaints
+  `CREATE TABLE places(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, branch_id INTEGER REFERENCES branches(id), notes TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1);
+  INSERT INTO places(id,name) VALUES(1,'Main store');
+  -- status: draft, open (ordered), closed or cancelled.
+  CREATE TABLE purchase_orders(id INTEGER PRIMARY KEY, supplier_id INTEGER NOT NULL REFERENCES parties(id), status TEXT NOT NULL DEFAULT 'draft', date TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL DEFAULT '');
+  INSERT INTO purchase_orders(id,supplier_id,status,date,user_id) SELECT id, supplier_id, CASE status WHEN 'open' THEN 'open' WHEN 'received' THEN 'closed' ELSE 'cancelled' END, date, user_id FROM stock_orders;
+  -- One delivery from a supplier. What came is in moves.
+  CREATE TABLE receipts(id INTEGER PRIMARY KEY, po_id INTEGER NOT NULL REFERENCES purchase_orders(id), doc TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', date TEXT NOT NULL, key TEXT UNIQUE, user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  CREATE TABLE outwork(id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), step_id INTEGER REFERENCES job_steps(id), supplier_id INTEGER NOT NULL REFERENCES parties(id), what TEXT NOT NULL, qty INTEGER NOT NULL, unit TEXT NOT NULL DEFAULT 'pcs',
+    basis TEXT NOT NULL DEFAULT 'job', price INTEGER /* millionths */, due TEXT NOT NULL DEFAULT '', goods TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  -- kind sent: qty went out. kind back: good, bad and lost came home or never will. Sent = good + bad + lost + still there. void: a mistake, not counted.
+  CREATE TABLE outwork_moves(id INTEGER PRIMARY KEY, outwork_id INTEGER NOT NULL REFERENCES outwork(id), kind TEXT NOT NULL, qty INTEGER NOT NULL DEFAULT 0, good INTEGER NOT NULL DEFAULT 0, bad INTEGER NOT NULL DEFAULT 0, lost INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT '', doc TEXT NOT NULL DEFAULT '',
+    void INTEGER NOT NULL DEFAULT 0, key TEXT UNIQUE, date TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  -- Supplier invoices. For stock the amount owed is in moves.payable and diff says how much this invoice changed it; for outside work the invoice itself is what we owe.
+  CREATE TABLE bills(id INTEGER PRIMARY KEY, supplier_id INTEGER NOT NULL REFERENCES parties(id), po_id INTEGER REFERENCES purchase_orders(id), outwork_id INTEGER REFERENCES outwork(id), no TEXT NOT NULL COLLATE NOCASE, date TEXT NOT NULL, amount INTEGER NOT NULL, diff INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', void_at TEXT, user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  CREATE UNIQUE INDEX one_bill ON bills(supplier_id, no) WHERE void_at IS NULL;
+  -- Rebuilt so that new kinds of movement are possible. of_move: the purchase that goods sent back came from.
+  CREATE TABLE moves_new(id INTEGER PRIMARY KEY, material_id INTEGER NOT NULL REFERENCES materials(id), kind TEXT NOT NULL, qty REAL NOT NULL, value INTEGER NOT NULL, payable INTEGER NOT NULL DEFAULT 0,
+    supplier_id INTEGER REFERENCES parties(id), order_id INTEGER REFERENCES orders(id), item_id INTEGER, date TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', user_id INTEGER NOT NULL REFERENCES users(id), reversal_of INTEGER UNIQUE REFERENCES moves(id),
+    place_id INTEGER NOT NULL DEFAULT 1 REFERENCES places(id), line_id INTEGER REFERENCES stock_orders(id), receipt_id INTEGER REFERENCES receipts(id), bill_id INTEGER REFERENCES bills(id), of_move INTEGER REFERENCES moves(id));
+  INSERT INTO moves_new(id,material_id,kind,qty,value,payable,supplier_id,order_id,item_id,date,note,user_id,reversal_of,line_id) SELECT id,material_id,kind,qty,value,payable,supplier_id,order_id,item_id,date,note,user_id,reversal_of,(SELECT s.id FROM stock_orders s WHERE s.move_id=moves.id) FROM moves;
+  DROP TABLE moves; ALTER TABLE moves_new RENAME TO moves;
+  -- The lines of a purchase order. price: millionths for one unit. move_id was used before upgrade 7 only.
+  CREATE TABLE stock_orders_new(id INTEGER PRIMARY KEY, material_id INTEGER NOT NULL REFERENCES materials(id), supplier_id INTEGER NOT NULL REFERENCES parties(id), order_id INTEGER REFERENCES orders(id), qty REAL NOT NULL, date TEXT NOT NULL, expected TEXT, note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'draft',
+    move_id INTEGER REFERENCES moves(id), user_id INTEGER NOT NULL REFERENCES users(id), po_id INTEGER NOT NULL REFERENCES purchase_orders(id), price INTEGER, received REAL NOT NULL DEFAULT 0, rejected REAL NOT NULL DEFAULT 0);
+  INSERT INTO stock_orders_new(id,material_id,supplier_id,order_id,qty,date,expected,note,status,move_id,user_id,po_id,received) SELECT id,material_id,supplier_id,order_id,qty,date,expected,note,status,move_id,user_id,id,CASE status WHEN 'received' THEN qty ELSE 0 END FROM stock_orders;
+  DROP TABLE stock_orders; ALTER TABLE stock_orders_new RENAME TO stock_orders;
+  CREATE TABLE purchase_requests(id INTEGER PRIMARY KEY, material_id INTEGER NOT NULL REFERENCES materials(id), qty REAL NOT NULL, order_id INTEGER REFERENCES orders(id), note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', line_id INTEGER REFERENCES stock_orders(id), user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  CREATE TABLE offers(id INTEGER PRIMARY KEY, material_id INTEGER NOT NULL REFERENCES materials(id), supplier_id INTEGER NOT NULL REFERENCES parties(id), qty REAL NOT NULL DEFAULT 0, price INTEGER NOT NULL, lead_days INTEGER, until TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', date TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id));
+  -- Stock kept for a job and not issued yet.
+  CREATE TABLE reservations(id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), material_id INTEGER NOT NULL REFERENCES materials(id), qty REAL NOT NULL CHECK(qty>0), user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL, UNIQUE(order_id, material_id));
+  -- Usable leftovers. They have no value: the first job paid for the whole sheet. What is left = qty - what offcut_uses took.
+  CREATE TABLE offcuts(id INTEGER PRIMARY KEY, material_id INTEGER NOT NULL REFERENCES materials(id), w REAL NOT NULL, h REAL NOT NULL, qty INTEGER NOT NULL, place_id INTEGER NOT NULL REFERENCES places(id), condition TEXT NOT NULL DEFAULT 'good', note TEXT NOT NULL DEFAULT '', order_id INTEGER REFERENCES orders(id), user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  CREATE TABLE offcut_uses(id INTEGER PRIMARY KEY, offcut_id INTEGER NOT NULL REFERENCES offcuts(id), qty INTEGER NOT NULL, order_id INTEGER REFERENCES orders(id), note TEXT NOT NULL DEFAULT '', user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  CREATE TABLE packs(id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), item_id INTEGER NOT NULL, qty INTEGER NOT NULL, per_box INTEGER NOT NULL, place TEXT NOT NULL DEFAULT '', user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  -- status: planned, out, delivered or cancelled. place: the address as it was then, as JSON.
+  CREATE TABLE deliveries(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES parties(id), status TEXT NOT NULL DEFAULT 'planned', date TEXT NOT NULL, place TEXT NOT NULL, driver_id INTEGER REFERENCES users(id), vehicle TEXT NOT NULL DEFAULT '', cost INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', blind INTEGER NOT NULL DEFAULT 0,
+    left_at TEXT, got_at TEXT, got_name TEXT NOT NULL DEFAULT '', got_note TEXT NOT NULL DEFAULT '', key TEXT UNIQUE, user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  CREATE TABLE delivery_lines(id INTEGER PRIMARY KEY, delivery_id INTEGER NOT NULL REFERENCES deliveries(id), order_id INTEGER NOT NULL REFERENCES orders(id), item_id INTEGER NOT NULL, title TEXT NOT NULL, qty INTEGER NOT NULL, boxes INTEGER NOT NULL DEFAULT 0);
+  -- kind: complaint or return. qty: pieces that came back. todo, once closed: resend, remake, credit or none. again: good pieces to send once more.
+  CREATE TABLE complaints(id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), item_id INTEGER NOT NULL, delivery_id INTEGER REFERENCES deliveries(id), kind TEXT NOT NULL, qty INTEGER NOT NULL DEFAULT 0, again INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', todo TEXT NOT NULL DEFAULT '', answer TEXT NOT NULL DEFAULT '', user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL, done_by INTEGER REFERENCES users(id), done_at TEXT);
+  ALTER TABLE materials ADD COLUMN owner_id INTEGER REFERENCES parties(id);
+  ALTER TABLE orders ADD COLUMN pack_note TEXT NOT NULL DEFAULT '';
+  ALTER TABLE files ADD COLUMN delivery_id INTEGER REFERENCES deliveries(id);
+  ALTER TABLE files ADD COLUMN complaint_id INTEGER REFERENCES complaints(id);
+  CREATE INDEX i_moves ON moves(material_id);
+  CREATE INDEX i_moves_order ON moves(order_id);
+  CREATE INDEX i_lines ON stock_orders(po_id);
+  CREATE INDEX i_outwork ON outwork(order_id);
+  CREATE INDEX i_outwork_moves ON outwork_moves(outwork_id);
+  CREATE INDEX i_delivery_lines ON delivery_lines(order_id);`,
 ];

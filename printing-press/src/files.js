@@ -9,6 +9,7 @@ import { UserError, html, can } from './util.js';
 import { field, post, n } from './layout.js';
 import { orderOf, visible, seesPrices } from './jobs.js';
 import { activityOf } from './crm.js';
+import { deliveryOf, claimOf, claims } from './delivery.js';
 import { newArtwork } from './artwork.js';
 
 const MB = 1024 * 1024;
@@ -24,9 +25,11 @@ const KINDS = {
   artwork: { cap: 'mockups', accept: '.png,.jpg,.jpeg,.webp,.pdf', label: 'Artwork for printing', owner: 'order_id', table: 'orders', back: '/orders/', keep: true },
   source: { cap: 'mockups', accept: '.ai,.eps,.cdr,.psd,.indd,.tif,.tiff,.svg,.pdf,.png,.jpg,.jpeg,.webp', label: 'Working file or file from the customer', owner: 'order_id', table: 'orders', back: '/orders/' },
   check: { cap: 'stage', accept: '.png,.jpg,.jpeg,.webp', label: 'Photo', owner: 'step_id', table: 'job_steps', back: '/work/' },
+  proof: { cap: 'deliver', accept: '.png,.jpg,.jpeg,.webp,.pdf', label: 'Photo, scan or PDF', owner: 'delivery_id', table: 'deliveries', back: '/deliveries/' },
+  complaint: { cap: '', accept: '.png,.jpg,.jpeg,.webp,.pdf', label: 'Photo, scan or PDF', owner: 'complaint_id', table: 'complaints', back: '/complaints/' },
   visit: { cap: 'crm', accept: '.png,.jpg,.jpeg,.webp', label: 'Photo', owner: 'activity_id', table: 'activities', back: '/activities/' },
 };
-const limitMb = (s, kind) => kind === 'logo' ? 5 : ['evidence', 'visit', 'check'].includes(kind) ? 20 : Number(s.mockup_mb || 100);
+const limitMb = (s, kind) => kind === 'logo' ? 5 : ['evidence', 'visit', 'check', 'proof', 'complaint'].includes(kind) ? 20 : Number(s.mockup_mb || 100);
 
 // The type comes from the file's own bytes, never from its name or what the browser claims.
 function sniff(b) {
@@ -72,8 +75,8 @@ export const logoOf = (db, partyId) => db.get("SELECT * FROM files WHERE kind='l
 export const logoImg = f => f && html`<img class="logo" src="/files/${f.id}?thumb=1" alt="">`;
 
 // Proof and visit photos can only be reached by people who can open the quotation or the visit; both calls refuse everyone else.
-const guard = (db, req, kind, id) => { if (kind === 'evidence') orderOf(db, req, db.get('SELECT so_id v FROM quotations WHERE id=?', id).v); else if (kind === 'visit') activityOf(db, req, id); else if (kind === 'artwork' || kind === 'source') visible(db, req, id); else if (kind === 'check') visible(db, req, db.get('SELECT order_id v FROM job_steps WHERE id=?', id).v); };
-const GUARDED = ['evidence', 'visit', 'artwork', 'source', 'check'];
+const guard = (db, req, kind, id) => { if (kind === 'proof') deliveryOf(db, req, id); else if (kind === 'complaint') { if (!claims(req.user)) throw new UserError(t('You do not have permission for this page'), 403); claimOf(db, req, id); } else if (kind === 'evidence') orderOf(db, req, db.get('SELECT so_id v FROM quotations WHERE id=?', id).v); else if (kind === 'visit') activityOf(db, req, id); else if (kind === 'artwork' || kind === 'source') visible(db, req, id); else if (kind === 'check') visible(db, req, db.get('SELECT order_id v FROM job_steps WHERE id=?', id).v); };
+const GUARDED = ['proof', 'complaint', 'evidence', 'visit', 'artwork', 'source', 'check'];
 // Salesmen reach a product only through one of their own jobs; other staff may open any product.
 export const seesDesign = (db, u, id) => can(u, 'alljobs') || can(u, 'customers') || Boolean(db.get('SELECT 1 FROM order_designs x JOIN orders o ON o.id=x.order_id WHERE x.design_id=? AND o.salesman_id=?', id, u.id));
 
@@ -108,7 +111,7 @@ export function fileRoutes(app, db, dir) {
       if (failed) throw new UserError(t('The upload did not finish. Try again.'));
       if (!file?.size) throw new UserError(t('Choose a file'));
       const ext = extname(file.name).toLowerCase(), mime = sniff(await head(file.path));
-      const ok = kind === 'dieline' ? DIE_EXT.includes(ext) : kind === 'source' ? k.accept.split(',').includes(ext) : IMAGES.includes(mime) || (['mockup', 'evidence', 'artwork'].includes(kind) && mime === 'application/pdf');
+      const ok = kind === 'dieline' ? DIE_EXT.includes(ext) : kind === 'source' ? k.accept.split(',').includes(ext) : IMAGES.includes(mime) || (['mockup', 'evidence', 'artwork', 'proof', 'complaint'].includes(kind) && mime === 'application/pdf');
       if (!ok) throw new UserError(t('This type of file is not accepted. Use: {0}', k.accept.replaceAll(',', ', ')));
       const hasThumb = small?.size > 0 && !small.tooBig && small.size < MB && sniff(await head(small.path)) === 'image/jpeg';
       const disk = randomBytes(16).toString('hex'), old = kind === 'logo' ? filesOf(db, 'logo', owner.id) : [];
@@ -116,7 +119,7 @@ export function fileRoutes(app, db, dir) {
       if (hasThumb) await rename(small.path, join(dir, `${disk}-t`));
       db.tx(() => {
         for (const o of old) db.remove('files', o.id);
-        const id = db.insert('files', { kind, disk, party_id: kind === 'logo' ? owner.id : kind === 'mockup' ? owner.party_id : null, design_id: kind === 'mockup' ? owner.id : null, die_id: kind === 'dieline' ? owner.id : null, quotation_id: kind === 'evidence' ? owner.id : null, activity_id: kind === 'visit' ? owner.id : null, order_id: ['artwork', 'source'].includes(kind) ? owner.id : null, step_id: kind === 'check' ? owner.id : null,
+        const id = db.insert('files', { kind, disk, party_id: kind === 'logo' ? owner.id : kind === 'mockup' ? owner.party_id : null, design_id: kind === 'mockup' ? owner.id : null, die_id: kind === 'dieline' ? owner.id : null, quotation_id: kind === 'evidence' ? owner.id : null, activity_id: kind === 'visit' ? owner.id : null, order_id: ['artwork', 'source'].includes(kind) ? owner.id : null, step_id: kind === 'check' ? owner.id : null, delivery_id: kind === 'proof' ? owner.id : null, complaint_id: kind === 'complaint' ? owner.id : null,
           name: file.name.slice(0, 200), mime: ext === '.ai' ? 'application/octet-stream' : mime, size: file.size, has_thumb: hasThumb ? 1 : 0, user_id: req.user.id, at: req.now });
         if (kind === 'artwork') newArtwork(db, req, owner.id, id);
       });

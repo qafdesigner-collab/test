@@ -28,6 +28,10 @@ import { crmRoutes } from './crm.js';
 import { artworkRoutes, publicArtworkRoutes } from './artwork.js';
 import { floorRoutes } from './floor.js';
 import { workflowRoutes } from './workflows.js';
+import { purchasingRoutes } from './purchasing.js';
+import { outworkRoutes } from './outwork.js';
+import { deliveryRoutes } from './delivery.js';
+import { offcutRoutes } from './offcuts.js';
 import { repairRoutes } from './repairs.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -123,6 +127,10 @@ export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' }
   orderRoutes(app, db);
   partyRoutes(app, db);
   stockRoutes(app, db);
+  offcutRoutes(app, db);
+  purchasingRoutes(app, db);
+  outworkRoutes(app, db);
+  deliveryRoutes(app, db);
   templateRoutes(app, db);
   masterRoutes(app, db, filesDir);
   rateRoutes(app, db);

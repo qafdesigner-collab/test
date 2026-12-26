@@ -64,7 +64,7 @@ export function quoteRoutes(app, db, { visible, checkDiscount }) {
 
   // Works out every quantity with today's rates, and what must be checked by a person.
   function work(req, o, tpl, spec, inp) {
-    const materials = pricedStock(db, req.today), dies = spec.die ? findDies(db, req, spec.die, inp.v, { customer: o.customer_id, order: o.id, gsm: materials.find(m => m.id === inp.mat[spec.parts.find(p => p.die)?.k])?.gsm }) : [], die = inp.die ? dies.find(d => d.id === inp.die) : null;
+    const materials = pricedStock(db, req.today).map(m => ({ ...m, qty: m.free })), dies = spec.die ? findDies(db, req, spec.die, inp.v, { customer: o.customer_id, order: o.id, gsm: materials.find(m => m.id === inp.mat[spec.parts.find(p => p.die)?.k])?.gsm }) : [], die = inp.die ? dies.find(d => d.id === inp.die) : null;
     if (inp.die && !die) throw new UserError(t('That die cannot be used for this size, material or customer'));
     const ctx = { dec: req.s.dec, branch: o.branch_id, die: die ?? null, materials, machines: db.all('SELECT * FROM machines'), operations: db.all('SELECT * FROM operations'), rates: currentRates(db, req.today) };
     const rows = inp.qtys.map(qty => {
@@ -133,7 +133,7 @@ export function quoteRoutes(app, db, { visible, checkDiscount }) {
 
   // ---- pages ----
   const page = (req, res, o, tpl, inp, { item, old, first } = {}) => {
-    const spec = JSON.parse(tpl.spec), mats = pricedStock(db, req.today).filter(m => m.active || Object.values(inp.mat).includes(m.id)), base = `/orders/${o.id}/estimate`;
+    const spec = JSON.parse(tpl.spec), mats = pricedStock(db, req.today).filter(m => (m.active && (!m.owner_id || m.owner_id === o.customer_id)) || Object.values(inp.mat).includes(m.id)), base = `/orders/${o.id}/estimate`;
     let out; try { if (first) throw new UserError(t('Fill in the numbers to see the cost')); out = live(req, work(req, o, tpl, spec, inp), inp, spec); } catch (e) { if (!(e instanceof UserError)) throw e; out = html`<div data-slot="sum"><p class="empty">${e.message}</p></div><div data-slot="more"></div>`; }
     const [sum, more] = [String(out).split('<div data-slot="more">')].map(([a, b]) => [raw(a), raw(`<div data-slot="more">${b}`)])[0], options = spec.steps.filter(s => s.optional);
     res.page(t(tpl.name), html`<p class="sub"><a href="/orders/${o.id}">${o.title}</a></p><h1>${t(tpl.name)}</h1>${old && old.template_version_id !== tpl.id && html`<p class="card">${t('This template was changed after the last price. The new version is used now.')}</p>`}
