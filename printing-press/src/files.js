@@ -8,7 +8,7 @@ import { extname, join, resolve } from 'node:path';
 import { UserError, html, can } from './util.js';
 import { field, post, n } from './layout.js';
 import { orderOf, visible, seesPrices } from './jobs.js';
-import { activityOf } from './crm.js';
+import { activityOf, leadOf } from './crm.js';
 import { deliveryOf, claimOf, claims } from './delivery.js';
 import { newArtwork } from './artwork.js';
 
@@ -28,6 +28,7 @@ const KINDS = {
   proof: { cap: 'deliver', accept: '.png,.jpg,.jpeg,.webp,.pdf', label: 'Photo, scan or PDF', owner: 'delivery_id', table: 'deliveries', back: '/deliveries/' },
   complaint: { cap: '', accept: '.png,.jpg,.jpeg,.webp,.pdf', label: 'Photo, scan or PDF', owner: 'complaint_id', table: 'complaints', back: '/complaints/' },
   staffdoc: { cap: 'staff', accept: '.png,.jpg,.jpeg,.webp,.pdf', label: 'Scan, photo or PDF', owner: 'doc_id', table: 'employee_docs', back: '/staff/doc/' },
+  request: { cap: 'crm', accept: '.pdf,.png,.jpg,.jpeg,.webp,.ai,.eps,.cdr,.psd,.svg,.tif,.tiff,.zip', label: 'Drawing, logo or photo', owner: 'lead_id', table: 'leads', back: '/leads/' },
   visit: { cap: 'crm', accept: '.png,.jpg,.jpeg,.webp', label: 'Photo', owner: 'activity_id', table: 'activities', back: '/activities/' },
 };
 const limitMb = (s, kind) => kind === 'logo' ? 5 : ['evidence', 'visit', 'check', 'proof', 'complaint', 'staffdoc'].includes(kind) ? 20 : Number(s.mockup_mb || 100);
@@ -81,8 +82,8 @@ function staffOnly(db, req, id) {
   if (!e || !(e.id === u.employee_id || (can(u, 'staff') && (!u.branch_id || e.branch_id === u.branch_id)))) throw new UserError(t('File not found'), 404);
 }
 // Proof and visit photos can only be reached by people who can open the quotation or the visit; both calls refuse everyone else.
-const guard = (db, req, kind, id) => { if (kind === 'staffdoc') staffOnly(db, req, id); else if (kind === 'proof') deliveryOf(db, req, id); else if (kind === 'complaint') { if (!claims(req.user)) throw new UserError(t('You do not have permission for this page'), 403); claimOf(db, req, id); } else if (kind === 'evidence') orderOf(db, req, db.get('SELECT so_id v FROM quotations WHERE id=?', id).v); else if (kind === 'visit') activityOf(db, req, id); else if (kind === 'artwork' || kind === 'source') visible(db, req, id); else if (kind === 'check') visible(db, req, db.get('SELECT order_id v FROM job_steps WHERE id=?', id).v); };
-const GUARDED = ['staffdoc', 'proof', 'complaint', 'evidence', 'visit', 'artwork', 'source', 'check'];
+const guard = (db, req, kind, id) => { if (kind === 'staffdoc') staffOnly(db, req, id); else if (kind === 'proof') deliveryOf(db, req, id); else if (kind === 'complaint') { if (!claims(req.user)) throw new UserError(t('You do not have permission for this page'), 403); claimOf(db, req, id); } else if (kind === 'evidence') orderOf(db, req, db.get('SELECT so_id v FROM quotations WHERE id=?', id).v); else if (kind === 'visit' || kind === 'request') { if (!can(req.user, 'crm')) throw new UserError(t('You do not have permission for this page'), 403); (kind === 'visit' ? activityOf : leadOf)(db, req, id); } else if (kind === 'artwork' || kind === 'source') visible(db, req, id); else if (kind === 'check') visible(db, req, db.get('SELECT order_id v FROM job_steps WHERE id=?', id).v); };
+const GUARDED = ['request', 'staffdoc', 'proof', 'complaint', 'evidence', 'visit', 'artwork', 'source', 'check'];
 // Salesmen reach a product only through one of their own jobs; other staff may open any product.
 export const seesDesign = (db, u, id) => can(u, 'alljobs') || can(u, 'customers') || Boolean(db.get('SELECT 1 FROM order_designs x JOIN orders o ON o.id=x.order_id WHERE x.design_id=? AND o.salesman_id=?', id, u.id));
 
@@ -96,6 +97,11 @@ function sendFile(req, res, f, dir) {
   res.sendFile(small ? `${f.disk}-t` : f.disk, { root: dir, cacheControl: false });
 }
 
+// A customer opens their logo and mockups, the artwork that was sent to them, and what their own logins uploaded. Never a die line or a working file.
+const ofParty = (db, user, party) => Boolean(db.get("SELECT 1 FROM users WHERE id=? AND party_id=? AND role='customer'", user, party));
+const theirs = (db, u, f) => (['logo', 'mockup'].includes(f.kind) && f.party_id === u.party_id) || (['request', 'complaint'].includes(f.kind) && ofParty(db, f.user_id, u.party_id))
+  || (['artwork', 'mockup'].includes(f.kind) && Boolean(db.get("SELECT 1 FROM artworks a JOIN orders o ON o.id=a.order_id WHERE a.file_id=? AND o.customer_id=? AND o.status<>'cancelled' AND a.sent_at IS NOT NULL AND a.no=(SELECT MAX(no) FROM artworks WHERE order_id=o.id)", f.id, u.party_id)));
+
 export function fileRoutes(app, db, dir) {
   dir = resolve(dir);
   mkdirSync(dir, { recursive: true });
@@ -105,10 +111,12 @@ export function fileRoutes(app, db, dir) {
   app.post('/upload/:kind/:id', async (req, res) => {
     const k = Object.hasOwn(KINDS, req.params.kind) && KINDS[req.params.kind], kind = req.params.kind;
     if (!k) throw new UserError(t('Page not found'), 404);
-    if (!can(req.user, k.cap)) throw new UserError(t('You do not have permission for this change'), 403);
-    const owner = db.get(`SELECT * FROM ${k.table} WHERE id=?`, req.params.id);
+    const outside = req.user.role === 'customer', owner = db.get(`SELECT * FROM ${k.table} WHERE id=?`, req.params.id);
+    if (outside ? !['request', 'complaint'].includes(kind) : !can(req.user, k.cap)) throw new UserError(t('You do not have permission for this change'), 403);
+    if (outside && !(owner && ofParty(db, owner.user_id, req.user.party_id))) throw new UserError(t('Record not found'), 404);
+    if (outside && filesOf(db, kind, owner.id).length >= 10) throw new UserError(t('You can add up to {0} files', 10));
     if (!owner || (kind === 'logo' && owner.kind !== 'customer')) throw new UserError(t('Record not found'), 404);
-    guard(db, req, kind, owner.id);
+    if (!outside) guard(db, req, kind, owner.id);
     if (kind === 'artwork' && ['cancelled', 'delivered'].includes(owner.status)) throw new UserError(t('This job is not in production'));
     const mb = limitMb(req.s, kind);
     const { got: { file, thumb: small }, failed } = await receive(req, dir, mb * MB);
@@ -117,7 +125,7 @@ export function fileRoutes(app, db, dir) {
       if (failed) throw new UserError(t('The upload did not finish. Try again.'));
       if (!file?.size) throw new UserError(t('Choose a file'));
       const ext = extname(file.name).toLowerCase(), mime = sniff(await head(file.path));
-      const ok = kind === 'dieline' ? DIE_EXT.includes(ext) : kind === 'source' ? k.accept.split(',').includes(ext) : IMAGES.includes(mime) || (['mockup', 'evidence', 'artwork', 'proof', 'complaint', 'staffdoc'].includes(kind) && mime === 'application/pdf');
+      const ok = kind === 'dieline' ? DIE_EXT.includes(ext) : ['source', 'request'].includes(kind) ? k.accept.split(',').includes(ext) : IMAGES.includes(mime) || (['mockup', 'evidence', 'artwork', 'proof', 'complaint', 'staffdoc'].includes(kind) && mime === 'application/pdf');
       if (!ok) throw new UserError(t('This type of file is not accepted. Use: {0}', k.accept.replaceAll(',', ', ')));
       const hasThumb = small?.size > 0 && !small.tooBig && small.size < MB && sniff(await head(small.path)) === 'image/jpeg';
       const disk = randomBytes(16).toString('hex'), old = kind === 'logo' ? filesOf(db, 'logo', owner.id) : [];
@@ -125,7 +133,7 @@ export function fileRoutes(app, db, dir) {
       if (hasThumb) await rename(small.path, join(dir, `${disk}-t`));
       db.tx(() => {
         for (const o of old) db.remove('files', o.id);
-        const id = db.insert('files', { kind, disk, party_id: kind === 'logo' ? owner.id : kind === 'mockup' ? owner.party_id : null, design_id: kind === 'mockup' ? owner.id : null, die_id: kind === 'dieline' ? owner.id : null, quotation_id: kind === 'evidence' ? owner.id : null, doc_id: kind === 'staffdoc' ? owner.id : null, activity_id: kind === 'visit' ? owner.id : null, order_id: ['artwork', 'source'].includes(kind) ? owner.id : null, step_id: kind === 'check' ? owner.id : null, delivery_id: kind === 'proof' ? owner.id : null, complaint_id: kind === 'complaint' ? owner.id : null,
+        const id = db.insert('files', { kind, disk, party_id: kind === 'logo' ? owner.id : kind === 'mockup' ? owner.party_id : null, design_id: kind === 'mockup' ? owner.id : null, die_id: kind === 'dieline' ? owner.id : null, quotation_id: kind === 'evidence' ? owner.id : null, doc_id: kind === 'staffdoc' ? owner.id : null, activity_id: kind === 'visit' ? owner.id : null, lead_id: kind === 'request' ? owner.id : null, order_id: ['artwork', 'source'].includes(kind) ? owner.id : null, step_id: kind === 'check' ? owner.id : null, delivery_id: kind === 'proof' ? owner.id : null, complaint_id: kind === 'complaint' ? owner.id : null,
           name: file.name.slice(0, 200), mime: ext === '.ai' ? 'application/octet-stream' : mime, size: file.size, has_thumb: hasThumb ? 1 : 0, user_id: req.user.id, at: req.now });
         if (kind === 'artwork') newArtwork(db, req, owner.id, id);
       });
@@ -133,14 +141,13 @@ export function fileRoutes(app, db, dir) {
     } finally {
       for (const f of [file, small]) if (f) await rm(f.path, { force: true });
     }
-    res.redirect(k.back + owner.id);
+    res.redirect((outside ? `/portal/${kind}s/` : k.back) + owner.id);
   });
 
   const find = id => db.get('SELECT * FROM files WHERE id=?', id) ?? (() => { throw new UserError(t('File not found'), 404); })();
   app.get('/files/:id', (req, res) => {
     const f = find(req.params.id), u = req.user;
-    // Customers reach only their own logo and mockups; die lines are for the people who work with dies.
-    const allowed = u.role === 'customer' ? ['logo', 'mockup'].includes(f.kind) && f.party_id === u.party_id : f.kind === 'dieline' ? can(u, 'viewdies') : GUARDED.includes(f.kind) ? guard(db, req, f.kind, f[KINDS[f.kind].owner]) ?? (f.kind !== 'evidence' || seesPrices(u)) : f.kind === 'logo' || seesDesign(db, u, f.design_id);
+    const allowed = u.role === 'customer' ? theirs(db, u, f) : f.kind === 'dieline' ? can(u, 'viewdies') : GUARDED.includes(f.kind) ? guard(db, req, f.kind, f[KINDS[f.kind].owner]) ?? (f.kind !== 'evidence' || seesPrices(u)) : f.kind === 'logo' || seesDesign(db, u, f.design_id);
     if (!allowed) throw new UserError(t('File not found'), 404);
     sendFile(req, res, f, dir);
   });

@@ -7,17 +7,18 @@ import { visible } from './jobs.js';
 import { artworkOf, artApproved, stepsOf, later, sync, hold } from './work.js';
 import { thumb, uploadForm, fileCard, filesOf } from './files.js';
 import { designsOfOrder } from './designs.js';
+import { portalUsers } from './portal.js';
 
 /* Artwork of one job. A version is ready for printing when somebody has gone through the checklist and the customer has said yes to that same file.
    A new version starts again with neither, so the job card closes the way to printing by itself. */
 export const CHECKS = { size: 'The size is right', bleed: 'Bleed and safe margins are there', resolution: 'Pictures are sharp enough', colours: 'Colours are ready for the press (CMYK, special colours)', fonts: 'Fonts are included and no links are missing', overprint: 'Black, overprint and white are right' };
 export const ART = { none: 'No artwork yet', new: 'To be checked', checked: 'Ready for the customer', sent: 'Waiting for the customer', changes: 'Customer wants changes', approved: 'Approved for printing', yes: 'Customer agreed, still to be checked' };
-export const ART_HOW = { told: 'By phone or in person', whatsapp: 'WhatsApp', email: 'Email', signed: 'Signed print', link: 'Online link' };
+export const ART_HOW = { told: 'By phone or in person', whatsapp: 'WhatsApp', email: 'Email', signed: 'Signed print', link: 'Online link', portal: 'Customer login' };
 export const artState = a => !a ? 'none' : a.answer === 'changes' ? 'changes' : artApproved(a) ? 'approved' : a.answer === 'yes' ? 'yes' : a.sent_at ? a.checked_at ? 'sent' : 'new' : a.checked_at ? 'checked' : 'new';
 const tag = s => html`<span class="badge a-${s}">${t(ART[s])}</span>`;
 const fileOf = (db, a) => db.get('SELECT * FROM files WHERE id=?', a.file_id);
 const linkDays = s => Number(s.art_days ?? 14);
-const linkWorks = (a, today) => Boolean(a?.token) && a.link_until >= today;
+export const linkWorks = (a, today) => Boolean(a?.token) && a.link_until >= today;
 
 export function newArtwork(db, req, orderId, fileId) {
   const o = db.get('SELECT * FROM orders WHERE id=?', orderId), last = artworkOf(db, orderId);
@@ -49,7 +50,7 @@ export function artworkPanel(req, db, o) {
       <ul class="ticksum"><li class="${a.checked_at ? 'yes' : ''}">${a.checked_at ? html`${t('Checked by {0}', db.get('SELECT name FROM users WHERE id=?', a.checked_by).name)} · ${n(a.checked_at)}` : t('Not checked yet')}</li>
         <li class="${a.answer === 'yes' ? 'yes' : a.answer ? 'no' : ''}">${a.answer ? html`${a.answer === 'yes' ? t('{0} agreed', a.answer_name) : t('{0} wants changes', a.answer_name)} · ${t(ART_HOW[a.answer_how])} · ${n(a.answer_at)}${a.answer_note && html`<br>“${a.answer_note}”`}` : a.sent_at ? html`${t('Sent to the customer')} · ${t(ART_HOW[a.sent_how])} · ${n(a.sent_at)}` : t('Not sent to the customer yet')}</li></ul>
       ${can(u, 'prepress') && !a.checked_at && a.answer !== 'changes' && html`<form method="post" action="/artworks/${a.id}/check"><h3>${t('Before printing')}</h3>${Object.entries(CHECKS).map(([k, l]) => html`<label class="tick"><input type="checkbox" name="c_${k}" value="1" ${done.includes(k) && html`checked`}> ${t(l)}</label>`)}<button class="btn">${t('All right, save the check')}</button></form>`}
-      ${says && html`<h3>${t('The customer')}</h3><div class="actions">${post(`/artworks/${a.id}/link`, linkWorks(a, req.today) ? t('Make a new link') : t('Make an online link'), { cls: 'btn ghost' })}${!a.sent_at && html`<form method="post" action="/artworks/${a.id}/sent" class="inline sent">${select('how', ['whatsapp', 'email', 'signed'].map(k => [k, t({ ...ART_HOW, signed: 'Printed' }[k])]))}<button class="btn ghost">${t('Mark as sent')}</button></form>`}</div>
+      ${says && html`<h3>${t('The customer')}</h3><div class="actions">${post(`/send/artwork/${a.id}`, t('Send to the customer'), { cls: 'btn' })}${!a.sent_at && portalUsers(db, o.customer_id).length > 0 && post(`/artworks/${a.id}/sent`, t('Show it in the customer login'), { cls: 'btn ghost', fields: { how: 'portal' } })}${post(`/artworks/${a.id}/link`, linkWorks(a, req.today) ? t('Make a new link') : t('Make an online link'), { cls: 'btn ghost' })}${!a.sent_at && html`<form method="post" action="/artworks/${a.id}/sent" class="inline sent">${select('how', ['whatsapp', 'email', 'signed'].map(k => [k, t({ ...ART_HOW, signed: 'Printed' }[k])]))}<button class="btn ghost">${t('Mark as sent')}</button></form>`}</div>
         ${linkWorks(a, req.today) && html`${field(t('Link for the customer'), input('link', `${req.protocol}://${req.get('host')}/a/${a.token}`, { readonly: true, 'data-copy': '', dir: 'ltr' }), t('works until {0}', a.link_until))}${post(`/artworks/${a.id}/link`, t('Switch the link off'), { cls: 'link danger', fields: { off: 1 } })}`}
         <form method="post" action="/artworks/${a.id}/answer"><div class="grid">${field(t('Who answered'), input('name', '', { required: true, placeholder: o.customer }))}${field(t('How'), select('how', ['told', 'whatsapp', 'email', 'signed'].map(k => [k, t(ART_HOW[k])])))}${field(t('Note'), input('note'), t('needed for changes'))}</div><button class="btn" name="answer" value="yes">${t('The customer agreed')}</button> <button class="btn ghost" name="answer" value="changes">${t('The customer wants changes')}</button></form>`}</div></div>` : html`<p class="empty">${t('Upload the final file that will be printed. The customer has to agree to it before printing.')}</p>`}
     ${rounds > 0 && html`<p class="${free !== null && rounds > free ? 'late' : 'sub'}">${t('Changes asked by the customer: {0}', rounds)}${free !== null && rounds > free && html`. ${t('{0} are free. You may charge for the rest.', free)}`}</p>`}
@@ -80,13 +81,13 @@ export function artworkRoutes(app, db) {
     sync(db, req, o.id);
   });
   const waiting = a => { if (a.answer) throw new UserError(t('The customer has already answered this version')); };
-  act('sent', either, (req, a) => { waiting(a); db.update('artworks', a.id, { sent_at: req.now, sent_how: oneOf(req.body.how, ['whatsapp', 'email', 'signed'], t('How')) }); });
+  act('sent', either, (req, a) => { waiting(a); db.update('artworks', a.id, { sent_at: req.now, sent_how: oneOf(req.body.how, ['whatsapp', 'email', 'signed', 'portal'], t('How')) }); });
   act('link', either, (req, a) => {
     if (req.body.off) return db.update('artworks', a.id, { token: null });
     waiting(a);
-    db.update('artworks', a.id, { token: randomBytes(32).toString('base64url'), link_until: new Date(Date.parse(req.today) + linkDays(req.s) * 864e5).toISOString().slice(0, 10), ...a.sent_at ? {} : { sent_at: req.now, sent_how: 'link' } });
+    linkArt(db, req, a); if (!a.sent_at) db.update('artworks', a.id, { sent_at: req.now, sent_how: 'link' });
   });
-  act('answer', either, (req, a, o) => { waiting(a); answer(db, req, a, o, { yes: oneOf(req.body.answer, ['yes', 'changes'], t('Your answer')), name: str(req.body.name, t('Who answered')), how: oneOf(req.body.how, ['told', 'whatsapp', 'email', 'signed'], t('How')), note: str(req.body.note, t('Note'), { required: false, max: 1000 }), by: req.user.id }); });
+  act('answer', either, (req, a, o) => { waiting(a); answerArt(db, req, a, o, { yes: oneOf(req.body.answer, ['yes', 'changes'], t('Your answer')), name: str(req.body.name, t('Who answered')), how: oneOf(req.body.how, ['told', 'whatsapp', 'email', 'signed'], t('How')), note: str(req.body.note, t('Note'), { required: false, max: 1000 }), by: req.user.id }); });
   act('note', (req, res, next) => next(), (req, a) => { db.insert('artwork_notes', { artwork_id: a.id, user_id: req.user.id, text: str(req.body.text, t('Note'), { max: 1000 }), at: req.now }); });
 
   // ---- the designers' list ----
@@ -104,25 +105,29 @@ export function artworkRoutes(app, db) {
     res.redirect('/design');
   });
 }
-function answer(db, req, a, o, { yes, name, how, note, by = null }) {
+export function answerArt(db, req, a, o, { yes, name, how, note, by = null }) {
   if (yes === 'changes' && !note) throw new UserError(t('Write what has to change'));
   db.update('artworks', a.id, { answer: yes, answer_name: name, answer_how: how, answer_note: note, answer_at: req.now, answer_by: by, ...a.sent_at ? {} : { sent_at: req.now, sent_how: how } });
   // Without a login there is nobody to write the step under, so it goes under the person who uploaded the file.
   sync(db, by ? req : { ...req, s: req.s, today: req.today, now: req.now, user: db.get('SELECT * FROM users WHERE id=?', a.user_id) }, o.id);
 }
+export const answerAlone = (db, req, a, o, how) => { if (!a.answer) answerArt(db, req, a, o, { yes: oneOf(req.body.answer, ['yes', 'changes'], t('Your answer')), name: str(req.body.name, t('Your name')), how, note: str(req.body.note, t('What has to change?'), { required: false, max: 1000 }) }); };
+export const linkArt = (db, req, a) => db.update('artworks', a.id, { token: randomBytes(32).toString('base64url'), link_until: new Date(Date.parse(req.today) + linkDays(req.s) * 864e5).toISOString().slice(0, 10) });
+// The file and the two buttons, as the customer sees them.
+export const artAnswerForm = (db, a, url, action, name = '') => { const f = fileOf(db, a); return html`<a class="proof" href="${url}" target="_blank" rel="noopener">${f.mime.startsWith('image/') ? html`<img src="${url}" alt="${f.name}">` : html`<span class="btn ghost">${t('Open the file')}</span>`}</a><p class="sub">${t('Version')} ${n(a.no)} · ${f.name}</p>
+  ${a.answer ? html`<p class="stamp ${a.answer === 'yes' ? 'ok' : ''}">${t('Thank you. Your answer is saved.')} ${n(a.answer_at)}</p>` : html`<form method="post" action="${action}"><h2>${t('Your answer')}</h2>${field(t('Your name'), input('name', name, { required: true, autocomplete: 'name' }))}${field(t('What has to change?'), area('note'), t('needed for changes'))}<div class="actions"><button class="btn big" name="answer" value="yes">${t('I agree, print it')}</button><button class="btn ghost" name="answer" value="changes">${t('Please change it')}</button></div></form>`}`; };
 
 /* The page behind the online link: this one file and two buttons. No login, no other data of the job. */
 export function publicArtworkRoutes(app, db) {
   const find = req => { const a = db.get('SELECT * FROM artworks WHERE token=?', String(req.params.token)); if (!linkWorks(a, req.today)) throw new UserError(t('This link does not work any more. Ask the press for a new one.'), 404); const o = db.get('SELECT * FROM orders WHERE id=?', a.order_id); if (o.status === 'cancelled') throw new UserError(t('This link does not work any more. Ask the press for a new one.'), 404); return { a, o }; };
   app.get('/a/:token/file', (req, res) => app.locals.sendFile(req, res, fileOf(db, find(req).a)));
   app.get('/a/:token', (req, res) => {
-    const { a, o } = find(req), f = fileOf(db, a), url = `/a/${a.token}/file`;
+    const { a, o } = find(req), url = `/a/${a.token}/file`;
     res.page(o.title, html`<section class="card"><p class="sub">${req.s.name}</p><h1>${o.title}</h1><p>${t('Please look at the artwork carefully: words, numbers, colours and size. We print exactly this file.')}</p>
-      <a class="proof" href="${url}" target="_blank" rel="noopener">${f.mime.startsWith('image/') ? html`<img src="${url}" alt="${f.name}">` : html`<span class="btn ghost">${t('Open the file')}</span>`}</a><p class="sub">${t('Version')} ${n(a.no)} · ${f.name}</p></section>
-      ${a.answer ? html`<p class="stamp ${a.answer === 'yes' ? 'ok' : ''}">${t('Thank you. Your answer is saved.')} ${n(a.answer_at)}</p>` : html`<form method="post" class="card"><h2>${t('Your answer')}</h2>${field(t('Your name'), input('name', '', { required: true, autocomplete: 'name' }))}${field(t('What has to change?'), area('note'), t('needed for changes'))}<div class="actions"><button class="btn big" name="answer" value="yes">${t('I agree, print it')}</button><button class="btn ghost" name="answer" value="changes">${t('Please change it')}</button></div></form>`}`);
+      ${artAnswerForm(db, a, url, `/a/${a.token}`)}</section>`);
   });
   app.post('/a/:token', (req, res) => {
-    db.tx(() => { const { a, o } = find(req); if (!a.answer) answer(db, req, a, o, { yes: oneOf(req.body.answer, ['yes', 'changes'], t('Your answer')), name: str(req.body.name, t('Your name')), how: 'link', note: str(req.body.note, t('What has to change?'), { required: false, max: 1000 }) }); });
+    db.tx(() => { const { a, o } = find(req); answerAlone(db, req, a, o, 'link'); });
     res.redirect(`/a/${req.params.token}`);
   });
 }

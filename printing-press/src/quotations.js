@@ -12,12 +12,14 @@ import { balanceOf } from './parties.js';
 import { jobMoney } from './invoices.js';
 import { companySnapshot } from './einvoice.js';
 import { filesOf, uploadForm, fileCard, logoOf, logoImg } from './files.js';
+import { portalUsers } from './portal.js';
 
 /* A quotation is a numbered copy of the prices of every job in an order that is still open. It is never edited: a change makes the next version.
    The customer's yes locks those jobs; then they start if nothing else is missing. */
 export const STATES = { waiting: 'Needs approval', denied: 'Approval refused', ready: 'Ready to send', sent: 'Sent', accepted: 'Customer agreed', refused: 'Customer said no', expired: 'Expired', stale: 'Prices changed since', replaced: 'Replaced' };
-export const HOW = { told: 'By phone or in person', whatsapp: 'WhatsApp', email: 'Email', signed: 'Signed quotation', po: 'Purchase order', link: 'Online link' };
-const SENT = ['whatsapp', 'email', 'link', 'print'], SENT_HOW = { ...HOW, print: 'Printed' };
+export const HOW = { told: 'By phone or in person', whatsapp: 'WhatsApp', email: 'Email', signed: 'Signed quotation', po: 'Purchase order', link: 'Online link', portal: 'Customer login' };
+const BY_STAFF = Object.keys(HOW).filter(k => !['link', 'portal'].includes(k)); // the others are written by the customer
+const SENT = ['whatsapp', 'email', 'link', 'print', 'portal'], SENT_HOW = { ...HOW, print: 'Printed' };
 
 const breaksOf = (db, i) => i.estimate_id ? JSON.parse(db.get('SELECT result FROM estimates WHERE id=?', i.estimate_id).result).breaks : undefined;
 const jobData = (db, s, o) => {
@@ -138,8 +140,21 @@ export function start(db, req, q) {
   return [];
 }
 
+// The customer answers alone, through the link or in their own login. Pressing twice does nothing the second time.
+export function answerQuote(db, req, q, how) {
+  const st = stateOf(db, req.s, q, req.today), name = str(req.body.name, t('Your name')), note = str(req.body.note, t('Note'), { required: false, max: 1000 });
+  if (st === 'accepted' || st === 'refused') return;
+  if (st !== 'ready' && st !== 'sent') throw new UserError(t('This quotation is no longer valid. Ask the press for a new one.'), 404);
+  const jobs = JSON.parse(q.data).jobs;
+  if (!q.sent_at) db.update('quotations', q.id, { sent_at: req.now, sent_how: how });
+  if (oneOf(req.body.answer, ['yes', 'no'], t('Your answer')) === 'no') return db.update('quotations', q.id, { refused_at: req.now, refused_why: [name, note].filter(Boolean).join(': '), refused_how: how });
+  accept(db, req.s, req.today, req.now, q, { jobs: jobs.length > 1 ? jobs.map(j => j.id).filter(id => req.body[`job_${id}`]) : undefined, name, how, note });
+}
+export const quoteAnswerForm = (q, st, name = '') => { const jobs = JSON.parse(q.data).jobs; return st === 'accepted' ? html`<p class="stamp ok">${t('Thank you. Your answer is saved.')} ${n(q.accepted_at)}</p>` : st === 'refused' ? html`<p class="stamp">${t('Thank you. Your answer is saved.')} ${n(q.refused_at)}</p>` : html`<section class="tools card"><h2>${t('Your answer')}</h2><form method="post">${field(t('Your name'), input('name', name, { required: true, autocomplete: 'name' }))}
+  ${jobs.length > 1 && html`<fieldset class="days"><legend>${t('Which jobs do you want?')}</legend>${jobs.map(j => html`<label><input type="checkbox" name="job_${j.id}" value="1" checked> ${j.title}</label>`)}</fieldset>`}${field(t('Note'), area('note'))}<button class="btn big" name="answer" value="yes">${t('I agree to this quotation')}</button> <button class="btn ghost" name="answer" value="no">${t('No, thank you')}</button></form></section>`; };
+
 // What the customer reads. Only the frozen copy is used, so it cannot show a cost or a newer price.
-const paper = (db, req, q, foot) => {
+export const quotePaper = (db, req, q, foot) => {
   const d = JSON.parse(q.data), many = d.jobs.length > 1, sum = d.jobs.reduce((a, j) => ({ sub: a.sub + j.t.sub, discount: a.discount + j.t.discount, vat: a.vat + j.t.vat, total: a.total + j.t.total }), { sub: 0, discount: 0, vat: 0, total: 0 }), customer = db.get('SELECT customer_id v FROM orders WHERE so_id=? LIMIT 1', q.so_id).v;
   return html`<article class="paper"><header><div><h2>${d.company.name}</h2><p>${d.company.address}</p><p>${n(d.company.phone ?? '')}</p>${d.company.tax_no && html`<p>${t('TRN:')} ${n(d.company.tax_no)}</p>`}</div>
     <div><h1>${t('Quotation')}</h1><p>${t('No.')}: ${n(quoteNo(q))}</p><p>${t('Date')}: ${n(q.at.slice(0, 10))}</p>${q.valid_until && html`<p>${t('Valid until')}: ${n(q.valid_until)}</p>`}${d.po && html`<p>${t('Customer PO')}: ${n(d.po)}</p>`}</div></header><i class="bar"></i>
@@ -198,12 +213,12 @@ export function quotationRoutes(app, db) {
   app.get('/orders/:id/quote', sees, (req, res) => {
     const o = visible(db, req), so = orderOf(db, req, o.so_id), q = o.quotation_id ? byId(db, o.quotation_id) : latestOf(db, so.id);
     if (q && covers(q, o.id) && (o.quotation_id || stateOf(db, req.s, q, req.today) !== 'stale')) return res.redirect(`/quotations/${q.id}/print`);
-    res.page(t('Quotation'), html`<div class="tools"><a class="btn" href="/orders/${o.id}">${t('Back')}</a></div><p class="stamp">${t('Draft. Prepare the quotation before you send it.')}</p>${paper(db, req, { so_id: so.id, no: t('Draft'), at: req.today, valid_until: '', data: JSON.stringify(dataOf(db, req, so, [o])) })}`, { print: true });
+    res.page(t('Quotation'), html`<div class="tools"><a class="btn" href="/orders/${o.id}">${t('Back')}</a></div><p class="stamp">${t('Draft. Prepare the quotation before you send it.')}</p>${quotePaper(db, req, { so_id: so.id, no: t('Draft'), at: req.today, valid_until: '', data: JSON.stringify(dataOf(db, req, so, [o])) })}`, { print: true });
   });
   const agreedText = q => html`<p class="stamp ok">${t('Agreed by {0}', q.accepted_name)} · ${t(HOW[q.accepted_how])} · ${n(q.accepted_at)}</p>`;
   app.get('/quotations/:id/print', sees, (req, res) => {
     const { q } = find(req), st = stateOf(db, req.s, q, req.today), no = ['waiting', 'denied', 'stale', 'replaced', 'expired'].includes(st);
-    res.page(`${t('Quotation')} ${quoteNo(q)}`, html`<div class="tools"><button class="btn" data-print>${t('Print or save PDF')}</button> <a href="/quotations/${q.id}">${t('Back')}</a></div>${no && html`<p class="stamp">${t('Do not send this to the customer')}: ${t(STATES[st])}</p>`}${paper(db, req, q, st === 'accepted' && agreedText(q))}`, { print: true });
+    res.page(`${t('Quotation')} ${quoteNo(q)}`, html`<div class="tools"><button class="btn" data-print>${t('Print or save PDF')}</button> <a href="/quotations/${q.id}">${t('Back')}</a></div>${no && html`<p class="stamp">${t('Do not send this to the customer')}: ${t(STATES[st])}</p>`}${quotePaper(db, req, q, st === 'accepted' && agreedText(q))}`, { print: true });
   });
   const lines = d => new Map(d.jobs.flatMap(j => [...j.items.map((i, k) => [`${j.title}: ${i.description}#${j.items.slice(0, k).filter(x => x.description === i.description).length}`, i]), ...j.discount ? [[`${j.title}: ${t('Discount')}#0`, { qty: 1, price: -j.discount }]] : []]));
   app.get('/quotations/:id', sees, (req, res) => {
@@ -216,10 +231,10 @@ export function quotationRoutes(app, db) {
       ${st === 'stale' && box(t('Prices changed since'), t('The jobs are not the same as in this quotation any more.'), again(t('Prepare quotation again')))}${st === 'expired' && box(t('Expired'), t('The prices are too old to accept.'), again(t('Prepare quotation again')))}
       ${st === 'replaced' && html`<p class="card late">${t('A newer version replaced this one.')} <a href="/quotations/${versions[0].id}">${n(quoteNo(versions[0]))}</a></p>`}
       ${st === 'refused' && box(`${t('Customer said no')} · ${q.refused_at}`, q.refused_why, openJobs(db, so.id).length > 0 && again(t('Prepare quotation again')))}
-      ${st === 'ready' && isOffice && box(t('Next step'), t('How did you send it to the customer?'), html`${print}${SENT.map(k => post(`${go}/sent`, t(SENT_HOW[k]), { cls: 'btn', fields: { how: k } }))}`)}
+      ${st === 'ready' && isOffice && box(t('Next step'), t('How did you send it to the customer?'), html`${print}${post(`/send/quote/${q.id}`, t('Send it now'), { cls: 'btn big' })}<details class="quick"><summary>${t('I have already sent it')}</summary>${SENT.filter(k => k !== 'portal' || portalUsers(db, so.customer_id, true).length).map(k => post(`${go}/sent`, k === 'portal' ? t('Show it in the customer login') : t(SENT_HOW[k]), { cls: 'btn ghost', fields: { how: k } }))}</details>`)}
       ${st === 'accepted' && html`${agreedText(q)}${q.accepted_note && html`<p class="pre card">${q.accepted_note}</p>`}${wait.length > 0 && box(t('Next step'), holds.length ? t('The job cannot start yet.') : t('The customer agreed. The job can start.'), isOffice && (!holds.length || (holds.every(h => h.kind === 'credit') && ruleOf(req.s, 'credit').on && !live.some(x => x.kind === 'credit' && x.status === 'open'))) && post(`${go}/start`, holds.length ? t('Ask for approval') : t('Start the job'), { cls: 'btn big' }))}${holds.map(h => html`<p class="card late">${h.text}</p>`)}`}
       ${live.length > 0 && html`<section><h2>${t('Approvals')}</h2>${live.map(x => approvalCard(req, db, x))}</section>`}
-      ${['ready', 'sent'].includes(st) && html`<section class="card" id="answer"><h2>${t('What did the customer say?')}</h2>${isOffice && html`<form method="post" action="${go}/accept"><div class="grid">${field(t('Who agreed'), input('name', '', { required: true, placeholder: d.customer.name }))}${field(t('How'), select('how', options(HOW).filter(([k]) => k !== 'link')))}${field(t('Customer PO'), input('po', so.po, { dir: 'ltr' }), t('if any'))}${field(t('Note'), input('note'))}</div>
+      ${['ready', 'sent'].includes(st) && html`<section class="card" id="answer"><h2>${t('What did the customer say?')}</h2>${isOffice && html`<form method="post" action="${go}/accept"><div class="grid">${field(t('Who agreed'), input('name', '', { required: true, placeholder: d.customer.name }))}${field(t('How'), select('how', options(HOW).filter(([k]) => BY_STAFF.includes(k))))}${field(t('Customer PO'), input('po', so.po, { dir: 'ltr' }), t('if any'))}${field(t('Note'), input('note'))}</div>
           ${d.jobs.length > 1 && html`<fieldset class="days"><legend>${t('Which jobs do they want?')}</legend>${d.jobs.map(j => html`<label><input type="checkbox" name="job_${j.id}" value="1" checked> ${j.title}</label>`)}</fieldset>`}<button class="btn big">${t('Customer agreed, start the job')}</button></form>
         <details><summary>${t('The customer said no')}</summary><form method="post" action="${go}/refuse" class="row">${field(t('Why?'), input('why', '', { required: true, placeholder: t('Example: Too expensive') }))}<button class="btn ghost">${t('Save')}</button></form></details>`}</section>
         ${isOffice && html`<section class="card"><h2>${t('Online link')}</h2><p class="sub">${t('Anyone with this link can read the quotation and answer it. It works only while this version is valid, and only if the customer can reach this system over the internet.')}</p>${q.token ? html`${input('link', `${req.protocol}://${req.get('host')}/q/${q.token}`, { readonly: true, dir: 'ltr', 'aria-label': t('Online link'), 'data-copy': true })}<p class="actions">${post(`${go}/link`, t('Make a new link'), { cls: 'btn ghost' })}${post(`${go}/link`, t('Switch the link off'), { cls: 'link danger', fields: { off: 1 } })}</p>` : post(`${go}/link`, t('Make a link'), { cls: 'btn ghost' })}</section>`}`}
@@ -236,7 +251,7 @@ export function quotationRoutes(app, db) {
   act('link', (req, q) => { must(req, q, 'ready', 'sent'); db.update('quotations', q.id, { token: req.body.off ? null : randomBytes(32).toString('base64url') }); });
   act('accept', (req, q, so) => {
     const jobs = JSON.parse(q.data).jobs, po = str(req.body.po, t('Customer PO'), { required: false, max: 80 });
-    accept(db, req.s, req.today, req.now, q, { jobs: jobs.length > 1 ? jobs.map(j => j.id).filter(id => req.body[`job_${id}`]) : undefined, name: str(req.body.name, t('Who agreed')), how: oneOf(req.body.how, Object.keys(HOW).filter(k => k !== 'link'), t('How')), note: str(req.body.note, t('Note'), { required: false, max: 1000 }), by: req.user.id });
+    accept(db, req.s, req.today, req.now, q, { jobs: jobs.length > 1 ? jobs.map(j => j.id).filter(id => req.body[`job_${id}`]) : undefined, name: str(req.body.name, t('Who agreed')), how: oneOf(req.body.how, BY_STAFF, t('How')), note: str(req.body.note, t('Note'), { required: false, max: 1000 }), by: req.user.id });
     if (po) db.update('sales_orders', so.id, { po });
     start(db, req, byId(db, q.id));
   });
@@ -248,23 +263,13 @@ export function quotationRoutes(app, db) {
 export function publicQuoteRoutes(app, db) {
   const find = req => db.get('SELECT * FROM quotations WHERE token=?', String(req.params.token)) ?? (() => { throw new UserError(t('This link does not work any more. Ask the press for a new one.'), 404); })();
   app.get('/q/:token', (req, res) => {
-    const q = find(req), st = stateOf(db, req.s, q, req.today), jobs = JSON.parse(q.data).jobs;
+    const q = find(req), st = stateOf(db, req.s, q, req.today);
     if (!['ready', 'sent', 'accepted', 'refused'].includes(st)) throw new UserError(t('This quotation is no longer valid. Ask the press for a new one.'), 404);
-    res.page(`${t('Quotation')} ${quoteNo(q)}`, html`<div class="tools"><button class="btn" data-print>${t('Print or save PDF')}</button></div>${paper(db, req, q)}
-      ${st === 'accepted' ? html`<p class="stamp ok">${t('Thank you. Your answer is saved.')} ${n(q.accepted_at)}</p>` : st === 'refused' ? html`<p class="stamp">${t('Thank you. Your answer is saved.')} ${n(q.refused_at)}</p>` : html`<section class="tools card"><h2>${t('Your answer')}</h2><form method="post">${field(t('Your name'), input('name', '', { required: true, autocomplete: 'name' }))}
-        ${jobs.length > 1 && html`<fieldset class="days"><legend>${t('Which jobs do you want?')}</legend>${jobs.map(j => html`<label><input type="checkbox" name="job_${j.id}" value="1" checked> ${j.title}</label>`)}</fieldset>`}${field(t('Note'), area('note'))}<button class="btn big" name="answer" value="yes">${t('I agree to this quotation')}</button> <button class="btn ghost" name="answer" value="no">${t('No, thank you')}</button></form></section>`}`, { print: true });
+    res.page(`${t('Quotation')} ${quoteNo(q)}`, html`<div class="tools"><button class="btn" data-print>${t('Print or save PDF')}</button></div>${quotePaper(db, req, q)}${quoteAnswerForm(q, st)}`, { print: true });
   });
   app.post('/q/:token', (req, res) => {
     const token = find(req).token;
-    db.tx(() => {
-      const q = find(req), st = stateOf(db, req.s, q, req.today), name = str(req.body.name, t('Your name')), note = str(req.body.note, t('Note'), { required: false, max: 1000 });
-      if (st === 'accepted' || st === 'refused') return; // pressed twice
-      if (st !== 'ready' && st !== 'sent') throw new UserError(t('This quotation is no longer valid. Ask the press for a new one.'), 404);
-      const jobs = JSON.parse(q.data).jobs, seen = q.sent_at ? {} : { sent_at: req.now, sent_how: 'link' };
-      if (Object.keys(seen).length) db.update('quotations', q.id, seen);
-      if (oneOf(req.body.answer, ['yes', 'no'], t('Your answer')) === 'no') return db.update('quotations', q.id, { refused_at: req.now, refused_why: [name, note].filter(Boolean).join(': ') });
-      accept(db, req.s, req.today, req.now, q, { jobs: jobs.length > 1 ? jobs.map(j => j.id).filter(id => req.body[`job_${id}`]) : undefined, name, how: 'link', note });
-    });
+    db.tx(() => answerQuote(db, req, find(req), 'link'));
     res.redirect(`/q/${token}`);
   });
 }

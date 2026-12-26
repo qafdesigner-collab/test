@@ -35,13 +35,18 @@ import { DOC_KINDS, ALLOWANCES, PERSONAL } from '../src/staff.js';
 import { OT, REQ_STATUS, DAY_STATUS } from '../src/attendance.js';
 import { BASIS, WAITS } from '../src/commission.js';
 import { RUN, LINE, RULE } from '../src/payroll.js';
+import { NOTICES, NOTE, WISH_WORDS } from '../src/notices.js';
+import { MESSAGES, OUTBOX, KIND_LABELS } from '../src/messages.js';
+import { REPORT_WORDS } from '../src/reports.js';
+import { PORTAL_WORDS } from '../src/portal.js';
+import { AREAS } from '../src/api.js';
 
 test('every visible string has an Arabic translation', () => {
   const root = new URL('..', import.meta.url), keys = [];
   for (const f of ['public/calc.js', 'public/app.js', ...readdirSync(new URL('src', root)).map(f => `src/${f}`)])
     for (const m of readFileSync(new URL(f, root), 'utf8').matchAll(/(?<![\w.])t\('((?:[^'\\]|\\.)*)'/g)) keys.push(m[1].replace(/\\'/g, "'"));
-  for (const m of [STATUS, ROLES, MOVES, EMIRATES, REASONS, CAPS, MACHINE_STATUS, CUSTOMER_TYPES, FORMS, GRAINS, UNITS, PART_KINDS, LEVELS, OPTIONAL, GRAIN_RULES, CHECKS, EVENTS, TOOLS, REUSE, CONDITION, ASK_KINDS, LIMITS, ASKS, OUTCOME, STATES, HOW, LEAD_STAGES, ACTIVITIES, COPY_NOTES, ART, ART_HOW, ART_CHECKS, STEP, EVENT, STEP_KINDS, USES, STOPS, PO, OUT, PER, TRIP, CLAIMS, ANSWERS, SHAPE, PAID, ACCOUNT_KINDS, ENTRY_FROM, ENTRY, PARTS, WHY_OPEN, DOC_KINDS, ALLOWANCES, PERSONAL, OT, REQ_STATUS, DAY_STATUS, BASIS, WAITS, RUN, LINE, RULE]) keys.push(...Object.values(m));
-  keys.push(...METHODS, ...ACCOUNTS_8.map(a => a[1]), ...BUCKETS, ...PRODUCTS, ...DIE_KINDS, ...DAYS, 'Annual leave', 'Sick leave', 'Unpaid leave', 'Leave not taken', 'Salary with allowances', 'Scan, photo or PDF', 'Advances to staff', 'Salaries to pay', 'Yes', 'No', 'Customers', 'Suppliers', 'Owes you', 'You owe', 'Logo', 'Mockup', 'Die line file', 'Photo, scan or PDF', 'Photo', 'Printed', ...SOURCES, ...SEEDED, ...TEMPLATE_WORDS, ...FLOW_WORDS, ...DEFECTS, 'sheets', 'm', 'Artwork for printing', 'Working file or file from the customer', 'Reserved', 'Released', 'Main store', ...NAV_LABELS, ...TILES.map(x => x[1]), ...MACHINE_KINDS, ...MATERIAL_KINDS, ...Object.values(BASES).map(b => b[0]));
+  for (const m of [STATUS, ROLES, MOVES, EMIRATES, REASONS, CAPS, MACHINE_STATUS, CUSTOMER_TYPES, FORMS, GRAINS, UNITS, PART_KINDS, LEVELS, OPTIONAL, GRAIN_RULES, CHECKS, EVENTS, TOOLS, REUSE, CONDITION, ASK_KINDS, LIMITS, ASKS, OUTCOME, STATES, HOW, LEAD_STAGES, ACTIVITIES, COPY_NOTES, ART, ART_HOW, ART_CHECKS, STEP, EVENT, STEP_KINDS, USES, STOPS, PO, OUT, PER, TRIP, CLAIMS, ANSWERS, SHAPE, PAID, ACCOUNT_KINDS, ENTRY_FROM, ENTRY, PARTS, WHY_OPEN, DOC_KINDS, ALLOWANCES, PERSONAL, OT, REQ_STATUS, DAY_STATUS, BASIS, WAITS, RUN, LINE, RULE, NOTICES, NOTE, OUTBOX, AREAS]) keys.push(...Object.values(m));
+  keys.push(...WISH_WORDS, ...KIND_LABELS, ...REPORT_WORDS, ...PORTAL_WORDS, ...Object.values(MESSAGES).map(m => m[0]), ...METHODS, ...ACCOUNTS_8.map(a => a[1]), ...BUCKETS, ...PRODUCTS, ...DIE_KINDS, ...DAYS, 'Annual leave', 'Sick leave', 'Unpaid leave', 'Leave not taken', 'Salary with allowances', 'Scan, photo or PDF', 'Advances to staff', 'Salaries to pay', 'Yes', 'No', 'Customers', 'Suppliers', 'Owes you', 'You owe', 'Logo', 'Mockup', 'Die line file', 'Photo, scan or PDF', 'Photo', 'Printed', ...SOURCES, ...SEEDED, ...TEMPLATE_WORDS, ...FLOW_WORDS, ...DEFECTS, 'sheets', 'm', 'Artwork for printing', 'Working file or file from the customer', 'Reserved', 'Released', 'Main store', ...NAV_LABELS, ...TILES.map(x => x[1]), ...MACHINE_KINDS, ...MATERIAL_KINDS, ...Object.values(BASES).map(b => b[0]));
   for (const m of Object.values(MASTERS)) keys.push(m.title, ...m.add ? [m.add] : [], ...m.fields.flatMap(x => [x.label, x.unit, x.hint, x.placeholder]).filter(Boolean));
   for (const f of [MARGIN, ...Object.values(TYPES).flatMap(x => [x, ...x.fields])]) keys.push(f.label, ...f.unit && f.unit !== '%' ? [f.unit] : []);
   const left = [...new Set(keys)].filter(k => !hasArabic(k));

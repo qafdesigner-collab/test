@@ -8,7 +8,7 @@ import { POSTS, postRow, postMissing } from './ledger.js';
 export const changes = new AsyncLocalStorage();
 // Salaries and personal data of staff: the change log says that they changed and by whom, never what they were.
 export const PRIVATE = ['employees', 'employee_docs', 'pay_rates', 'pay_items', 'payruns', 'paylines', 'wage_pays', 'advances', 'commission_statements', 'requests', 'leave_adjust'];
-const HIDDEN = ['pass', 'token_hash', 'token'], UNLOGGED = ['sessions', 'audit', 'journals', 'journal_lines'];
+const HIDDEN = ['pass', 'token_hash', 'token'], UNLOGGED = ['sessions', 'audit', 'journals', 'journal_lines', 'notices'];
 
 // All money columns are integers in 1/1000 of the currency unit, so 3-decimal currencies (KWD) work.
 export const SCHEMA = `

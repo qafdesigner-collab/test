@@ -3,15 +3,16 @@ import { UserError, html, str, num, date, oneOf, toMills, can, jobScope } from '
 import { need } from './auth.js';
 import { options, field, input, numInput, select, area, table, post, cash, badge, n, orderNo, tabs } from './layout.js';
 import { filesOf, fileCard, uploadForm } from './files.js';
+import { visible } from './jobs.js';
 
 export const LEAD_STAGES = { new: 'New', contacted: 'Contacted', pricing: 'Waiting for a price', quoted: 'Quoted', won: 'Won', lost: 'Lost' };
 export const ACTIVITIES = { call: 'Call', visit: 'Visit', message: 'Message', meeting: 'Meeting', task: 'Task' };
-export const SOURCES = ['Existing customer', 'Recommendation', 'Phone or walk-in', 'Website', 'Social media', 'Salesman', 'Other'];
+export const SOURCES = ['Existing customer', 'Recommendation', 'Phone or walk-in', 'Website', 'Social media', 'Salesman', 'Customer login', 'Other'];
 
 // People who see every job see every lead of their branch. The others see the leads given to them or made by them.
 export const leadScope = (u, a = 'l') => (can(u, 'alljobs') ? '' : ` AND (${a}.salesman_id=${Number(u.id)} OR ${a}.user_id=${Number(u.id)})`) + (u.branch_id ? ` AND (${a}.branch_id IS NULL OR ${a}.branch_id=${Number(u.branch_id)})` : '');
 export const leadOf = (db, req, id) => db.get(`SELECT l.*, u.name salesman FROM leads l LEFT JOIN users u ON u.id=l.salesman_id WHERE l.id=? ${leadScope(req.user)}`, Number(id)) ?? (() => { throw new UserError(t('Record not found'), 404); })();
-const mayCustomer = (db, u, id) => Boolean(db.get(`SELECT 1 FROM parties WHERE id=? AND kind='customer' ${can(u, 'customers') ? '' : `AND salesman_id=${Number(u.id)}`}`, Number(id)));
+export const mayCustomer = (db, u, id) => Boolean(db.get(`SELECT 1 FROM parties WHERE id=? AND kind='customer' ${can(u, 'customers') ? '' : `AND salesman_id=${Number(u.id)}`}`, Number(id)));
 const reach = (db, req, a) => a.lead_id ? leadOf(db, req, a.lead_id) : mayCustomer(db, req.user, a.party_id) || (() => { throw new UserError(t('Record not found'), 404); })();
 export const activityOf = (db, req, id) => {
   if (!can(req.user, 'crm')) throw new UserError(t('You do not have permission for this page'), 403);
@@ -56,6 +57,8 @@ export function crmRoutes(app, db) {
       ...old?.so_id ? {} : { customer_id: c?.id ?? null }, ...can(u, 'alljobs') ? { salesman_id: s?.id ?? (old ? null : c?.salesman_id ?? null) } : old ? {} : { salesman_id: u.role === 'sales' ? u.id : null } };
   };
 
+  // The customer asked for an old job again. Whoever may make orders copies it with one press.
+  const again = (req, l) => { let o; try { o = visible(db, req, l.order_id); } catch (e) { if (!(e instanceof UserError)) throw e; } if (!o) return html`<p>${n(orderNo(l.order_id))}</p>`; return html`<p><a href="/orders/${o.id}">${n(orderNo(o.id))} ${o.title}</a></p>${!l.so_id && can(req.user, 'orders') && can(req.user, 'prices') && post(`/sales-orders/${o.so_id}/repeat`, t('Copy it into a new order'), { cls: 'btn', fields: { job: o.id, lead: l.id }, confirm: t('Copy this job into a new order, with today’s prices?') })}`; };
   app.get('/leads', gate, (req, res) => {
     const all = db.all(`SELECT l.*, u.name salesman, (SELECT MIN(due) FROM activities WHERE lead_id=l.id AND done_at IS NULL) next FROM leads l LEFT JOIN users u ON u.id=l.salesman_id WHERE 1 ${leadScope(req.user)} ORDER BY l.id DESC LIMIT 1000`), open = Object.keys(LEAD_STAGES).slice(0, 4), done = all.filter(l => !open.includes(l.stage)).slice(0, 50);
     const late = l => !l.next || l.next < req.today, sum = l => l.reduce((a, x) => a + x.value, 0);
@@ -67,12 +70,14 @@ export function crmRoutes(app, db) {
   app.post('/leads', gate, (req, res) => { res.redirect(`/leads/${db.insert('leads', { ...read(req), branch_id: req.user.branch_id, user_id: req.user.id, created: req.today })}`); });
   app.get('/leads/:id', gate, (req, res) => {
     const l = leadOf(db, req, req.params.id), go = `/leads/${l.id}`, keys = Object.keys(LEAD_STAGES), at = keys.indexOf(l.stage), office = can(req.user, 'orders'), open = !['won', 'lost'].includes(l.stage), stage = (s, label, cls = 'btn big') => post(`${go}/stage`, label, { cls, fields: { stage: s } });
+    const files = filesOf(db, 'request', l.id);
     const say = { new: [t('Have you talked to them?'), stage('contacted', t('Yes, contacted'))], contacted: [t('Do they want a price?'), !office && stage('pricing', t('Ask the office for a price'))], pricing: [t('The price is not made yet.')], quoted: [t('The price was made. The lead is won when the customer agrees.')] }[l.stage];
     res.page(l.title, html`<div class="head"><div><h1>${l.title}</h1><p class="sub">${l.customer_id && can(req.user, 'customers') ? html`<a href="/customers/${l.customer_id}">${l.name}</a>` : l.name} ${l.person && `· ${l.person}`} · ${l.phone ? html`<a href="tel:${l.phone.replace(/[^\d+]/g, '')}">${n(l.phone)}</a>` : ''} ${l.salesman && html`· ${t('Salesman')}: ${l.salesman}`}</p></div><div class="actions">${l.value > 0 && html`<b>${cash(req, l.value)}</b>`}${l.so_id && html`<a class="btn ghost" href="/sales-orders/${l.so_id}">${t('Open the order')}</a>`}</div></div>
       <ol class="line">${keys.slice(0, 5).map((s, i) => html`<li class="${l.stage !== 'lost' && i <= at ? 'done' : ''} ${i === at ? 'now' : ''}"><b>${t(LEAD_STAGES[s])}</b></li>`)}</ol>
       ${say && html`<section class="next"><div><small>${t('Next step')}</small><h2>${say[0]}</h2></div><div class="actions">${say[1]}${office && !l.so_id && html`<a class="btn ${l.stage === 'new' ? 'ghost' : 'big'}" href="/orders/new?lead=${l.id}">${t('Make a quotation')}</a>`}${l.so_id && html`<a class="btn big" href="/sales-orders/${l.so_id}">${t('Open the order')}</a>`}</div></section>`}
       ${l.stage === 'lost' && html`<section class="next"><div><small>${t('Lost')}</small><h2>${l.lost_why}</h2></div>${stage('contacted', t('Open it again'), 'btn ghost')}</section>`}
-      ${tabs([['talk', t('Follow-ups')], ['details', t('Details')]])}${l.notes && html`<p class="card pre">${l.notes}</p>`}
+      ${tabs([['talk', t('Follow-ups')], ['details', t('Details')]])}${l.notes && html`<p class="card pre">${l.notes}</p>`}${l.order_id && html`<section class="card"><h2>${t('The same as before')}</h2>${again(req, l)}</section>`}
+      ${(files.length > 0 || l.source === 'Customer login') && html`<section class="card"><h2>${t('Files from the customer')}</h2>${files.length ? html`<div class="gallery">${files.map(f => fileCard(req, f))}</div>` : html`<p class="empty">${t('No files were added')}</p>`}</section>`}
       <div data-tab="talk">${crmPanel(db, req, { lead_id: l.id })}</div>${form(req, l, go)}
       ${open && html`<details class="card"><summary>${t('We lost it')}</summary><form method="post" action="${go}/stage" class="row"><input type="hidden" name="stage" value="lost">${field(t('Why?'), input('why', '', { required: true, placeholder: t('Example: Too expensive') }))}<button class="btn ghost">${t('Save')}</button></form></details>`}`);
   });
@@ -125,6 +130,6 @@ export function crmRoutes(app, db) {
     const p = db.get("SELECT * FROM parties WHERE id=? AND kind='customer' AND salesman_id=?", req.params.id, req.user.id); if (!p) throw new UserError(t('Record not found'), 404);
     const jobs = db.all(`SELECT * FROM orders o WHERE customer_id=? ${jobScope(req.user)} ORDER BY id DESC LIMIT 30`, p.id), people = db.all('SELECT * FROM contacts WHERE party_id=? ORDER BY name', p.id);
     res.page(p.name, html`<h1>${p.name}</h1><p class="sub">${n(p.phone)} ${p.address} ${p.city}</p>${people.length > 0 && html`<ul class="list card">${people.map(c => html`<li><b>${c.name}</b> <span>${c.job} ${n(c.phone)}</span></li>`)}</ul>`}
-      ${crmPanel(db, req, { party_id: p.id })}<section class="card"><h2>${t('Recent orders')}</h2>${table([t('No.'), t('Job'), t('Status'), t('Due')], jobs.map(o => html`<tr><td>${n(orderNo(o.id))}</td><td><a href="/orders/${o.id}">${o.title}</a></td><td>${badge(o.status)}</td><td>${n(o.due)}</td></tr>`), t('No jobs'))}</section>`);
+      <p><a class="btn ghost" href="/inbox/${p.id}">${t('Messages')}</a></p>${crmPanel(db, req, { party_id: p.id })}<section class="card"><h2>${t('Recent orders')}</h2>${table([t('No.'), t('Job'), t('Status'), t('Due')], jobs.map(o => html`<tr><td>${n(orderNo(o.id))}</td><td><a href="/orders/${o.id}">${o.title}</a></td><td>${badge(o.status)}</td><td>${n(o.due)}</td></tr>`), t('No jobs'))}</section>`);
   });
 }

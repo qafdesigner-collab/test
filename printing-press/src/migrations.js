@@ -394,4 +394,50 @@ export const MIGRATIONS = [
   -- The percentages and targets used so far go on as rules from this month. Older invoices keep the commission written on them.
   INSERT INTO commission_rules(user_id, starts, basis, rate, note, at) SELECT id, strftime('%Y-%m-01','now'), 'invoiced', commission, 'Taken over from the user list', strftime('%Y-%m-%d %H:%M','now') FROM users WHERE role='sales' AND commission>0;
   INSERT INTO targets(user_id, starts, month) SELECT id, strftime('%Y-%m-01','now'), target FROM users WHERE role='sales' AND target>0;`,
+  // 9 -> 10: what customers do in their own login, alerts, messages to customers, keys for other programs, saved reports.
+  `ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT '';
+  ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT 'en';
+  -- Only for customer logins: may this person see quotations, invoices and the statement? Off for every login that already exists.
+  ALTER TABLE users ADD COLUMN money INTEGER NOT NULL DEFAULT 0;
+  -- Kinds of alerts this person does not want, and kinds they also want by email, separated by spaces.
+  ALTER TABLE users ADD COLUMN mutes TEXT NOT NULL DEFAULT '';
+  ALTER TABLE users ADD COLUMN mails TEXT NOT NULL DEFAULT '';
+  -- The customer agreed to get automatic messages this way.
+  ALTER TABLE parties ADD COLUMN msg_email INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE parties ADD COLUMN msg_whatsapp INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE parties ADD COLUMN lang TEXT NOT NULL DEFAULT 'en';
+  ALTER TABLE quotations ADD COLUMN refused_how TEXT NOT NULL DEFAULT '';
+  ALTER TABLE leads ADD COLUMN order_id INTEGER REFERENCES orders(id); -- the job the customer wants again
+  ALTER TABLE leads ADD COLUMN at TEXT;
+  ALTER TABLE leads ADD COLUMN key TEXT;
+  CREATE UNIQUE INDEX i_lead_key ON leads(key);
+  CREATE INDEX i_leads_customer ON leads(customer_id);
+  ALTER TABLE files ADD COLUMN lead_id INTEGER REFERENCES leads(id);
+  ALTER TABLE complaints ADD COLUMN key TEXT;
+  CREATE UNIQUE INDEX i_complaint_key ON complaints(key);
+  CREATE TABLE messages(id INTEGER PRIMARY KEY, party_id INTEGER NOT NULL REFERENCES parties(id), from_customer INTEGER NOT NULL, text TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL, seen_at TEXT, key TEXT UNIQUE);
+  CREATE INDEX i_messages ON messages(party_id);
+  -- state: 1 when the alert follows from how things are now. Once that is no longer so, "over" is set, and the same thing can be reported again later.
+  CREATE TABLE notices(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), kind TEXT NOT NULL, key TEXT NOT NULL, info TEXT NOT NULL, link TEXT NOT NULL, state INTEGER NOT NULL, over INTEGER NOT NULL DEFAULT 0, at TEXT NOT NULL, seen_at TEXT);
+  CREATE UNIQUE INDEX i_notice_open ON notices(user_id, key) WHERE over=0;
+  CREATE INDEX i_notice_new ON notices(user_id) WHERE seen_at IS NULL AND over=0;
+  -- Everything sent, or waiting to be sent, outside the system. next_at is in milliseconds.
+  CREATE TABLE outbox(id INTEGER PRIMARY KEY, channel TEXT NOT NULL CHECK(channel IN ('email','whatsapp')), kind TEXT NOT NULL, ref INTEGER, party_id INTEGER REFERENCES parties(id), user_id INTEGER REFERENCES users(id), addr TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '', body TEXT NOT NULL, template TEXT NOT NULL DEFAULT '', auto INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','sending','sent','failed','unsure','cancelled','byhand')), tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', remote_id TEXT NOT NULL DEFAULT '', key TEXT UNIQUE, by_id INTEGER REFERENCES users(id), at TEXT NOT NULL, done_at TEXT);
+  CREATE INDEX i_outbox ON outbox(status, next_at);
+  CREATE INDEX i_outbox_party ON outbox(party_id);
+  CREATE TABLE api_keys(id INTEGER PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, areas TEXT NOT NULL, branch_id INTEGER REFERENCES branches(id), active INTEGER NOT NULL DEFAULT 1, used_at TEXT, user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  CREATE TABLE views(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), name TEXT NOT NULL, url TEXT NOT NULL);
+  CREATE INDEX i_views ON views(user_id);
+  CREATE INDEX i_order_dates ON orders(date);
+  CREATE INDEX i_step_dates ON step_events(date);
+  CREATE INDEX i_move_dates ON moves(date);
+  CREATE INDEX i_deliveries ON deliveries(customer_id, status);
+  CREATE INDEX i_lines_delivery ON delivery_lines(delivery_id);
+  CREATE INDEX i_designs_order ON order_designs(design_id);
+  CREATE INDEX i_credit_invoice ON credit_notes(invoice_id);
+  CREATE INDEX i_credit_customer ON credit_notes(customer_id);
+  CREATE INDEX i_journal_src ON journals(src, src_id);
+  CREATE INDEX i_complaints ON complaints(order_id);
+  CREATE INDEX i_party_kind ON parties(kind, name);`,
 ];

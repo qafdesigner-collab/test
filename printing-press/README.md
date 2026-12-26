@@ -22,6 +22,7 @@ To try it with invented data, run `npm run demo`. It uses its own folder, `data/
 | `DB_PATH` | Database file, default `data/press.db` |
 | `FILES_DIR` | Uploaded files, default `files` next to the database |
 | `SETUP_CODE` | Fixes the setup code instead of a random one per start |
+| `SMTP_…`, `MAIL_FROM`, `WHATSAPP_…` | Accounts for sending messages, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 | `TRUST_PROXY` | Set to `1` behind an HTTPS proxy. Needed for secure cookies and correct login throttling |
 
 ## Hosting
@@ -75,6 +76,14 @@ Details: [docs/WORKFLOWS_AND_PERMISSIONS.md](docs/WORKFLOWS_AND_PERMISSIONS.md).
 5. Settings, tab Stock: reserve materials when a job starts. **Approval rules**: which orders and stock corrections need a yes.
 
 Do not enter supplier invoices for goods or outside work again under Expenses; they are already in the supplier's account.
+
+## Customers online, alerts and reports
+
+- Customers with a login follow their jobs, answer quotations and artwork, ask for prices and write to you. Amounts show only when you allow it for that login.
+- The bell shows what needs you. Choose under **Alerts** what you want to see and what should also come by email.
+- **Send to the customer** works at once with your own WhatsApp. Sending by itself needs accounts on the server and is off until the admin switches it on.
+- **Dashboard** and **All reports** use the records of the system. Click a bar or a line to see what is behind it.
+- **Connections** gives another program a key to read lists. It can never change anything.
 
 ## Mockups, dies and planning
 

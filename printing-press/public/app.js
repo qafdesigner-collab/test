@@ -12,6 +12,27 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 document.querySelector('[data-print]')?.addEventListener('click', () => print());
 document.querySelector('[data-back]')?.addEventListener('click', e => { if (history.length > 1) { e.preventDefault(); history.back(); } });
 
+// Values of a chart, under the pointer or the focus.
+const marks = document.querySelectorAll('[data-tip]');
+if (marks.length) {
+  const tip = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'tip', hidden: true }));
+  const show = m => { tip.textContent = m.dataset.tip; tip.hidden = false; const r = m.getBoundingClientRect(), w = tip.offsetWidth; tip.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8))}px`; tip.style.top = `${Math.max(8, r.top - tip.offsetHeight - 6)}px`; };
+  const hide = () => { tip.hidden = true; };
+  for (const m of marks) { m.addEventListener('pointerenter', () => show(m)); m.addEventListener('pointerleave', hide); m.addEventListener('focus', () => show(m)); m.addEventListener('blur', hide); }
+  addEventListener('scroll', hide, { passive: true });
+}
+// A message that a person sends with their own WhatsApp or email program: the links carry the text as it is now.
+const letter = document.querySelector('[data-send]');
+if (letter) {
+  const { subject, body } = letter.elements, fresh = () => {
+    const wa = letter.querySelector('[data-to=wa]'), mail = letter.querySelector('[data-to=mail]');
+    if (wa) wa.href = `https://wa.me/${letter.dataset.wa}?text=${encodeURIComponent(body.value)}`;
+    if (mail) mail.href = `mailto:${letter.dataset.mail}?subject=${encodeURIComponent(subject.value)}&body=${encodeURIComponent(body.value)}`;
+  };
+  letter.addEventListener('input', fresh);
+  letter.querySelector('[data-copyfrom]').addEventListener('click', async e => { try { await navigator.clipboard.writeText(body.value); e.target.textContent = t('Copied'); } catch { body.select(); } });
+}
+
 const form = document.querySelector('[data-calc]');
 if (form) {
   const out = form.querySelector('#out'), dec = Number(form.dataset.dec), price = form.elements.price;

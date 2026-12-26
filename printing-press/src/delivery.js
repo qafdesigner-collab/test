@@ -55,8 +55,27 @@ export function handOver(db, req, d, name, note = '') {
 }
 const where = to => to.collect ? t('The customer collects it') : [to.label, to.address, to.city].filter(Boolean).join(', ');
 
+const whole = (v, l, o = {}) => { const x = num(v, l, { empty: 0, ...o }); if (!Number.isInteger(x)) throw new UserError(t('“{0}” must be a whole number', l)); return x; };
+// A complaint about delivered goods, written by the staff or by the customer.
+export function newClaim(db, req, o, kind) {
+  const b = req.body, c = countsOf(db, o).find(x => x.item.id === Number(b.item)), q = whole(b.qty, t('Pieces that came back')), got = c && (o.status === 'delivered' && !c.sent ? c.item.qty : c.delivered);
+  if (!c) throw new UserError(t('Record not found'), 404);
+  if (o.status !== 'delivered' && !got) throw new UserError(t('Nothing of this job was delivered yet'));
+  if (kind === 'return' && !q) throw new UserError(t('Enter “{0}”', t('Pieces that came back')));
+  if (q > got - c.back) throw new UserError(t('Only {0} delivered pieces can come back', Math.max(0, got - c.back)));
+  return db.insert('complaints', { order_id: o.id, item_id: c.item.id, kind, qty: kind === 'return' ? q : 0, reason: str(b.reason, t('What is wrong'), { max: 1000 }), key: str(b.key, 'key', { required: false, max: 60 }) || null, user_id: req.user.id, at: req.now });
+}
+// The printed delivery note.
+export function notePage(db, req, res, d, back) {
+  const s = req.s, pos = [...new Set(d.lines.map(l => db.get('SELECT po v FROM sales_orders WHERE id=?', l.so_id).v).filter(Boolean))];
+  res.page(dnNo(d.id), html`<div class="tools"><button class="btn" data-print>${t('Print')}</button> <a href="${back}">${t('Back')}</a></div><article class="paper"><header>${d.blind ? html`<div><h2>${d.customer}</h2></div>` : html`<div><h2>${s.name}</h2><p>${s.address}</p><p>${n(s.phone ?? '')}</p></div>`}<div><h1>${t('Delivery note')}</h1><p>${t('No.')}: ${n(dnNo(d.id))}</p><p>${t('Date')}: ${n(d.date)}</p>${pos.length > 0 && html`<p>${t('Customer PO')}: ${n(pos.join(', '))}</p>`}</div></header><i class="bar"></i>
+    <p class="to">${t('To:')} <b>${d.to.collect ? d.customer : d.to.label || d.customer}</b>${!d.to.collect && html`<br>${[d.to.address, d.to.city, d.to.person].filter(Boolean).join(', ')} ${n(d.to.phone ?? '')}`}</p>
+    <table><thead><tr>${[t('Item'), t('Order'), t('Quantity'), t('Boxes')].map(h => html`<th>${h}</th>`)}</tr></thead><tbody>${d.lines.map(l => html`<tr><td>${l.title}</td><td>${n(soNo(l.so_id))}</td><td>${n(l.qty)}</td><td>${l.boxes > 0 && n(l.boxes)}</td></tr>`)}</tbody></table>
+    <p>${t('Please check the goods when you receive them.')}</p><div class="signs"><div>${t('Delivered by')}</div><div>${t('Received by')}</div><div>${t('Date and time')}</div><div>${t('Signature and stamp')}</div></div></article>`, { print: true });
+}
+
 export function deliveryRoutes(app, db) {
-  const gate = need('deliver'), whole = (v, l, o = {}) => { const x = num(v, l, { empty: 0, ...o }); if (!Number.isInteger(x)) throw new UserError(t('“{0}” must be a whole number', l)); return x; };
+  const gate = need('deliver');
   const find = req => deliveryOf(db, req, req.params.id), stamp = d => html`<span class="badge d-${d.status}">${t(TRIP[d.status])}</span>`, driver = u => u.role === 'driver';
 
   app.get('/deliveries', gate, (req, res) => {
@@ -143,13 +162,7 @@ export function deliveryRoutes(app, db) {
     db.update('deliveries', d.id, { status: 'out', got_at: null, got_name: '', got_note: '' });
     for (const id of new Set(d.lines.map(l => l.order_id))) if (db.get('SELECT status v FROM orders WHERE id=?', id).v === 'delivered') setStatus(db, req, id, 'ready');
   }, need('orders'));
-  app.get('/deliveries/:id/print', gate, (req, res) => {
-    const d = find(req), s = req.s, pos = [...new Set(d.lines.map(l => db.get('SELECT po v FROM sales_orders WHERE id=?', l.so_id).v).filter(Boolean))];
-    res.page(dnNo(d.id), html`<div class="tools"><button class="btn" data-print>${t('Print')}</button> <a href="/deliveries/${d.id}">${t('Back')}</a></div><article class="paper"><header>${d.blind ? html`<div><h2>${d.customer}</h2></div>` : html`<div><h2>${s.name}</h2><p>${s.address}</p><p>${n(s.phone ?? '')}</p></div>`}<div><h1>${t('Delivery note')}</h1><p>${t('No.')}: ${n(dnNo(d.id))}</p><p>${t('Date')}: ${n(d.date)}</p>${pos.length > 0 && html`<p>${t('Customer PO')}: ${n(pos.join(', '))}</p>`}</div></header><i class="bar"></i>
-      <p class="to">${t('To:')} <b>${d.to.collect ? d.customer : d.to.label || d.customer}</b>${!d.to.collect && html`<br>${[d.to.address, d.to.city, d.to.person].filter(Boolean).join(', ')} ${n(d.to.phone ?? '')}`}</p>
-      <table><thead><tr>${[t('Item'), t('Order'), t('Quantity'), t('Boxes')].map(h => html`<th>${h}</th>`)}</tr></thead><tbody>${d.lines.map(l => html`<tr><td>${l.title}</td><td>${n(soNo(l.so_id))}</td><td>${n(l.qty)}</td><td>${l.boxes > 0 && n(l.boxes)}</td></tr>`)}</tbody></table>
-      <p>${t('Please check the goods when you receive them.')}</p><div class="signs"><div>${t('Delivered by')}</div><div>${t('Received by')}</div><div>${t('Date and time')}</div><div>${t('Signature and stamp')}</div></div></article>`, { print: true });
-  });
+  app.get('/deliveries/:id/print', gate, (req, res) => { const d = find(req); notePage(db, req, res, d, `/deliveries/${d.id}`); });
 
   // ---- packing ----
   const packer = need('deliver', 'stage');
@@ -180,12 +193,7 @@ export function deliveryRoutes(app, db) {
   });
   app.post('/orders/:id/complaints', teller, (req, res) => {
     const id = db.tx(() => {
-      const b = req.body, o = visible(db, req), c = countsOf(db, o).find(x => x.item.id === Number(b.item)), kind = oneOf(b.kind, Object.keys(CLAIMS), t('Type')), q = whole(b.qty, t('Pieces that came back')), got = c && (o.status === 'delivered' && !c.sent ? c.item.qty : c.delivered);
-      if (!c) throw new UserError(t('Record not found'), 404);
-      if (o.status !== 'delivered' && !got) throw new UserError(t('Nothing of this job was delivered yet'));
-      if (kind === 'return' && !q) throw new UserError(t('Enter “{0}”', t('Pieces that came back')));
-      if (q > got - c.back) throw new UserError(t('Only {0} delivered pieces can come back', Math.max(0, got - c.back)));
-      return db.insert('complaints', { order_id: o.id, item_id: c.item.id, kind, qty: kind === 'return' ? q : 0, reason: str(b.reason, t('What is wrong'), { max: 1000 }), user_id: req.user.id, at: req.now });
+      const o = visible(db, req); return newClaim(db, req, o, oneOf(req.body.kind, Object.keys(CLAIMS), t('Type')));
     });
     res.redirect(`/complaints/${id}`);
   });

@@ -178,8 +178,8 @@ test('the online artwork link: one file, one answer, and nothing else', async ()
   const id = await started('Link'); await who.des.ok(`/upload/artwork/${id}`, file()); await who.des.ok(`/upload/source/${id}`, file('logo.ai', Buffer.from('%!PS secret')));
   const a = art(id); await who.desk.ok(`/artworks/${a.id}/link`, x); const url = `/a/${art(id).token}`; assert.equal(art(id).token.length, 43);
   const page = (await who.guest.ok(url)).text; assert.ok(!/logo\.ai|cost|D-0|designer/i.test(page)); assert.equal((await who.guest.ok(`${url}/file`)).type, 'image/png');
-  await who.guest.no(302, `/files/${a.file_id}`); await who.cust.no(404, `/files/${a.file_id}`); // only through the link
-  assert.match((await who.cust.ok('/portal')).text, new RegExp(url)); assert.ok(!(await who.other.ok('/portal')).text.includes(url));
+  await who.guest.no(302, `/files/${a.file_id}`); await who.cust.ok(`/files/${a.file_id}`); await who.other.no(404, `/files/${a.file_id}`); // the customer it was sent to, nobody else
+  assert.match((await who.cust.ok('/portal')).text, new RegExp(`/portal/jobs/${id}#artwork`)); assert.ok(!(await who.other.ok('/portal')).text.includes(`/portal/jobs/${id}`));
   await who.guest.no(400, url, { answer: 'changes', name: 'Aisha' }, /what has to change/i); await who.guest.ok(url, { answer: 'changes', name: 'Aisha', note: 'Bigger logo <b>' });
   await who.guest.ok(url, { answer: 'yes', name: 'Someone' }); assert.equal(art(id).answer, 'changes', 'the first answer counts');
   assert.match((await who.des.ok(`/orders/${id}`)).text, /Bigger logo &#60;b&#62;/);
@@ -193,7 +193,7 @@ test('who may see and do what', async () => {
   const id = await started('Rights'); await approve(id); await card(id);
   const src = (await who.des.ok(`/upload/source/${id}`, file('work.psd', Buffer.from('8BPS')))) && db.get("SELECT id FROM files WHERE kind='source' ORDER BY id DESC").id, a = art(id).file_id, plates = step(id, 'Plates').id;
   await who.prod.ok(`/upload/check/${plates}`, file('photo.png')); const photo = db.get("SELECT id FROM files WHERE kind='check'").id;
-  for (const f of [src, a, photo]) { await who.prod.ok(`/files/${f}`); await who.des2.no(403, `/files/${f}`); await who.cust.no(404, `/files/${f}`); await who.sales.no(403, `/files/${f}`); }
+  for (const f of [src, a, photo]) { await who.prod.ok(`/files/${f}`); await who.des2.no(403, `/files/${f}`); await who[f === a ? 'other' : 'cust'].no(404, `/files/${f}`); await who.sales.no(403, `/files/${f}`); }
   await who.des2.no(403, `/upload/artwork/${id}`, file()); await who.prod.no(403, `/upload/artwork/${id}`, file()); await who.des.no(400, `/upload/artwork/${id}`, file('x.png', Buffer.from('<script>')));
   for (const p of [`/j/${id}`, `/work/${plates}`]) { await who.des2.no(403, p); await who.cust.no(302, p); await who.prod.ok(p); assert.ok(!/AED/.test((await who.prod.ok(p)).text)); }
   await who.des2.no(403, `/work/${plates}`, { do: 'start' }); await who.store.no(403, `/work/${plates}`, { do: 'start' }); await who.acc.no(403, '/floor'); await who.prod.no(403, '/workflows'); await who.desk.no(403, `/artworks/${art(id).id}/check`, TICKS);

@@ -9,8 +9,8 @@ Read this first in a new session, and update it at the end of each phase.
 - [x] Phase 5: stock, purchasing, leftovers, outside work, packing and delivery
 - [x] Phase 6: accounting, part and joint invoices, actual cost and profit (the press's accountant still has to check the accounts and VAT)
 - [x] Phase 7: sales targets, commission, HR and payroll (the rules are typed by the press; an accountant or HR adviser still has to check them)
-- [ ] Phase 8: portal, notifications, integrations, reports ← next
-- [ ] Phase 9: acceptance, training, installation
+- [x] Phase 8: customer login, alerts, messages, connections, dashboard and reports (sending was tested against a test mail server and an imitation of WhatsApp, not with real accounts)
+- [ ] Phase 9: acceptance, security and restore tests, training, installation ← next
 
 ## Phase 1
 
@@ -170,7 +170,38 @@ Not verified: the example rules by an adviser (the text of the law was read only
 
 Then someone who knows the work checks each product template, corrects it and approves it.
 
-## Next: Phase 8
+## Phase 8
 
-Customer portal with quotations and artwork answers, notifications (first by e-mail), connections through adapters, and the remaining reports. Needed from
-the owner first: which messages customers and staff should get, and an e-mail account to send from.
+Built: customer login with quotations, artwork answers, requests with files, order again, complaints, deliveries, messages, invoices and statement; alerts
+for staff with a bell, choices per person and a joint email; "Send to the customer" by WhatsApp link, email or copy; automatic messages that are off until
+switched on; an outbox with safe retries; dashboard per permission; 14 reports with filters, details, CSV and saved views; read-only connection for other programs.
+
+Verified: all 130 tests. In a browser: 93 pages of 12 roles in English and Arabic at computer and phone width without errors, and the main buttons of the
+customer, salesman and admin. A version 9 database with demo data was upgraded and no old value changed. With 5,400 jobs, 900 invoices and 16,000 steps every
+measured page answered within 0.2 seconds and the check for alerts took 0.1 seconds.
+
+Not verified: a real mail account, the real WhatsApp service, and reports against the press's own figures.
+
+Left out on purpose:
+
+- Emails carry text and a link. A PDF is not attached; the customer opens the page and saves it
+- Sending e-invoices needs the provider the owner chooses. A WPS file and links to attendance machines need their exact format
+- Notes drawn on artwork, camera scanning inside the app, operator skills, commission per product group, webhooks, Urdu
+- Virus scan of uploads: Phase 9
+
+| Decision | Why |
+|---|---|
+| Existing customer logins see no prices after the upgrade | Until now they were promised none; the press switches it on per login |
+| A customer sees only the newest artwork that was sent to them | Drafts, working files and die lines stay inside |
+| An answer in the login is stored exactly like the online link, and still does not start a job | One rule for every way of answering |
+| A message is not sent again by itself when the line broke after the text went out | It may have arrived; a person decides |
+| Automatic messages only for customers who agreed, and only for things that happen after switching on | Nobody gets a flood of old invoices |
+| Passwords and keys of mail and WhatsApp are set on the server only | They can then never appear on a page, in the change log or in a backup of the database |
+| An alert closes by itself when the reason is gone | The list stays short |
+| Report totals come from the same records as the books; tests compare them | Two pages must never show two different sales figures |
+
+## Next: Phase 9
+
+Acceptance test of the whole way from lead to paid invoice, security review, automatic backup and a tested restore, virus scan of uploads, guide and training
+per role, installation. Nothing is installed anywhere without the owner's yes. Needed from the owner: where to install it and a domain, the open points above,
+which messages should go out, and a mail account.

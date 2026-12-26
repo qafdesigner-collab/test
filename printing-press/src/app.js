@@ -1,10 +1,10 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
-import { t, setLangSource, LANGS } from '../public/i18n.js';
+import { t, LANGS } from '../public/i18n.js';
 import express from 'express';
 import { randomBytes, randomInt } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { UserError, html } from './util.js';
+import { inLang } from './lang.js';
 import { CalcError } from '../public/calc.js';
 import { layout } from './layout.js';
 import { authRoutes, loadUser } from './auth.js';
@@ -41,13 +41,17 @@ import { commissionRoutes } from './commission.js';
 import { staffRoutes } from './staff.js';
 import { attendanceRoutes } from './attendance.js';
 import { payrollRoutes } from './payroll.js';
+import { inboxRoutes } from './inbox.js';
+import { noticeRoutes, scan, mailNews } from './notices.js';
+import { messageRoutes, autoMessages } from './messages.js';
+import { createPost } from './post.js';
+import { reportRoutes } from './reports.js';
+import { dashboardRoutes } from './dashboard.js';
+import { apiRoutes, keyRoutes } from './api.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-const requestLang = new AsyncLocalStorage();
-setLangSource(() => requestLang.getStore());
-
-export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' } = {}) {
+export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files', env = process.env, fetch } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (trustProxy) app.set('trust proxy', Number(trustProxy) || trustProxy);
@@ -67,7 +71,7 @@ export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' }
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 
   // Language is a per-browser choice kept in a cookie; t() reads it for the request being handled.
-  app.use((req, res, next) => requestLang.run(/(?:^|; )lang=(\w+)/.exec(req.get('cookie') || '')?.[1] ?? 'en', next));
+  app.use((req, res, next) => inLang(/(?:^|; )lang=(\w+)/.exec(req.get('cookie') || '')?.[1] ?? 'en', next));
 
   // CSRF: browsers label cross-site requests; refuse any state change that did not come from our own pages.
   app.use((req, res, next) => {
@@ -81,11 +85,21 @@ export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' }
     next();
   });
 
+  const clock = s => ({ today: new Intl.DateTimeFormat('en-CA', { timeZone: s.timezone || 'Asia/Dubai' }).format(), now: new Intl.DateTimeFormat('sv-SE', { timeZone: s.timezone || 'Asia/Dubai', dateStyle: 'short', timeStyle: 'short' }).format() });
+  /* The work of every minute: look for new alerts, write the messages that are due, send what is waiting. The server calls it (server.js); nothing here depends on a visitor.
+     Sending is started and not waited for, except in tests. */
+  app.locals.post = createPost(db, env, fetch);
+  app.locals.tick = () => {
+    if (app.locals.needsSetup()) return Promise.resolve();
+    const s = db.settings(), at = clock(s), url = s.public_url ?? '';
+    // One part that fails must not stop the others.
+    for (const part of [() => mailNews(db, scan(db, at), { ...at, url }), () => autoMessages(db, { ...at, url, ready: app.locals.post.ready })]) try { inLang('en', part); } catch (e) { console.error(e); }
+    return app.locals.post.flush(Date.now(), at.now).catch(e => console.error(e));
+  };
   app.use((req, res, next) => {
     const s = req.s = db.settings();
     s.dec = Number(s.decimals ?? 2);
-    req.today = new Intl.DateTimeFormat('en-CA', { timeZone: s.timezone || 'Asia/Dubai' }).format();
-    req.now = new Intl.DateTimeFormat('sv-SE', { timeZone: s.timezone || 'Asia/Dubai', dateStyle: 'short', timeStyle: 'short' }).format();
+    Object.assign(req, clock(s));
     s.vat = String(rateOn(db, req.today) ?? s.vat ?? ''); // a rate with a start date wins over the one from the settings
     res.set('Cache-Control', 'no-store');
     res.page = (title, body, opts) => res.send(String(layout(req, title, body, opts)));
@@ -102,6 +116,7 @@ export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' }
     const back = String(req.query.back ?? '');
     res.redirect(/^\/(?![/\\])/.test(back) ? back : '/');
   });
+  apiRoutes(app, db); // has its own keys, never a login
   app.use(loadUser(db));
   // Change log: every successful change ends in a redirect, so that is where it is written.
   app.use((req, res, next) => {
@@ -109,7 +124,7 @@ export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' }
     const log = [], redirect = res.redirect.bind(res);
     res.redirect = (...a) => {
       const body = req.path === '/setup' ? {} : Object.fromEntries(Object.entries(req.body ?? {}).filter(([k]) => !['password', 'old'].includes(k)));
-      if (req.user?.id && res.statusCode < 400) db.insert('audit', { at: req.now, user_id: req.user.id, path: req.path.replace(/^\/([qa])\/.*/, '/$1/…'), body: log.some(x => PRIVATE.includes(x.table)) ? '{}' : JSON.stringify(body).slice(0, 5000), changes: JSON.stringify(log) });
+      if (req.user?.id && res.statusCode < 400) db.insert('audit', { at: req.now, user_id: req.user.id, path: req.path.replace(/^\/([qa])\/.*/, '/$1/…'), body: log.some(x => PRIVATE.includes(x.table)) ? '{}' : JSON.stringify(body).replace(/\/([qa])\/[\w-]{43}/g, '/$1/…').slice(0, 5000), changes: JSON.stringify(log) });
       return redirect(...a);
     };
     changes.run(log, next);
@@ -145,6 +160,7 @@ export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' }
   rateRoutes(app, db);
   invoiceRoutes(app, db);
   paymentRoutes(app, db);
+  reportRoutes(app, db);
   bookRoutes(app, db);
   profitRoutes(app, db);
   commissionRoutes(app, db);
@@ -153,6 +169,11 @@ export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' }
   payrollRoutes(app, db);
   adminRoutes(app, db);
   einvoiceRoutes(app, db);
+  inboxRoutes(app, db);
+  noticeRoutes(app, db);
+  messageRoutes(app, db);
+  dashboardRoutes(app, db);
+  keyRoutes(app, db);
 
   app.use(() => { throw new UserError(t('Page not found'), 404); });
   app.use((err, req, res, next) => {

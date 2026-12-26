@@ -107,16 +107,31 @@ export const keyField = () => html`<input type="hidden" name="key" value="${rand
 export const readKey = b => str(b.key, 'key', { required: false, max: 60 }) || null;
 const whole = (v, l) => { const x = num(v, l, { empty: 0 }); if (!Number.isInteger(x)) throw new UserError(t('“{0}” must be a whole number', l)); return x; };
 
+// The printed page of an invoice, a credit note or a proforma.
+const paper = (req, res, title, back, meta, d, extra, foot, tools) => res.page(title, html`<div class="tools"><button class="btn" data-print>${t('Print or save PDF')}</button> <a href="${back}">${t('Back')}</a>${tools}</div>
+  <article class="paper"><header><div><h2>${d.company.name}</h2><p>${d.company.address}</p><p>${n(d.company.phone ?? '')}</p>${d.company.tax_no && html`<p>${t('TRN:')} ${n(d.company.tax_no)}</p>`}</div>
+  <div><h1>${title}</h1>${meta.map(([k, v]) => html`<p>${k}: ${n(v)}</p>`)}</div></header><i class="bar"></i>
+  ${logoImg(d.logo)}<p class="to">${t('To:')} <b>${d.customer.name}</b> ${d.customer.phone && html`· ${n(d.customer.phone)}`}${d.customer.address && html`<br>${d.customer.address}`}${d.customer.tax_no && html`<br>${t('TRN:')} ${n(d.customer.tax_no)}`}</p>
+  <h3>${d.title}</h3><table><thead><tr><th>${t('Item')}</th><th>${t('Quantity')}</th><th>${t('Unit price')}</th><th>${t('Amount')}</th></tr></thead><tbody>${d.items.map(i => html`<tr><td>${i.description}</td><td>${n(i.qty)}</td><td>${n(fmt(i.price / i.qty, 3))}</td><td>${money(req, i.price)}</td></tr>`)}</tbody></table>
+  ${totalsBox(req, d.t, d.vat_rate, extra)}${foot}</article>`, { print: true });
+// Invoices and credit notes as the customer reads them, for staff and for the customer's own login.
+export function billPage(db, req, res, v, { back, credit = null, extra = '', tools = '' }) {
+  const note = c => `/credit-notes/${c.id}`;
+  if (credit) {
+    const d = { ...invoiceData(db, req.s, { ...v, snapshot: credit.snapshot }), logo: logoOf(db, v.customer_id) };
+    return paper(req, res, v.vat > 0 ? t('Tax Credit Note') : t('Credit note'), back, [[t('No.'), cnNo(v, credit)], [t('Date'), credit.date], [t('For invoice'), `${v.no} (${v.date})`]], d, null, html`<p>${t(REASONS[credit.code])}: ${credit.reason}</p>`);
+  }
+  const d = { ...invoiceData(db, req.s, v), logo: logoOf(db, v.customer_id) }, x = v.void_date ? null : settled(db, v), notes = db.all('SELECT * FROM credit_notes WHERE invoice_id=? ORDER BY no', v.id), own = req.user.role === 'customer' ? '/portal' : '';
+  paper(req, res, v.vat > 0 ? t('Tax Invoice') : t('Sales Invoice'), back, [[t('No.'), String(v.no)], [t('Date'), v.date], ...d.due > v.date ? [[t('Payment due'), d.due]] : [], [t('Order no.'), db.all('SELECT order_id v FROM invoice_jobs WHERE invoice_id=?', v.id).map(j => orderNo(j.v)).join(', ')], ...d.po ? [[t('Customer PO'), d.po]] : []], d,
+    x && html`${x.credited > 0 && html`<div><dt>${t('Credited')}</dt><dd>${money(req, -x.credited)}</dd></div>`}<div><dt>${t('Paid')}</dt><dd>${money(req, x.paid)}</dd></div><div class="grand"><dt>${t('Remaining')}</dt><dd>${cash(req, x.open)}</dd></div>`,
+    html`${v.void_date && html`<p class="stamp">${t('Cancelled by credit note')} ${n(cnNo(v))} ${t('on')} ${n(v.void_date)}. ${t(REASONS[v.void_code])}: ${v.void_reason}</p>`}
+      ${notes.length > 0 && html`<div class="tools"><h3>${t('Credit notes')}</h3><ul>${notes.map(c => html`<li><a href="${own}${note(c)}">${n(cnNo(v, c))}</a> ${n(c.date)} · ${cash(req, c.total)} · ${c.reason}</li>`)}</ul></div>`}${extra}`, tools);
+}
+const settled = (db, v) => settle(db, v.customer_id).invoices.find(x => x.id === v.id);
+
 export function invoiceRoutes(app, db) {
   const billing = need('billing'), SCOPED = 'FROM invoices i JOIN orders o ON o.id=i.order_id';
-  const paper = (req, res, title, back, meta, d, extra, foot, tools) => res.page(title, html`<div class="tools"><button class="btn" data-print>${t('Print or save PDF')}</button> <a href="${back}">${t('Back')}</a>${tools}</div>
-    <article class="paper"><header><div><h2>${d.company.name}</h2><p>${d.company.address}</p><p>${n(d.company.phone ?? '')}</p>${d.company.tax_no && html`<p>${t('TRN:')} ${n(d.company.tax_no)}</p>`}</div>
-    <div><h1>${title}</h1>${meta.map(([k, v]) => html`<p>${k}: ${n(v)}</p>`)}</div></header><i class="bar"></i>
-    ${logoImg(d.logo)}<p class="to">${t('To:')} <b>${d.customer.name}</b> ${d.customer.phone && html`· ${n(d.customer.phone)}`}${d.customer.address && html`<br>${d.customer.address}`}${d.customer.tax_no && html`<br>${t('TRN:')} ${n(d.customer.tax_no)}`}</p>
-    <h3>${d.title}</h3><table><thead><tr><th>${t('Item')}</th><th>${t('Quantity')}</th><th>${t('Unit price')}</th><th>${t('Amount')}</th></tr></thead><tbody>${d.items.map(i => html`<tr><td>${i.description}</td><td>${n(i.qty)}</td><td>${n(fmt(i.price / i.qty, 3))}</td><td>${money(req, i.price)}</td></tr>`)}</tbody></table>
-    ${totalsBox(req, d.t, d.vat_rate, extra)}${foot}</article>`, { print: true });
   const invoiceOf = req => db.get(`SELECT i.* ${SCOPED} WHERE i.id=? ${jobScope(req.user)}`, req.params.id) ?? (() => { throw new UserError(t('Invoice not found'), 404); })();
-  const settled = v => settle(db, v.customer_id).invoices.find(x => x.id === v.id);
   const stateBadge = k => html`<span class="badge p-${k}">${t(PAID[k])}</span>`;
 
   app.get('/invoices', billing, (req, res) => {
@@ -175,13 +190,10 @@ export function invoiceRoutes(app, db) {
 
   // ---- one invoice ----
   app.get('/invoices/:id', need('prices'), (req, res) => {
-    const v = invoiceOf(req), d = { ...invoiceData(db, req.s, v), logo: logoOf(db, v.customer_id) }, x = v.void_date ? null : settled(v), notes = db.all('SELECT * FROM credit_notes WHERE invoice_id=? ORDER BY no', v.id), bills = can(req.user, 'billing');
-    paper(req, res, v.vat > 0 ? t('Tax Invoice') : t('Sales Invoice'), `/orders/${v.order_id}`, [[t('No.'), String(v.no)], [t('Date'), v.date], ...d.due > v.date ? [[t('Payment due'), d.due]] : [], [t('Order no.'), db.all('SELECT order_id v FROM invoice_jobs WHERE invoice_id=?', v.id).map(j => orderNo(j.v)).join(', ')], ...d.po ? [[t('Customer PO'), d.po]] : []], d,
-      x && html`${x.credited > 0 && html`<div><dt>${t('Credited')}</dt><dd>${money(req, -x.credited)}</dd></div>`}<div><dt>${t('Paid')}</dt><dd>${money(req, x.paid)}</dd></div><div class="grand"><dt>${t('Remaining')}</dt><dd>${cash(req, x.open)}</dd></div>`,
-      html`${v.void_date && html`<p class="stamp">${t('Cancelled by credit note')} ${n(cnNo(v))} ${t('on')} ${n(v.void_date)}. ${t(REASONS[v.void_code])}: ${v.void_reason}</p>`}
-        ${notes.length > 0 && html`<div class="tools"><h3>${t('Credit notes')}</h3><ul>${notes.map(c => html`<li><a href="/credit-notes/${c.id}">${n(cnNo(v, c))}</a> ${n(c.date)} · ${cash(req, c.total)} · ${c.reason}</li>`)}</ul></div>`}
-        ${!v.void_date && !notes.length && can(req.user, 'void') && html`<details class="tools"><summary>${t('Cancel the whole invoice')}</summary><p class="sub">${t('For a wrong invoice. The job can be invoiced again afterwards.')}</p><form method="post" action="/invoices/${v.id}/void" class="row" data-confirm="${t('Cancel this invoice permanently?')}">${field(t('Cancellation type'), select('code', options(REASONS)))}${field(t('Reason for cancelling the invoice'), input('reason', '', { required: true }))}<button class="link danger">${t('Cancel invoice')}</button></form></details>`}`,
-      !v.void_date && html`${bills && x.open > 0 && html` <a class="btn" href="/payments/new?invoice=${v.id}">${t('Record a payment')}</a>`}${bills && x.credited < v.total && html` <a class="btn ghost" href="/invoices/${v.id}/credit">${t('Credit note')}</a>`}`);
+    const v = invoiceOf(req), x = v.void_date ? null : settled(db, v), bills = can(req.user, 'billing');
+    billPage(db, req, res, v, { back: `/orders/${v.order_id}`,
+      extra: !v.void_date && !db.get('SELECT 1 FROM credit_notes WHERE invoice_id=?', v.id) && can(req.user, 'void') && html`<details class="tools"><summary>${t('Cancel the whole invoice')}</summary><p class="sub">${t('For a wrong invoice. The job can be invoiced again afterwards.')}</p><form method="post" action="/invoices/${v.id}/void" class="row" data-confirm="${t('Cancel this invoice permanently?')}">${field(t('Cancellation type'), select('code', options(REASONS)))}${field(t('Reason for cancelling the invoice'), input('reason', '', { required: true }))}<button class="link danger">${t('Cancel invoice')}</button></form></details>`,
+      tools: !v.void_date && html`${bills && x.open > 0 && html` <a class="btn" href="/payments/new?invoice=${v.id}">${t('Record a payment')}</a>`}${bills && html` <a class="btn ghost" href="/send/invoice/${v.id}">${t('Send to the customer')}</a>`}${bills && x.credited < v.total && html` <a class="btn ghost" href="/invoices/${v.id}/credit">${t('Credit note')}</a>`}` });
   });
   app.post('/invoices/:id/void', need('void'), (req, res) => {
     const v = invoiceOf(req);
@@ -218,7 +230,6 @@ export function invoiceRoutes(app, db) {
   onApproved.creditnote = (req, a) => { const d = JSON.parse(a.data); saveCredit(db, req, planCredit(db, req, db.get('SELECT * FROM invoices WHERE id=?', d.invoice), d), null); };
   app.get('/credit-notes/:id', need('prices'), (req, res) => {
     const c = db.get(`SELECT c.* FROM credit_notes c JOIN invoices i ON i.id=c.invoice_id JOIN orders o ON o.id=i.order_id WHERE c.id=? ${jobScope(req.user)}`, req.params.id); if (!c) throw new UserError(t('Record not found'), 404);
-    const v = db.get('SELECT * FROM invoices WHERE id=?', c.invoice_id), d = { ...invoiceData(db, req.s, { ...v, snapshot: c.snapshot }), logo: logoOf(db, v.customer_id) };
-    paper(req, res, v.vat > 0 ? t('Tax Credit Note') : t('Credit note'), `/invoices/${v.id}`, [[t('No.'), cnNo(v, c)], [t('Date'), c.date], [t('For invoice'), `${v.no} (${v.date})`]], d, null, html`<p>${t(REASONS[c.code])}: ${c.reason}</p>`);
+    const v = db.get('SELECT * FROM invoices WHERE id=?', c.invoice_id); billPage(db, req, res, v, { back: `/invoices/${v.id}`, credit: c });
   });
 }

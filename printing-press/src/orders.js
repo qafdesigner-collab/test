@@ -243,8 +243,11 @@ export function orderRoutes(app, db) {
   };
   app.post('/sales-orders/:id/repeat', office, need('prices'), (req, res) => {
     const id = db.tx(() => {
+      const lead = req.body.lead ? leadOf(db, req, req.body.lead) : null;
+      if (lead?.so_id) return `/sales-orders/${lead.so_id}`;
       const so = orderOf(db, req, req.params.id), from = so.jobs.filter(o => req.body.job ? o.id === Number(req.body.job) : o.status !== 'cancelled'), ids = [];
       if (!from.length) throw new UserError(t('Order not found'), 404);
+      if (lead && lead.customer_id !== so.customer_id) throw new UserError(t('Record not found'), 404);
       let soId;
       for (const o of from) {
         const id = addJob(db, req, { customer_id: o.customer_id, branch_id: o.branch_id, salesman_id: o.salesman_id, designer_id: o.designer_id, title: o.title, notes: o.notes }, soId), copy = visible(db, req, id), notes = [];
@@ -259,6 +262,7 @@ export function orderRoutes(app, db) {
         if (notes.length) db.update('orders', id, { alert: JSON.stringify(notes) });
         ids.push(id);
       }
+      if (lead) db.update('leads', lead.id, { so_id: soId, stage: 'quoted' });
       return ids.length > 1 ? `/sales-orders/${soId}` : `/orders/${ids[0]}`;
     });
     res.redirect(id);

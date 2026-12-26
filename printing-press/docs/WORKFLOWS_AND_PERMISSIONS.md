@@ -97,6 +97,16 @@ Returned goods and complaints are decided by the order desk or quality: send goo
 5. Record the payment, for everybody or some. Everyone finds their payslip on "My work".
 6. When somebody leaves, "This person leaves" works out the end of service and puts it into the last payroll.
 
+## Customers, alerts and messages
+
+1. On a customer's page add a login. Tick "May see quotations, invoices and the statement" only for people who may see amounts.
+2. The customer answers quotations and artwork, asks for a price, orders again, reports a problem and writes messages. Each of these shows as an alert to the people who handle that customer.
+3. A request becomes a lead. "The same as before" on it copies the old job into a new order with a new quotation.
+4. "Send to the customer" on a quotation, artwork or invoice prepares the text; payment reminders are on the customer's Messages tab. It goes by WhatsApp from your own phone, by email, or is copied. The Sent messages page keeps the history.
+5. Automatic messages: the admin switches each one on. They go only to customers whose agreement is ticked under Details.
+6. "May have been sent" means the line broke in the middle. Ask the customer before sending again.
+7. Alerts: everyone chooses under Alerts what to see and what to get by email. An alert goes away when the reason is gone.
+
 ## Who sees what
 
 - **Own jobs only**: designers and salesmen see jobs assigned to them. Others with "See every job" see all.
@@ -107,7 +117,9 @@ Returned goods and complaints are decided by the order desk or quality: send goo
 - **Prices**: hidden from anyone without "See costs and prices". The change log shows prices, so give that permission with care.
 - **Drivers**: only deliveries that are theirs or have no driver yet. No jobs, customers or prices.
 - **Storekeepers** receive and count goods without seeing prices.
-- **Customers**: their own jobs, mockups and deliveries. Never dies, die lines or prices.
+- **Customers**: their own jobs, mockups and deliveries. The newest artwork sent to them and files they sent. Quotations, invoices and the statement only when their login allows it. Never dies, die lines, working files, costs or profit.
+- **Dashboard and reports**: each part shows only to people who may open the page behind it, with the same limits for branch and own jobs. Downloading needs "Download reports and lists as files".
+- **Other programs**: only with a key made by the admin, only for the lists ticked, never costs, files or staff data.
 - Only the admin has settings, users, permissions and backup. This cannot be given to another role.
 
 ## Standard permissions
@@ -118,11 +130,11 @@ The admin can change these on the Permissions page. A role whose list was change
 |---|---|
 | Admin | Everything |
 | Manager | Everything except settings, users, permissions, backup, staff files and salaries |
-| Staff office (HR) | Staff files and documents; Attendance, leave and overtime; Salaries, commission and payroll |
-| Sales manager | See every job, not only their own; See costs and prices; Create and change orders; Leads, visits and follow-ups; Customer profiles; Products and mockups; See every salesman's figures; See dies |
+| Staff office (HR) | Staff files and documents; Attendance, leave and overtime; Salaries, commission and payroll; Download reports and lists as files |
+| Sales manager | See every job, not only their own; See costs and prices; Create and change orders; Leads, visits and follow-ups; Customer profiles; Products and mockups; See every salesman's figures; See dies; Download reports and lists as files |
 | Order desk | See every job, not only their own; See costs and prices; Create and change orders; Leads, visits and follow-ups; See stock; Issue stock to jobs; Move a job to the next step; Customer profiles; Products and mockups; See dies; Production plan; Job cards, workflows and holds; Work done outside; Packing and deliveries |
 | Estimator | See every job, not only their own; See costs and prices; Create and change orders; Leads, visits and follow-ups; Customer profiles; Products and mockups; See dies; See stock; Rates; Production plan; Product templates and technical approval |
-| Accountant | See every job, not only their own; See costs and prices; Invoices, payments and expenses; Accounts, manual entries and closing a month; Order, buy and correct stock; See stock; Issue stock to jobs; Customer profiles; Set credit limits and approve over the limit; Suppliers; Reports |
+| Accountant | See every job, not only their own; See costs and prices; Invoices, payments and expenses; Accounts, manual entries and closing a month; Order, buy and correct stock; See stock; Issue stock to jobs; Customer profiles; Set credit limits and approve over the limit; Suppliers; Reports; Download reports and lists as files |
 | Designer | Move a job to the next step; Customer profiles; Products and mockups; Check artwork before printing; See dies; Add and change dies |
 | Production supervisor | See every job, not only their own; See stock; Issue stock to jobs; Move a job to the next step; See dies; Production plan; Products and mockups; Machines, materials and departments; Job cards, workflows and holds; Quality checks; Check artwork before printing; Receive, count and move stock; Work done outside; Packing and deliveries; Attendance, leave and overtime |
 | Production | See every job, not only their own; See stock; Issue stock to jobs; Move a job to the next step; See dies; Production plan |

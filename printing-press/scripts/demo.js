@@ -7,9 +7,10 @@ import { createApp } from '../src/app.js';
 
 const dir = 'data/demo', path = `${dir}/press.db`, port = Number(process.env.PORT) || 3000, fresh = !existsSync(path), PASSWORD = 'demo12345';
 mkdirSync(dir, { recursive: true });
-const db = openDb(path), app = createApp(db, { setupCode: 'demo', filesDir: `${dir}/files` });
+const db = openDb(path), app = createApp(db, { setupCode: 'demo', filesDir: `${dir}/files`, env: {} }); // no accounts: the demo can never send anything to anybody
 const server = app.listen(port, '127.0.0.1', async () => {
   if (fresh) try { await fill(); } catch (e) { console.error(e); server.close(); db.close(); rmSync(dir, { recursive: true, force: true }); process.exit(1); }
+  app.locals.tick(); setInterval(app.locals.tick, 60e3);
   console.log(`Demo: http://localhost:${port}\nUsers: admin, manager, hr, estimator, orders, accountant, designer, supervisor, production, die, store, buyer, driver, sales, customer\nPassword for all: ${PASSWORD}\nDelete ${dir} to start again.`);
 });
 
@@ -32,7 +33,7 @@ async function fill() {
   for (const s of [['Gulf Paper Trading', 'Paper and board', 2], ['Emirates Foil Works', 'Foiling, spot UV', 4]]) await post('/suppliers', { name: s[0], services: s[1], lead_days: s[2] });
   for (const c of [['Desert Sweets LLC', 'corporate', '30000'], ['Marina Perfumes', 'corporate', ''], ['City Print House', 'trade', '10000']]) await post('/customers', { name: c[0], type: c[1], credit_limit: c[2], credit_days: '30', phone: '+971 4 000 0001', city: 'Dubai', emirate: 'DXB', salesman_id: id('users', 'Hassan') });
   const C = n => id('parties', n);
-  await post(`/customers/${C('Desert Sweets LLC')}/logins`, { username: 'customer', password: PASSWORD });
+  await post(`/customers/${C('Desert Sweets LLC')}/logins`, { username: 'customer', password: PASSWORD, money: '1' });
   await post(`/customers/${C('Desert Sweets LLC')}/contacts`, { name: 'Aisha', job: 'Purchasing', phone: '+971 50 000 0000' });
   for (const m of [['Art card 300 gsm 70×100', 'Paper and board', 'sheet', 300, 70, 100, 100, 2400, '1.1', 500], ['Art paper 150 gsm 70×100', 'Paper and board', 'sheet', 150, 70, 100, 250, 300, '0.55', 1000], ['Flex banner 440 gsm', 'Roll', 'roll', 440, 320, '', '', 480, '4', 100]])
     await post('/stock', { name: m[0], category: m[1], form: m[2], gsm: m[3], width: m[4], height: m[5], pack_qty: m[6], roll_length: m[2] === 'roll' ? '50' : '', qty: m[7], cost: m[8], min_qty: m[9], supplier_id: C('Gulf Paper Trading') });
@@ -171,6 +172,10 @@ async function fill() {
   const payrollOf = who => post('/payroll/new', { month: before, key: randomUUID(), ...Object.fromEntries(who.map(n => [`e_${E[n]}`, 1])) });
   await as('admin'); const run = await payrollOf(['Yusuf', 'Rashid', 'Hassan', 'Noor', 'Sara']); await post(`${run}/pay`, { ...Object.fromEntries(db.all('SELECT l.id FROM paylines l JOIN employees e ON e.id=l.employee_id WHERE e.name IN (?,?)', 'Yusuf', 'Noor').map(l => [`l_${l.id}`, 1])), money: K('bank'), date: day(0), key: randomUUID() });
   await as('hr'); await payrollOf(['Dinesh']);
+  // What a customer does in their own login.
+  await as('orders'); const again = (await post('/orders/new', { customer_id: C('Desert Sweets LLC'), title: 'Eid sweet boxes', due: day(18) })).match(/\d+/)[0];
+  await post(`/orders/${again}/items/new`, { type: 'other', description: 'Sweet box, gold foil', qty: '3000', price: '5400', unitCost: '1.1', margin: '0' }); await post(`/sales-orders/${db.get('SELECT so_id v FROM orders WHERE id=?', again).v}/quotation`, { a: 1 }); await post(`/quotations/${last('quotations')}/sent`, { how: 'portal' });
+  await as('customer'); await post('/portal/ask', { title: '2,000 paper bags with our logo', qty: '2000', size: '30 × 40 × 12 cm', due: day(25), notes: 'Matt lamination, twisted handles.', key: randomUUID() }); await post('/portal/messages', { text: 'Hello, can we get the sweet boxes two days earlier?', key: randomUUID() });
   await as('production');
 }
 
