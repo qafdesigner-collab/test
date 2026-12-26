@@ -1,0 +1,93 @@
+import { DatabaseSync } from 'node:sqlite';
+
+// All money columns are integers in 1/1000 of the currency unit, so 3-decimal currencies (KWD) work.
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS users(
+  id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL,
+  role TEXT NOT NULL CHECK(role IN ('admin','office','production')),
+  pass TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS sessions(
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS parties(
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('customer','supplier')),
+  name TEXT NOT NULL, phone TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '',
+  city TEXT NOT NULL DEFAULT '', emirate TEXT NOT NULL DEFAULT '',
+  tax_no TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
+  opening INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS orders(
+  id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES parties(id), title TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'quote', date TEXT NOT NULL, due TEXT NOT NULL DEFAULT '',
+  discount INTEGER NOT NULL DEFAULT 0, vat_rate REAL NOT NULL, notes TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS items(
+  id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), type TEXT NOT NULL,
+  description TEXT NOT NULL, qty INTEGER NOT NULL, spec TEXT NOT NULL,
+  material_id INTEGER REFERENCES materials(id), material_qty REAL NOT NULL DEFAULT 0,
+  cost INTEGER NOT NULL, price INTEGER NOT NULL, manual_price INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS status_log(
+  id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), status TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS invoices(
+  id INTEGER PRIMARY KEY, no INTEGER NOT NULL UNIQUE, order_id INTEGER NOT NULL REFERENCES orders(id),
+  customer_id INTEGER NOT NULL REFERENCES parties(id), date TEXT NOT NULL,
+  net INTEGER NOT NULL, vat INTEGER NOT NULL, total INTEGER NOT NULL, snapshot TEXT NOT NULL,
+  uuid TEXT NOT NULL, sent TEXT,
+  void_date TEXT, void_reason TEXT, void_code TEXT, void_uuid TEXT, void_sent TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_invoice ON invoices(order_id) WHERE void_date IS NULL;
+CREATE TABLE IF NOT EXISTS payments(
+  id INTEGER PRIMARY KEY, party_id INTEGER NOT NULL REFERENCES parties(id), order_id INTEGER REFERENCES orders(id),
+  direction TEXT NOT NULL CHECK(direction IN ('in','out')), amount INTEGER NOT NULL CHECK(amount>0),
+  method TEXT NOT NULL, date TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+  user_id INTEGER NOT NULL REFERENCES users(id), voided INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS expenses(
+  id INTEGER PRIMARY KEY, date TEXT NOT NULL, category TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount>0),
+  method TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', user_id INTEGER NOT NULL REFERENCES users(id),
+  voided INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS materials(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, unit TEXT NOT NULL, min_qty REAL NOT NULL DEFAULT 0);
+-- Stock on hand and its value are always the sum of the moves; nothing is stored twice.
+-- payable is what the move adds to the supplier's account.
+CREATE TABLE IF NOT EXISTS moves(
+  id INTEGER PRIMARY KEY, material_id INTEGER NOT NULL REFERENCES materials(id),
+  kind TEXT NOT NULL CHECK(kind IN ('opening','purchase','use','adjust')),
+  qty REAL NOT NULL, value INTEGER NOT NULL, payable INTEGER NOT NULL DEFAULT 0,
+  supplier_id INTEGER REFERENCES parties(id), order_id INTEGER REFERENCES orders(id),
+  item_id INTEGER, date TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+  user_id INTEGER NOT NULL REFERENCES users(id), reversal_of INTEGER UNIQUE REFERENCES moves(id));
+CREATE INDEX IF NOT EXISTS i_items ON items(order_id);
+CREATE INDEX IF NOT EXISTS i_orders ON orders(status);
+CREATE INDEX IF NOT EXISTS i_pay ON payments(party_id);
+CREATE INDEX IF NOT EXISTS i_moves ON moves(material_id);
+`;
+
+export function openDb(path) {
+  const raw = new DatabaseSync(path);
+  raw.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
+  raw.exec(SCHEMA);
+  const cache = new Map();
+  const prep = sql => {
+    if (!cache.has(sql)) cache.set(sql, raw.prepare(sql));
+    return cache.get(sql);
+  };
+  const db = {
+    all: (sql, ...p) => prep(sql).all(...p),
+    get: (sql, ...p) => prep(sql).get(...p),
+    run: (sql, ...p) => prep(sql).run(...p),
+    insert(table, row) {
+      const k = Object.keys(row);
+      return Number(prep(`INSERT INTO ${table}(${k}) VALUES(${k.map(() => '?')})`).run(...Object.values(row)).lastInsertRowid);
+    },
+    update(table, id, row) {
+      const k = Object.keys(row);
+      prep(`UPDATE ${table} SET ${k.map(c => `${c}=?`)} WHERE id=?`).run(...Object.values(row), id);
+    },
+    tx(fn) {
+      raw.exec('BEGIN IMMEDIATE');
+      try { const r = fn(); raw.exec('COMMIT'); return r; } catch (e) { raw.exec('ROLLBACK'); throw e; }
+    },
+    close: () => raw.close(),
+    settings: () => Object.fromEntries(db.all('SELECT key,value FROM settings').map(r => [r.key, r.value])),
+    set: (key, value) => prep('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, String(value)),
+  };
+  return db;
+}

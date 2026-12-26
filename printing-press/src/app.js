@@ -1,0 +1,97 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { t, setLangSource, LANGS } from '../public/i18n.js';
+import express from 'express';
+import { randomBytes, randomInt } from 'node:crypto';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { UserError, html } from './util.js';
+import { CalcError } from '../public/calc.js';
+import { layout } from './layout.js';
+import { authRoutes, loadUser } from './auth.js';
+import { orderRoutes } from './orders.js';
+import { partyRoutes } from './parties.js';
+import { stockRoutes } from './stock.js';
+import { adminRoutes } from './admin.js';
+import { einvoiceRoutes } from './einvoice.js';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+const requestLang = new AsyncLocalStorage();
+setLangSource(() => requestLang.getStore());
+
+export function createApp(db, { setupCode, trustProxy } = {}) {
+  const app = express();
+  app.disable('x-powered-by');
+  if (trustProxy) app.set('trust proxy', Number(trustProxy) || trustProxy);
+  app.locals.setupCode = setupCode || Array.from({ length: 8 }, () => randomInt(10)).join('');
+  app.locals.needsSetup = () => !db.get('SELECT 1 FROM users LIMIT 1');
+
+  app.use((req, res, next) => {
+    res.set({
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+      'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
+    });
+    next();
+  });
+  app.get('/healthz', (req, res) => res.send('ok'));
+  app.use('/static', express.static(join(root, 'public')));
+  app.use('/fonts', express.static(join(root, 'node_modules/@fontsource/ibm-plex-sans-arabic/files'), { maxAge: '30d' }));
+  app.use(express.urlencoded({ extended: false, limit: '100kb' }));
+
+  // Language is a per-browser choice kept in a cookie; t() reads it for the request being handled.
+  app.use((req, res, next) => requestLang.run(/(?:^|; )lang=(\w+)/.exec(req.get('cookie') || '')?.[1] ?? 'en', next));
+
+  // CSRF: browsers label cross-site requests; refuse any state change that did not come from our own pages.
+  app.use((req, res, next) => {
+    if (req.method === 'GET' || req.method === 'HEAD') return next();
+    const site = req.get('sec-fetch-site'), origin = req.get('origin');
+    let ok = true;
+    if (site) ok = site === 'same-origin' || site === 'none';
+    else if (origin) ok = URL.canParse(origin) && new URL(origin).host === req.get('host');
+    if (!ok) throw new UserError(t('Request refused'), 403);
+    req.body ??= {};
+    next();
+  });
+
+  app.use((req, res, next) => {
+    const s = req.s = db.settings();
+    s.dec = Number(s.decimals ?? 2);
+    req.today = new Intl.DateTimeFormat('en-CA', { timeZone: s.timezone || 'Asia/Dubai' }).format();
+    req.now = new Intl.DateTimeFormat('sv-SE', { timeZone: s.timezone || 'Asia/Dubai', dateStyle: 'short', timeStyle: 'short' }).format();
+    res.set('Cache-Control', 'no-store');
+    res.page = (title, body, opts) => res.send(String(layout(req, title, body, opts)));
+    next();
+  });
+  app.get('/lang/:lang', (req, res) => {
+    if (Object.hasOwn(LANGS, req.params.lang)) res.cookie('lang', req.params.lang, { sameSite: 'lax', secure: req.secure, maxAge: 365 * 864e5 });
+    // Only a path on this site: "//host" and "/\\host" would leave it.
+    const back = String(req.query.back ?? '');
+    res.redirect(/^\/(?![/\\])/.test(back) ? back : '/');
+  });
+  app.use(loadUser(db));
+  authRoutes(app, db);
+  // Everything registered below needs a signed-in user.
+  app.use((req, res, next) => req.user ? next() : res.redirect(app.locals.needsSetup() ? '/setup' : '/login'));
+  orderRoutes(app, db);
+  partyRoutes(app, db);
+  stockRoutes(app, db);
+  adminRoutes(app, db);
+  einvoiceRoutes(app, db);
+
+  app.use(() => { throw new UserError(t('Page not found'), 404); });
+  app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    const known = err instanceof UserError || err instanceof CalcError;
+    const status = known ? err.status ?? 400 : err.status >= 400 && err.status < 500 ? err.status : 500;
+    if (status === 500) console.error(err);
+    const message = known ? err.message : t('Something went wrong');
+    res.status(status);
+    if (!res.page) return res.type('text').send(message);
+    res.page(t('Notice'), html`<div class="card notice"><h1>${message}</h1>
+      <p>${status === 400 ? t('Nothing was saved. Go back, correct the details and try again.') : ''}</p>
+      <a class="btn" href="/" data-back>${t('Back')}</a></div>`);
+  });
+  return app;
+}
+
+export const newToken = () => randomBytes(32).toString('base64url');
