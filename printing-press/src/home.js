@@ -3,7 +3,8 @@ import { html, can, jobScope, ownOnly, STAGES } from './util.js';
 import { cash, n, orderNo, badge, post, input } from './layout.js';
 import { stockOf } from './stock.js';
 import { poNo } from './purchasing.js';
-import { receivables } from './parties.js';
+import { receivables, owingCustomers } from './parties.js';
+import { LEFT_SQL, openByJob } from './settle.js';
 import { quoteStep } from './quotations.js';
 import { waitingFor, approvalCard } from './approvals.js';
 import { workStep } from './floor.js';
@@ -28,7 +29,7 @@ function stageStep(u, o, go) {
     label: { design: t('Yes, send to printing'), printing: t('Yes, send to finishing'), finishing: t('Yes, ready for delivery'), ready: t('Yes, delivered') }[o.status], post: `${go}/status`, fields: { status: to } };
 }
 /* The one thing to do next on a job, for this user. Returns null when it is someone else's turn.
-   price: what to do about the price (quoteStep), when it is not agreed yet. work: what to do on the job card (workStep), given the step a job without one would show. o needs: status, items (count), mockups (count), invoice (id), unpaid (thousandths). */
+   price: what to do about the price (quoteStep), when it is not agreed yet. work: what to do on the job card (workStep), given the step a job without one would show. o needs: status, items (count), mockups (count), unbilled and unpaid, both in thousandths. */
 export function nextStep(u, o, price, work) {
   const go = `/orders/${o.id}`;
   if (o.status === 'quote') {
@@ -39,20 +40,19 @@ export function nextStep(u, o, price, work) {
   const making = ['design', 'printing', 'finishing'].includes(o.status);
   if (making || o.status === 'ready') return making || o.held ? work(stageStep(u, o, go)) : stageStep(u, o, go);
   if (o.status === 'delivered' && can(u, 'billing')) {
-    if (!o.invoice) return o.items ? { text: t('The job is delivered but not invoiced.'), label: t('Issue invoice'), post: `${go}/invoice`, confirm: t('Items cannot be changed after the invoice is issued. Continue?') } : null;
-    if (o.unpaid > 0) return { text: t('The customer still has to pay.'), label: t('Record a payment'), href: `${go}#tab-money` };
+    if (o.unbilled > 0) return { text: t('The job is delivered but not invoiced.'), label: t('Issue invoice'), post: `${go}/invoice`, confirm: t('Items cannot be changed after the invoice is issued. Continue?'), then: { label: t('Part of it, or extra charges'), href: `${go}/invoice` } };
+    if (o.unpaid > 0) return { text: t('The customer still has to pay.'), label: t('Record a payment'), href: `/payments/new?order=${o.id}` };
   }
   return null;
 }
 export const nextButton = (s, cls = 'btn', back) => s.post ? post(s.post, html`${s.label}`, { cls, confirm: s.confirm, fields: { ...s.fields, ...back ? { back } : {} } }) : html`<a class="${cls}" href="${s.href}">${s.label}</a>`;
 export const jobFacts = `(SELECT COUNT(*) FROM items WHERE order_id=o.id) items, (SELECT COUNT(*) FROM files f JOIN order_designs x ON x.design_id=f.design_id WHERE x.order_id=o.id) mockups,
   (SELECT MIN(d.id) FROM deliveries d JOIN delivery_lines l ON l.delivery_id=d.id WHERE l.order_id=o.id AND d.status IN ('planned','out')) delivery,
-  (SELECT id FROM invoices WHERE order_id=o.id AND void_date IS NULL) invoice,
-  COALESCE((SELECT total FROM invoices WHERE order_id=o.id AND void_date IS NULL),0) - (SELECT COALESCE(SUM(CASE direction WHEN 'in' THEN amount ELSE -amount END),0) FROM payments WHERE order_id=o.id AND voided=0) unpaid`;
+  ${LEFT_SQL} unbilled`;
 
 export const TILES = [
   ['/orders/new', 'New order', 'orders', 'plus'], ['/leads', 'Leads', 'crm', 'lead'], ['/quotations', 'Quotations', 'prices', 'money'], ['/orders', 'All jobs', u => u.role !== 'driver', 'jobs'], ['/floor', 'Shop floor', 'stage', 'floor'], ['/design', 'Design work', 'mockups', 'pen'], ['/plan', 'Production plan', 'plan', 'plan'], ['/customers', 'Customers', 'customers', 'people'], ['/dies', 'Dies', 'viewdies', 'die'],
-  ['/stock', 'Stock', 'stock', 'stock'], ['/purchasing', 'Purchase orders', 'purchase', 'cart'], ['/outwork', 'Outside work', 'outwork', 'out'], ['/deliveries', 'Deliveries', 'deliver', 'truck'], ['/expenses', 'Expenses', 'billing', 'money'], ['/sales', 'Sales', 'team', 'chart'], ['/machines', 'Machines', 'plan', 'machine'], ['/reports', 'Reports', 'reports', 'chart'],
+  ['/stock', 'Stock', 'stock', 'stock'], ['/purchasing', 'Purchase orders', 'purchase', 'cart'], ['/outwork', 'Outside work', 'outwork', 'out'], ['/deliveries', 'Deliveries', 'deliver', 'truck'], ['/invoices', 'Invoices', 'billing', 'money'], ['/payments', 'Payments', 'billing', 'cart'], ['/books', 'Accounts', 'books', 'chart'], ['/sales', 'Sales', 'team', 'chart'], ['/machines', 'Machines', 'plan', 'machine'], ['/reports', 'Reports', 'reports', 'chart'],
 ];
 const PATHS = {
   lead: 'M4 5h16l-6 8v6l-4 2v-8z', plus: 'M12 5v14M5 12h14', jobs: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5', plan: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5', people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6',
@@ -62,9 +62,9 @@ const icon = k => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PA
 
 export function homeRoutes(app, db) {
   app.get('/', (req, res) => {
-    const u = req.user, scope = jobScope(u), own = ownOnly(u), focus = FOCUS[u.role];
+    const u = req.user, scope = jobScope(u), own = ownOnly(u), focus = FOCUS[u.role], bills = can(u, 'billing'), owing = bills ? owingCustomers(db) : [], unpaid = openByJob(db, owing);
     const all = db.all(`SELECT o.*, p.name customer, d.name designer, ${jobFacts} FROM orders o JOIN parties p ON p.id=o.customer_id LEFT JOIN users d ON d.id=o.designer_id
-      WHERE status<>'cancelled' ${scope} AND (status<>'delivered' OR NOT EXISTS(SELECT 1 FROM invoices i WHERE i.order_id=o.id AND void_date IS NULL) OR ${can(u, 'billing') ? 'unpaid>0' : '0'}) ORDER BY due='', due, o.id`);
+      WHERE status<>'cancelled' ${scope} AND (status<>'delivered' OR unbilled>0 ${bills ? `OR o.customer_id IN (${owing.join(',') || 0})` : ''}) ORDER BY due='', due, o.id`).map(o => ({ ...o, unpaid: unpaid.get(o.id) ?? 0 })).filter(o => o.status !== 'delivered' || o.unbilled > 0 || o.unpaid > 0);
     const jobs = all.filter(o => keys.includes(o.status) && o.status !== 'delivered');
     const tasks = all.map(o => ({ o, step: nextStep(u, o, () => quoteStep(db, req.s, o, req.today), simple => workStep(db, req, o, simple)) })).filter(x => x.step), late = o => o.due && o.due < req.today && o.status !== 'quote' && o.status !== 'delivered';
     const low = !can(u, 'stock') ? [] : stockOf(db).filter(m => m.active && m.free <= m.min_qty && m.min_qty > 0), lateCount = jobs.filter(late).length;

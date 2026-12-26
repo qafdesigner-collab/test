@@ -1,5 +1,5 @@
 import { t } from '../public/i18n.js';
-import { UserError, html, str, num, date, toMills, MOVES, can, jobScope, STAGES } from './util.js';
+import { UserError, html, str, num, date, toMills, MOVES, can, jobScope, STAGES, readVat } from './util.js';
 import { need } from './auth.js';
 import { MASTERS, masterFields, readMaster, csvTools, historyOf, unitFactors, unitSelect, toBase, saveRates } from './masters.js';
 import { asksAbove, ask, onApproved } from './approvals.js';
@@ -188,7 +188,7 @@ export function stockRoutes(app, db) {
       ${m.owner_id && keeper && html`<section class="card" data-tab="change"><h2>${t('The customer brought more')}</h2><form method="post" action="/stock/${m.id}/given" class="row">${field(t('Qty'), numInput('qty', '', { required: true }))}${field(t('Unit'), unitSelect(m))}${placeField(db)}${field(t('Note'), input('note'))}<button class="btn">${t('Add to stock')}</button></form><p class="sub">${t('It has no value in your books and can only be used for jobs of this customer.')}</p></section>`}
       ${isOffice && !m.owner_id && html`<section class="card" data-tab="change"><h2>${t('Purchase without an order')}</h2><form method="post" action="/stock/${m.id}/purchase" class="row">
         ${field(t('Supplier'), select('supplier_id', [['', t('Choose a supplier')], ...sup.map(s => [s.id, s.name])], '', { required: true }), html`<a href="/suppliers">${t('Add supplier')}</a>`)}
-        ${field(t('Qty'), numInput('qty', '', { required: true }))}${field(t('Unit'), unitSelect(m))}${field(t('Purchase invoice total'), numInput('total', '', { required: true }), req.s.currency)}
+        ${field(t('Qty'), numInput('qty', '', { required: true }))}${field(t('Unit'), unitSelect(m))}${field(t('Purchase invoice total'), numInput('total', '', { required: true }), `${req.s.currency}, ${t('before VAT')}`)}${field(t('VAT on it'), numInput('vat'), t('Empty means none'))}
         ${field(t('Date'), input('date', req.today, { type: 'date', required: true }))}${placeField(db)}${field(t('Note'), input('note', '', { placeholder: t('Supplier invoice number') }))}<button class="btn">${t('Add to stock')}</button></form>
         <p class="sub">${t('The amount is added to the supplier\'s account. Record what you pay them on the supplier\'s page.')}</p></section>`}
       ${keeper && html`<section class="card" data-tab="change"><h2>${t('Physical count')}</h2><form method="post" action="/stock/${m.id}/count" class="row">${field(t('Quantity actually counted'), numInput('qty', '', { required: true }), m.unit)}${many && placeField(db, 'place', t('Place'), places[0]?.id)}${field(t('Reason'), input('note'))}<button class="btn ghost">${t('Adjust')}</button></form></section>
@@ -213,7 +213,7 @@ export function stockRoutes(app, db) {
     if (!s) throw new UserError(t('Choose a supplier'));
     if (m.owner_id) throw new UserError(t('This material belongs to a customer, so it is not bought'));
     const total = toMills(num(b.total, t('Purchase invoice total')), req.s.dec);
-    db.insert('moves', { material_id: m.id, kind: 'purchase', qty: round(toBase(m, num(b.qty, t('Qty'), { min: 0.001 }), b.in)), value: total, payable: total, supplier_id: s.id, place_id: readPlace(db, b.place), date: date(b.date, t('Date')), note: str(b.note, t('Note'), { required: false }), user_id: req.user.id });
+    db.insert('moves', { material_id: m.id, kind: 'purchase', qty: round(toBase(m, num(b.qty, t('Qty'), { min: 0.001 }), b.in)), value: total, payable: total, vat: readVat(b, req, total), supplier_id: s.id, place_id: readPlace(db, b.place), date: date(b.date, t('Date')), note: str(b.note, t('Note'), { required: false }), user_id: req.user.id });
     res.redirect(`/stock/${m.id}`);
   });
   app.post('/stock/:id/given', store, (req, res) => {
@@ -259,7 +259,7 @@ export function stockRoutes(app, db) {
       if (v.kind === 'use' && -v.qty > (heldBy(db, v.order_id, m.id).qty ?? 0)) throw new UserError(t('Part of this quantity was already given back'));
       // The supplier is credited in full, but stock never drops below zero value and is worth nothing when empty.
       const value = v.qty < 0 ? -v.value : v.qty === m.qty ? -m.value : -Math.min(v.value, m.value);
-      db.insert('moves', { material_id: v.material_id, kind: v.kind, qty: -v.qty, value, payable: -v.payable, supplier_id: v.supplier_id, order_id: v.order_id, item_id: v.item_id, place_id: v.place_id, line_id: v.line_id, receipt_id: v.receipt_id, date: req.today, user_id: req.user.id, reversal_of: v.id });
+      db.insert('moves', { material_id: v.material_id, kind: v.kind, qty: -v.qty, value, payable: -v.payable, vat: -v.vat, supplier_id: v.supplier_id, order_id: v.order_id, item_id: v.item_id, place_id: v.place_id, line_id: v.line_id, receipt_id: v.receipt_id, date: req.today, user_id: req.user.id, reversal_of: v.id });
       if (v.line_id) { const l = db.get('SELECT * FROM stock_orders WHERE id=?', v.line_id); db.update('stock_orders', l.id, { status: 'open', received: Math.max(0, round(l.received - v.qty)) }); db.update('purchase_orders', l.po_id, { status: 'open' }); }
       return v;
     });

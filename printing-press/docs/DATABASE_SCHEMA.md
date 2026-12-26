@@ -1,4 +1,4 @@
-# Database, version 7
+# Database, version 8
 
 SQLite. `src/db.js` holds version 2, `src/migrations.js` every upgrade after it. A released upgrade is never edited.
 
@@ -61,37 +61,46 @@ Links to `users` through `user_id` (who did it) are left out.
 
 | Table | Columns (→ table it points to) |
 |---|---|
+| `accounts` | id, code, name, type, key, money, active |
 | `activities` | id, lead_id → leads, party_id → parties, kind, note, due, done_at, result, place, user_id → users, created_by → users, at |
 | `addresses` | id, party_id → parties, label, address, city, person, phone, active |
 | `approval_steps` | id, approval_id → approvals, no, role, user_id → users, at, ok, note |
 | `approvals` | id, kind, order_id → orders, quotation_id → quotations, info, data, reason, status, user_id → users, at |
 | `artwork_notes` | id, artwork_id → artworks, user_id → users, text, at |
 | `artworks` | id, order_id → orders, no, file_id → files, user_id → users, at, checks, checked_by → users, checked_at, token, link_until, sent_at, sent_how, answer, answer_name, answer_how, answer_note, answer_at, answer_by → users |
+| `assets` | id, name, machine_id → machines, date, cost, vat, used, rest, months, starts, money_id → accounts, gone, gone_for, gone_vat, gone_money → accounts, user_id → users, at |
 | `audit` | id, at, user_id → users, path, body, changes |
-| `bills` | id, supplier_id → parties, po_id → purchase_orders, outwork_id → outwork, no, date, amount, diff, note, void_at, user_id → users, at |
+| `bills` | id, supplier_id → parties, po_id → purchase_orders, outwork_id → outwork, no, date, amount, diff, note, void_at, user_id → users, at, vat |
 | `branches` | id, name, address, phone, active |
 | `checklists` | id, name, points, percent, least, active |
 | `complaints` | id, order_id → orders, item_id, delivery_id → deliveries, kind, qty, again, reason, status, todo, answer, user_id → users, at, done_by → users, done_at |
 | `contacts` | id, party_id → parties, name, job, phone, email |
+| `credit_notes` | id, invoice_id → invoices, no, customer_id → parties, date, net, vat, total, commission, code, reason, snapshot, jobs, uuid, sent, key, user_id → users, at |
 | `days_off` | id, date, name |
 | `deliveries` | id, customer_id → parties, status, date, place, driver_id → users, vehicle, cost, note, blind, left_at, got_at, got_name, got_note, key, user_id → users, at |
 | `delivery_lines` | id, delivery_id → deliveries, order_id → orders, item_id, title, qty, boxes |
-| `departments` | id, name, notes, active, lanes |
+| `departments` | id, name, notes, active, lanes, hour_rate |
 | `designs` | id, party_id → parties, title, kind, l, w, h, die_id → dies, notes, created |
 | `dies` | id, name, kind, l, w, h, location, notes, created, tool, style, open_w, open_h, ups, sheet_w, sheet_h, gsm_min, gsm_max, party_id → parties, reuse, condition, cost, life, active |
 | `estimates` | id, order_id → orders, item_id, no, template_version_id → template_versions, input, result, reasons, die_id → dies, qty, cost, price, user_id → users, at, checked_by → users, checked_at |
-| `expenses` | id, date, category, amount, method, note, user_id → users, voided |
+| `expenses` | id, date, category, amount, method, note, user_id → users, voided, vat, account_id → accounts, money_id → accounts, order_id → orders, void_date, key |
 | `files` | id, kind, disk, party_id → parties, design_id → designs, die_id → dies, name, mime, size, has_thumb, user_id → users, at, quotation_id → quotations, activity_id → activities, order_id → orders, step_id → job_steps, delivery_id → deliveries, complaint_id → complaints |
 | `inspections` | id, step_id → job_steps, list, points, sample, good, bad, rework, why, note, user_id → users, at |
-| `invoices` | id, no, order_id → orders, customer_id → parties, date, net, vat, total, snapshot, uuid, sent, salesman_id → users, commission, void_date, void_reason, void_code, void_uuid, void_sent |
+| `invoice_jobs` | invoice_id → invoices, order_id → orders, sub, discount, net, extra, vat, total |
+| `invoice_lines` | id, invoice_id → invoices, order_id → orders, item_id, qty, price |
+| `invoices` | id, no, order_id → orders, customer_id → parties, date, net, vat, total, snapshot, uuid, sent, salesman_id → users, commission, void_date, void_reason, void_code, void_uuid, void_sent, key |
 | `items` | id, order_id → orders, type, description, qty, spec, material_id → materials, material_qty, cost, price, manual_price, estimate_id → estimates |
+| `job_results` | id, order_id → orders, data, reason, open, user_id → users, at |
 | `job_steps` | id, order_id → orders, item_id, workflow_version_id → workflow_versions, no, name, kind, stage, after, operation_id → operations, department_id → departments, machine_id → machines, supplier_id → parties, user_id → users, die_id → dies, checklist_id → checklists, once, unit, plan_in, plan_out, plan_min, not_before, note, status, good, bad, worked, since, rework_of → job_steps |
+| `journal_lines` | id, journal_id → journals, account_id → accounts, amount, party_id → parties |
+| `journals` | id, date, src, src_id, part, note, user_id → users, at |
 | `leads` | id, title, name, person, phone, email, source, notes, value, stage, lost_why, salesman_id → users, branch_id → branches, customer_id → parties, so_id → sales_orders, user_id → users, created |
 | `machine_stops` | id, machine_id → machines, kind, starts, till, reason, parts, cost, done_at, user_id → users, at |
 | `machines` | id, name, kind, department_id → departments, branch_id → branches, status, max_w, max_h, min_w, min_h, print_w, print_h, gsm_min, gsm_max, colours, speed, setup_min, setup_waste, hour_rate, notes, active, hours_day |
+| `manual_entries` | id, date, note, lines, kind, status, void_date, key, user_id → users, at |
 | `material_rates` | id, material_id → materials, price, starts, user_id → users, at |
 | `materials` | id, name, unit, min_qty, category, form, brand, gsm, width, height, roll_length, caliper, grain, coating, pack_qty, supplier_id → parties, active, owner_id → parties |
-| `moves` | id, material_id → materials, kind, qty, value, payable, supplier_id → parties, order_id → orders, item_id, date, note, user_id → users, reversal_of → moves, place_id → places, line_id → stock_orders, receipt_id → receipts, bill_id → bills, of_move → moves |
+| `moves` | id, material_id → materials, kind, qty, value, payable, supplier_id → parties, order_id → orders, item_id, date, note, user_id → users, reversal_of → moves, place_id → places, line_id → stock_orders, receipt_id → receipts, bill_id → bills, of_move → moves, vat |
 | `offcut_uses` | id, offcut_id → offcuts, qty, order_id → orders, note, user_id → users, at |
 | `offcuts` | id, material_id → materials, w, h, qty, place_id → places, condition, note, order_id → orders, user_id → users, at |
 | `offers` | id, material_id → materials, supplier_id → parties, qty, price, lead_days, until, note, date, user_id → users |
@@ -103,7 +112,7 @@ Links to `users` through `user_id` (who did it) are left out.
 | `outwork_moves` | id, outwork_id → outwork, kind, qty, good, bad, lost, reason, doc, void, key, date, user_id → users, at |
 | `packs` | id, order_id → orders, item_id, qty, per_box, place, user_id → users, at |
 | `parties` | id, kind, name, phone, address, city, emirate, tax_no, notes, opening, created, type, email, credit_limit, credit_days, salesman_id → users, services, lead_days, active, profit, blind |
-| `payments` | id, party_id → parties, order_id → orders, direction, amount, method, date, note, user_id → users, voided |
+| `payments` | id, party_id → parties, order_id → orders, direction, amount, method, date, note, user_id → users, voided, invoice_id → invoices, money_id → accounts, void_date, key |
 | `places` | id, name, branch_id → branches, notes, active |
 | `purchase_orders` | id, supplier_id → parties, status, date, note, user_id → users, at |
 | `purchase_requests` | id, material_id → materials, qty, order_id → orders, note, status, line_id → stock_orders, user_id → users, at |
@@ -114,13 +123,16 @@ Links to `users` through `user_id` (who did it) are left out.
 | `sales_orders` | id, title, date, po, address_id → addresses, blind, repeat_of → sales_orders |
 | `sessions` | token_hash, user_id → users, expires |
 | `settings` | key, value |
+| `statement_lines` | line_id → journal_lines, statement_id → statements |
+| `statements` | id, account_id → accounts, date, balance, user_id → users, at |
 | `status_log` | id, order_id → orders, status, user_id → users, at |
-| `step_events` | id, step_id → job_steps, kind, good, bad, minutes, reason, machine_id → machines, artwork_id → artworks, key, date, user_id → users, at |
+| `step_events` | id, step_id → job_steps, kind, good, bad, minutes, reason, machine_id → machines, artwork_id → artworks, key, date, user_id → users, at, machine_cost, wage_cost |
 | `stock_orders` | id, material_id → materials, supplier_id → parties, order_id → orders, qty, date, expected, note, status, move_id → moves, user_id → users, po_id → purchase_orders, price, received, rejected |
 | `template_versions` | id, template_id → templates, no, spec, user_id → users, at, checked_by → users, checked_at |
 | `templates` | id, name, kind, notes, active |
 | `tool_events` | id, die_id → dies, order_id → orders, kind, qty, note, date, user_id → users |
 | `users` | id, username, name, role, party_id → parties, commission, target, pass, active, branch_id → branches, department_id → departments |
+| `vat_rates` | id, starts, rate, note, user_id → users |
 | `workflow_versions` | id, workflow_id → workflows, no, spec, user_id → users, at |
 | `workflows` | id, name, fits, active |
 
@@ -132,6 +144,8 @@ A job card is the job's own copy of a workflow, so changing the workflow never c
 
 Stock on hand is always the sum of `moves`; `reservations` only say what is promised. `stock_orders` are the lines of `purchase_orders`. A `bills` row is a supplier invoice for goods (`po_id`) or for outside work (`outwork_id`). `offcuts` and `packs` have no value in the books. `deliveries.place` is a copy of the address, so a later change of the address does not change old notes.
 
+The books are `journals` and `journal_lines` (above zero debit, below zero credit); each points to its record with `src`, `src_id` and `part`, and triggers refuse changes. `invoice_jobs` splits an invoice over its jobs. `credit_notes.jobs`, `manual_entries.lines` and `job_results.data` hold JSON.
+
 ## Planned
 
-Tables for later phases are designed at the start of each phase, not created in advance. Phase 6: partial invoices, accounts, actual cost of a job.
+Tables for later phases are designed at the start of each phase, not created in advance. Phase 7: targets, attendance, payroll.

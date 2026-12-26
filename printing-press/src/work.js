@@ -38,7 +38,12 @@ export function lookAt(all, s) {
 export const isOpen = (all, s) => { if (['done', 'skipped'].includes(s.status)) return false; if (s.status === 'running') return true; const l = lookAt(all, s); return !l.blocks.length && (!counted(s) || l.left > 0 || (l.ended && !l.rework.length)); };
 export const isCounted = counted;
 
-export const log = (db, req, step, kind, row = {}) => db.insert('step_events', { step_id: step.id, kind, machine_id: step.machine_id ?? null, date: req.today, user_id: req.user.id, at: req.now, ...row });
+// The cost of the minutes is fixed at once, so a new rate never changes what was done before.
+export const hourCost = (rate, minutes) => rate == null || !minutes ? null : Math.round(rate * minutes / 60);
+export const log = (db, req, step, kind, row = {}) => {
+  const e = { step_id: step.id, kind, machine_id: step.machine_id ?? null, date: req.today, user_id: req.user.id, at: req.now, ...row }, rate = (table, id) => id ? db.get(`SELECT hour_rate v FROM ${table} WHERE id=?`, id)?.v : null;
+  return db.insert('step_events', { ...e, machine_cost: hourCost(rate('machines', e.machine_id), e.minutes), wage_cost: hourCost(rate('departments', step.department_id), e.minutes) });
+};
 const stopClock = (db, s) => { const minutes = s.since ? Math.max(0, Date.now() - s.since) / 60000 : 0; return { minutes, row: { since: null, worked: s.worked + minutes } }; };
 const fresh = (db, id) => stepsOf(db, db.get('SELECT order_id v FROM job_steps WHERE id=?', id).v);
 

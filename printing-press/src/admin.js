@@ -2,65 +2,21 @@ import { t } from '../public/i18n.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname, basename } from 'node:path';
-import { UserError, html, str, num, date, oneOf, toMills, METHODS, EXPENSES, ROLES, CAPS, DEFAULT_CAPS, capsOf, can } from './util.js';
+import { UserError, html, str, num, oneOf, toMills, ROLES, CAPS, DEFAULT_CAPS, capsOf, can } from './util.js';
 import { TYPES, MARGIN } from '../public/calc.js';
 import { spawn } from 'node:child_process';
 import { changes } from './db.js';
 import { MAX_MB } from './files.js';
 import { need, hashPassword, companyFields, saveCompany } from './auth.js';
-import { options, field, input, numInput, select, area, table, post, money, cash, n, tabs } from './layout.js';
-import { receivables, payables } from './parties.js';
+import { options, field, input, numInput, select, area, table, post, n, tabs } from './layout.js';
+import { rateOn, setRate } from './books.js';
 
-// Profit for a period. Cost of materials is what was issued or lost, not what was bought.
-export function report(db, from, to) {
-  const v = (sql, ...p) => db.get(sql, ...p).v;
-  const sum = col => v(`SELECT COALESCE(SUM(${col}),0) v FROM invoices WHERE date BETWEEN ? AND ?`, from, to)
-    - v(`SELECT COALESCE(SUM(${col}),0) v FROM invoices WHERE void_date BETWEEN ? AND ?`, from, to);
-  const sales = sum('net'), vat = sum('vat');
-  // For supplier invoices and goods sent back, what we owe can change by more than the stock does. The rest is a cost.
-  const materials = -v("SELECT COALESCE(SUM(CASE WHEN kind IN ('bill','sendback') THEN value-payable ELSE value END),0) v FROM moves WHERE kind IN ('use','return','adjust','scrap','bill','sendback') AND date BETWEEN ? AND ?", from, to);
-  const outside = v('SELECT COALESCE(SUM(amount),0) v FROM bills WHERE outwork_id IS NOT NULL AND void_at IS NULL AND date BETWEEN ? AND ?', from, to);
-  const byCat = db.all('SELECT category, SUM(amount) amount FROM expenses WHERE voided=0 AND date BETWEEN ? AND ? GROUP BY category ORDER BY 2 DESC', from, to);
-  const expenses = byCat.reduce((sum, e) => sum + e.amount, 0);
-  const flow = d => v('SELECT COALESCE(SUM(amount),0) v FROM payments WHERE voided=0 AND direction=? AND date BETWEEN ? AND ?', d, from, to);
-  const cashIn = flow('in'), cashOut = flow('out') + expenses;
-  return { sales, vat, materials, outside, byCat, expenses, profit: sales - materials - outside - expenses, cashIn, cashOut };
-}
+export { report } from './ledger.js';
 
 const STAFF = Object.fromEntries(Object.entries(ROLES).filter(([k]) => k !== 'customer'));
 
 export function adminRoutes(app, db) {
-  const office = need('billing'), admin = need('settings');
-
-  app.get('/expenses', office, (req, res) => {
-    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(req.query.month) ? req.query.month : req.today.slice(0, 7);
-    const rows = db.all("SELECT * FROM expenses WHERE substr(date,1,7)=? ORDER BY date DESC, id DESC", month);
-    res.page(t('Expenses'), html`<div class="head"><h1>${t('Expenses')}</h1><dl class="facts"><div><dt>${t('Month total')}</dt><dd>${cash(req, rows.reduce((sum, e) => sum + (e.voided ? 0 : e.amount), 0))}</dd></div></dl></div>
-      <section class="card" id="add"><h2>${t('New expense')}</h2><form method="post" class="row">${field(t('Type'), select('category', EXPENSES.map(c => [c, t(c)])))}${field(t('Amount'), numInput('amount', '', { required: true }), req.s.currency)}
-      ${field(t('Method'), select('method', METHODS.map(m => [m, t(m)])))}${field(t('Date'), input('date', req.today, { type: 'date', required: true }))}${field(t('Note'), input('note'))}<button class="btn">${t('Save')}</button></form>
-      <p class="sub">${t('Record material purchases on the Stock page, not here.')}</p></section>
-      <form class="filter">${input('month', month, { type: 'month', 'aria-label': t('Month') })}<button class="btn ghost">${t('Show')}</button></form>
-      ${table([t('Date'), t('Type'), t('Amount'), t('Method'), t('Note'), ''], rows.map(e => html`<tr class="${e.voided ? 'void' : ''}"><td>${n(e.date)}</td><td>${t(e.category)}</td><td>${money(req, e.amount)}</td><td>${t(e.method)}</td><td>${e.note}</td>
-      <td>${e.voided ? t('Cancelled') : can(req.user, 'void') && post(`/expenses/${e.id}/void`, t('Void'), { cls: 'link danger', confirm: t('Void this expense?') })}</td></tr>`), t('No expenses this month'))}`);
-  });
-  app.post('/expenses', office, (req, res) => {
-    const b = req.body, amount = toMills(num(b.amount, t('Amount')), req.s.dec);
-    if (amount <= 0) throw new UserError(t('The amount must be more than zero'));
-    db.insert('expenses', { date: date(b.date, t('Date')), category: oneOf(b.category, EXPENSES, t('Type')), amount, method: oneOf(b.method, METHODS, t('Method')), note: str(b.note, t('Note'), { required: false }), user_id: req.user.id });
-    res.redirect('/expenses');
-  });
-  app.post('/expenses/:id/void', need('void'), (req, res) => { db.update('expenses', req.params.id, { voided: 1 }); res.redirect('/expenses'); });
-
-  app.get('/reports', need('reports'), (req, res) => {
-    const from = req.query.from ? date(req.query.from, t('From')) : req.today.slice(0, 8) + '01', to = req.query.to ? date(req.query.to, t('To')) : req.today;
-    const r = report(db, from, to), line = (l, v, c = '') => html`<div class="${c}"><dt>${l}</dt><dd>${money(req, v)}</dd></div>`;
-    res.page(t('Reports'), html`<h1>${t('Reports')}</h1><form class="filter">${field(t('From'), input('from', from, { type: 'date' }))}${field(t('To'), input('to', to, { type: 'date' }))}<button class="btn ghost">${t('Show')}</button></form>
-      <div class="cols"><section class="card"><h2>${t('Profit and loss')}</h2><dl class="totals wide">${line(t('Sales before VAT'), r.sales)}${line(t('Materials issued'), -r.materials)}${r.outside !== 0 && line(t('Outside work'), -r.outside)}${r.byCat.map(e => line(t(e.category), -e.amount))}
-      <div class="grand"><dt>${r.profit < 0 ? t('Net loss') : t('Net profit')}</dt><dd>${cash(req, r.profit)}</dd></div></dl><p class="sub">${t('Sales count when the invoice is issued. Materials count when they are issued from stock.')}</p></section>
-      <section class="card"><h2>${t('Cash flow')}</h2><dl class="totals wide">${line(t('Received'), r.cashIn)}${line(t('Paid to suppliers, expenses and refunds'), -r.cashOut)}<div class="grand"><dt>${t('Net')}</dt><dd>${cash(req, r.cashIn - r.cashOut)}</dd></div></dl></section>
-      <section class="card"><h2>${t('Balances today')}</h2><dl class="totals wide">${line(t('Owed by customers'), receivables(db))}${line(t('Owed to suppliers'), payables(db))}</dl></section>
-      <section class="card"><h2>${t('Sales VAT for the period')}</h2><dl class="totals wide">${line(t('VAT charged'), r.vat)}</dl></section></div>`);
-  });
+  const admin = need('settings');
 
   const rateKeys = [...Object.entries(TYPES).flatMap(([type, T]) => T.fields.filter(f => f.rate).map(f => [`rate_${type}_${f.k}`, f, type])), ['rate_all_margin', MARGIN, null]];
   app.get('/settings', admin, (req, res) => res.page(t('Settings'), html`<h1>${t('Settings')}</h1>
@@ -81,7 +37,10 @@ export function adminRoutes(app, db) {
   const readStaff = req => ({ branch_id: pick('branches', req.body.branch_id, t('Branch')), department_id: pick('departments', req.body.department_id, t('Department')), name: str(req.body.name, t('Name')), role: oneOf(req.body.role, Object.keys(STAFF), t('Role')), commission: num(req.body.commission, t('Commission'), { max: 100, empty: 0 }), target: toMills(num(req.body.target, t('Monthly target'), { empty: 0 }), req.s.dec) });
   const userFields = u => html`${field(t('Name'), input('name', u.name, { required: true }))}${!u.id && field(t('Username'), input('username', '', { required: true, dir: 'ltr', autocomplete: 'off' }))}
     ${field(t('Password'), input('password', '', { type: 'password', required: !u.id, minlength: 8, autocomplete: 'new-password' }), u.id ? t('Leave empty to keep the current one') : t('At least 8 characters'))}${u.role !== 'customer' && html`${field(t('Role'), select('role', options(STAFF), u.role ?? 'production'))}${field(t('Department'), select('department_id', [['', t('Not set')], ...lists('departments', u.department_id)], u.department_id))}${field(t('Branch'), select('branch_id', [['', t('All branches')], ...lists('branches', u.branch_id)], u.branch_id))}${field(t('Commission'), numInput('commission', u.commission ?? 0), t('% of sales, salesmen only'))}${field(t('Monthly target'), numInput('target', (u.target ?? 0) / 1000), t('Salesmen only'))}`}`;
-  app.post('/settings', admin, (req, res) => { db.tx(() => saveCompany(db, req.body)); res.redirect('/settings'); });
+  app.post('/settings', admin, (req, res) => { db.tx(() => {
+    saveCompany(db, req.body); const rate = Number(db.settings().vat);
+    if (rate !== (rateOn(db, req.today) ?? Number(req.s.vat))) setRate(db, req.today, rate, '', req.user.id); // a new rate counts from today
+  }); res.redirect('/settings'); });
   app.post('/settings/rates', admin, (req, res) => {
     db.tx(() => { for (const [k, f] of rateKeys) db.set(k, num(req.body[k], t(f.label), { empty: '' }));
       if (req.body.quote_days !== undefined) { db.set('quote_days', num(req.body.quote_days, t('Quotations stay valid for'), { max: 365, empty: 30 })); db.set('quote_terms', str(req.body.quote_terms, t('Terms printed under every quotation'), { required: false, max: 3000 })); }

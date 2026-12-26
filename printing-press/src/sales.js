@@ -2,10 +2,10 @@ import { t } from '../public/i18n.js';
 import { UserError, html, can, STAGES } from './util.js';
 import { input, table, cash, money, badge, n, orderNo } from './layout.js';
 
-// Sales are invoices before VAT. Commission was fixed when the invoice was issued; a cancelled invoice takes both back in the month it is cancelled.
+// Sales are invoices before VAT. Commission was fixed when the invoice was issued; a cancelled invoice or a credit note takes both back in its own month.
 export function salesOf(db, userId, month) {
   const sum = col => db.get(`SELECT COALESCE(SUM(net),0) net, COALESCE(SUM(commission),0) commission FROM invoices WHERE salesman_id=? AND substr(${col},1,7)=?`, userId, month);
-  const a = sum('date'), b = sum('void_date'), jobs = Object.fromEntries(db.all('SELECT status, COUNT(*) c FROM orders WHERE salesman_id=? GROUP BY status', userId).map(r => [r.status, r.c]));
+  const a = sum('date'), v = sum('void_date'), c = db.get('SELECT COALESCE(SUM(c.net),0) net, COALESCE(SUM(c.commission),0) commission FROM credit_notes c JOIN invoices i ON i.id=c.invoice_id WHERE i.salesman_id=? AND substr(c.date,1,7)=?', userId, month), b = { net: v.net + c.net, commission: v.commission + c.commission }, jobs = Object.fromEntries(db.all('SELECT status, COUNT(*) c FROM orders WHERE salesman_id=? GROUP BY status', userId).map(r => [r.status, r.c]));
   return { sales: a.net - b.net, commission: a.commission - b.commission, jobs };
 }
 

@@ -168,3 +168,6 @@ if (clock) {
   const tick = () => { const s = Math.floor((Date.now() - from) / 1000), two = x => String(x).padStart(2, '0'); clock.textContent = `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`; };
   clock.dir = 'ltr'; tick(); setInterval(tick, 1000);
 }
+
+// Typing under a choice ticks it.
+document.addEventListener('input', e => { const r = e.target.type !== 'radio' && e.target.value && e.target.closest('.way')?.querySelector('input[name=how]'); if (r) r.checked = true; });

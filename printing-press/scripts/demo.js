@@ -1,6 +1,7 @@
 // Starts the system with invented data, in its own folder (data/demo). It never opens the real database.
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { deflateSync, crc32 } from 'node:zlib';
+import { randomUUID } from 'node:crypto';
 import { openDb } from '../src/db.js';
 import { createApp } from '../src/app.js';
 
@@ -88,7 +89,8 @@ async function fill() {
     for (const x of db.all('SELECT * FROM job_steps WHERE order_id=?', o)) { const a = `s${x.id}_`; if (x.status !== 'skipped') b[`${a}on`] = 1; Object.assign(b, { [`${a}by`]: x.machine_id ? `m${x.machine_id}` : x.supplier_id ? `s${x.supplier_id}` : '', [`${a}user`]: x.user_id ?? '', [`${a}in`]: x.plan_in, [`${a}out`]: x.plan_out, [`${a}min`]: x.plan_min ?? min[x.name] ?? 60 }); }
     await post(`/orders/${o}/route/save`, b);
   };
-  const work = (o, name, b) => post(`/work/${find(o, name).id}`, b), all = async (o, name, good = '') => { await work(o, name, { do: 'start' }); await work(o, name, { do: 'done', good }); };
+  const work = (o, name, b) => post(`/work/${find(o, name).id}`, b), all = async (o, name, good = '') => { await work(o, name, { do: 'start' }); ran(o, name, 40); await work(o, name, { do: 'done', good }); };
+  const ran = (o, name, min) => db.run('UPDATE job_steps SET since=since-? WHERE id=?', min * 60000, find(o, name).id); // as if it had started earlier
   const make = async (title, c, qty, due, price, tpl2) => {
     await as('orders'); const o = await post('/orders/new', { customer_id: C(c), title, due: day(due), designer_id: id('users', 'Sara') });
     if (tpl2) await post(`${o}/estimate`, { template: tpl.id, description: title, qtys: String(qty), v_L: '10', v_W: '6', v_H: '14', v_G: '1.5', v_T: '1.5', mat_p1: '1', front_p1: '4', back_p1: '0', how: 'markup', percent: '30', overhead: '8' }); else await post(`${o}/items/new`, { type: 'other', description: title, qty, unitCost: price * 0.65 / qty, margin: '0', price });
@@ -100,8 +102,8 @@ async function fill() {
     await release(o, { Printing: 120, Cutting: 45, 'Quality check': 30, Packing: 60 });
   }
   await post(`/orders/${tags}/route`, { a: 1 }); await post(`/orders/${leaf}/urgent`, { a: 1 });
-  await as('production'); await all(gift, 'Plates'); await work(gift, 'Printing', { do: 'start' }); await work(gift, 'Printing', { do: 'report', good: Math.floor(find(gift, 'Printing').plan_out / 2) });
-  await all(leaf, 'Plates'); await work(leaf, 'Printing', { do: 'start' }); await work(leaf, 'Printing', { do: 'done', good: 5900, bad: 100, defect: 'Wrong colour' }); await all(leaf, 'Cutting', 5900);
+  await as('production'); await all(gift, 'Plates'); await work(gift, 'Printing', { do: 'start' }); ran(gift, 'Printing', 75); await work(gift, 'Printing', { do: 'report', good: Math.floor(find(gift, 'Printing').plan_out / 2) });
+  await all(leaf, 'Plates'); await work(leaf, 'Printing', { do: 'start' }); ran(leaf, 'Printing', 95); await work(leaf, 'Printing', { do: 'done', good: 5900, bad: 100, defect: 'Wrong colour' }); await all(leaf, 'Cutting', 5900);
   // Stock and buying: places, a price comparison, an order in two parts, one that waits for a yes, requests, a leftover, and paper a customer brought.
   await as('store'); await post('/places', { name: 'Rack A' }); await post('/places', { name: 'Rack B' });
   const place = n => id('places', n), board = 1, paper = 2, step = (o, name) => find(o, name).id, last = table => db.get(`SELECT MAX(id) v FROM ${table}`).v;
@@ -128,6 +130,20 @@ async function fill() {
   await as('orders'); await send('1000', 0, true); await send('2000', 2); await post(`/orders/${boxes}/complaints`, { kind: 'return', item, qty: '120', reason: 'Boxes at the bottom are crushed' });
   await as('production');
   await post('/repairs', { machine_id: id('machines', 'Polar 115'), reason: 'Blade has to be sharpened', till: day(1) });
+  // Money. All amounts, rates and dates are invented examples.
+  const K = k => db.get('SELECT id v FROM accounts WHERE key=?', k).v, inv = (o, b) => post(`/orders/${o}/invoice`, { ...b, key: randomUUID() }).then(l => Number(l.split('/').at(-1))), pay = b => post('/payments', { direction: 'in', method: 'Bank transfer', date: day(0), ...b, key: randomUUID() });
+  await as('admin'); for (const [d, rate] of [['Printing', 35], ['Finishing', 28], ['Design', 40]]) await post(`/departments/${D(d)}`, { ...Object.fromEntries(Object.entries(db.get('SELECT * FROM departments WHERE id=?', D(d))).map(([k, v]) => [k, v ?? ''])), hour_rate: rate });
+  await post('/approval-rules', { credit_on: '1', credit_0: 'manager', discount_on: '1', discount_limit: '10', discount_0: 'manager', margin_0: 'manager', cancel_on: '1', cancel_0: 'manager', rates_0: 'manager', purchase_on: '1', purchase_limit: '3000', purchase_0: 'manager', adjust_on: '1', adjust_limit: '500', adjust_0: 'manager', pay_on: '1', pay_limit: '2000', pay_0: 'manager', entry_on: '1', entry_limit: '100000', entry_0: 'manager' });
+  await as('accountant'); await post('/entries', { date: day(-20), note: 'Money the business started with', a_0: K('bank'), d_0: '80000', a_1: K('cash'), d_1: '5000', a_2: K('opening'), c_2: '85000', key: randomUUID() });
+  await post('/assets', { name: 'Heidelberg SM 74', machine_id: id('machines', 'Heidelberg SM 74'), date: '2024-01-15', cost: '240000', used: '60000', rest: '30000', months: '60', starts: day(-45).slice(0, 7) });
+  for (const [category, amount, vat, method, k, note] of [['Rent', '9450', '450', 'Bank transfer', -12, 'Workshop'], ['Electricity and water', '1680', '80', 'Bank transfer', -6, ''], ['Transport', '210', '10', 'Cash', -3, 'Fuel']]) await post('/expenses', { category, amount, vat, method, date: day(k), note, key: randomUUID() });
+  await inv(gift, { how: 'percent', percent: '50' }); await pay({ party_id: C('Desert Sweets LLC'), order_id: gift, amount: '1500' });
+  const first = await inv(boxes, { how: 'qty', [`q_${item}`]: '3000' }); await pay({ party_id: C('Marina Perfumes'), invoice_id: first, amount: '2000', note: 'Transfer 4471' });
+  await as('store'); await post(`/orders/${leaf}/use`, { material_id: paper, qty: '180', place: place('Rack B') }); await post(`/orders/${boxes}/use`, { material_id: board, qty: '700', place: place('Rack A') }); await as('accountant');
+  await inv(leaf, { how: 'all' }); await pay({ party_id: C('City Print House'), amount: '900', method: 'Cash' });
+  await post(`/invoices/${first}/credit`, { how: 'qty', q_0: '120', code: 'DL8.61.1.D', reason: 'Boxes at the bottom were crushed', key: randomUUID() });
+  await pay({ party_id: C('Gulf Paper Trading'), direction: 'out', amount: '2400', note: 'Paper of this month' });
+  await as('production');
 }
 
 // A picture made here, so that no real artwork is needed.

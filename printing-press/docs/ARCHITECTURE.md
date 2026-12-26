@@ -9,7 +9,7 @@ The master prompt recommends them, but also says to keep a working system. This 
 
 - Gained: nothing is rebuilt, one file to back up, cheap to host.
 - Given up: one server only, one writer at a time, no ready-made Laravel packages. PHP-only shared hosting (cPanel) will not run it unless the host offers Node.js.
-- Change this when: several servers or companies must share one database, or many people saving at the same time slows it down. Measure first. Then move to PostgreSQL or MySQL, before Phase 6 at the latest.
+- Change this when: several servers or companies must share one database, or many people saving at the same time slows it down. Measure first. Then move to PostgreSQL or MySQL before the press depends on more than one server.
 
 ## Files
 
@@ -32,6 +32,9 @@ The master prompt recommends them, but also says to keep a working system. This 
 | `src/stock.js`, `src/offcuts.js`, `src/purchasing.js` | Stock movements, reservations, places; leftovers; buying and supplier invoices |
 | `src/outwork.js`, `src/delivery.js` | Work at other shops; packing, deliveries, complaints |
 | `src/parties.js`, `src/sales.js`, `src/admin.js`, `src/einvoice.js`, `src/portal.js` | Customers and suppliers, commission, settings, e-invoice, customer pages |
+| `src/ledger.js`, `src/books.js` | What each record writes to the books; the accountant's pages and reports |
+| `src/invoices.js`, `src/payments.js`, `src/settle.js` | Invoices and credit notes; payments and expenses; which payment covers which invoice |
+| `src/profit.js` | Planned and real cost of a job |
 | `src/formula.js`, `src/estimate.js` | Safe formulas and the estimator. No database, so easy to test |
 | `src/templates.js`, `src/quotes.js` | Product templates; pricing pages, cost sheets, technical check |
 | `public/calc.js` | Quick price formulas, the same file in the browser and on the server |
@@ -45,6 +48,8 @@ The master prompt recommends them, but also says to keep a working system. This 
 - Stock is the sum of `moves` and never typed. It leaves only through `takeOut`, which refuses more than a place holds; jobs take it through `useStock`, which also protects what other jobs reserved.
 - Outside work on a step counts through `act` in `work.js`, like our own work. A step that is outside cannot be counted anywhere else.
 - What may still be delivered is worked out by `countsOf` in `delivery.js` each time, inside the same transaction as the save.
+- A record that changes money has an entry in `POSTS` in `ledger.js`. `db.insert` and `db.update` write it to the books in the same transaction, so never use a raw `db.run` for these tables. A record can have each entry only once, and the database refuses to change or delete entries.
+- What is left to invoice comes only from `leftOf`, what is still owed only from `settle`.
 - Money is a whole number of thousandths. Rates per unit are millionths.
 - All SQL uses parameters. HTML is escaped by the `html` tag. Inline scripts are blocked. Posts from other sites are refused.
 - Saves that touch several rows run in one transaction.

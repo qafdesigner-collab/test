@@ -59,6 +59,15 @@ const LISTS_6 = [['Printed sheets', [...COMMON, 'No marks, scratches or set-off'
 const q = x => String(x).replaceAll("'", "''");
 export const FLOW_WORDS = [...FLOWS_6.map(x => x[0]), ...Object.values(FLOW).map(x => x[0]), ...LISTS_6.flatMap(([name, points]) => [name, ...points])];
 
+/* A starting chart of accounts for upgrade 8, an example for the accountant to change. key: the accounts the system posts to by itself. */
+export const ACCOUNTS_8 = [
+  [1000, 'Cash', 'asset', 'cash', 1], [1010, 'Petty cash', 'asset', 'petty', 1], [1020, 'Bank', 'asset', 'bank', 1], [1100, 'Customers', 'asset', 'customers'], [1200, 'Stock of materials', 'asset', 'stock'], [1300, 'VAT paid to suppliers', 'asset', 'vat_in'],
+  [1500, 'Machines and equipment', 'asset', 'assets'], [1590, 'Machines: value used up', 'asset', 'worn'], [2000, 'Suppliers', 'liability', 'suppliers'], [2100, 'VAT charged to customers', 'liability', 'vat_out'], [2300, 'Loans', 'liability', null],
+  [3000, 'Owner’s money', 'equity', 'owner'], [3100, 'Starting balances', 'equity', 'opening'], [4000, 'Sales', 'income', 'sales'], [4100, 'Other income', 'income', 'other_income'],
+  [5000, 'Materials used', 'cost', 'materials'], [5100, 'Outside work', 'cost', 'outside'], [5200, 'Stock losses and differences', 'cost', 'losses'],
+  [6000, 'Salaries', 'expense', null], [6010, 'Rent', 'expense', null], [6020, 'Electricity and water', 'expense', null], [6030, 'Maintenance', 'expense', null], [6040, 'Transport', 'expense', null], [6050, 'Marketing', 'expense', null], [6060, 'Packing materials', 'expense', null], [6070, 'Bank charges', 'expense', null], [6900, 'Loss of value of machines', 'expense', 'wear'], [6990, 'Other', 'expense', 'other'],
+];
+
 export const MIGRATIONS = [
   // 3: branches, departments, machines, operations and rates, contacts, richer customers and materials, change log
   `CREATE TABLE branches(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, address TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1);
@@ -278,4 +287,64 @@ export const MIGRATIONS = [
   CREATE INDEX i_outwork ON outwork(order_id);
   CREATE INDEX i_outwork_moves ON outwork_moves(outwork_id);
   CREATE INDEX i_delivery_lines ON delivery_lines(order_id);`,
+  // 8: accounts and journals, part and joint invoices, credit notes, VAT on purchases, real job cost
+  `CREATE TABLE accounts(id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL UNIQUE, type TEXT NOT NULL CHECK(type IN ('asset','liability','equity','income','cost','expense')), key TEXT UNIQUE, money INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1);
+  INSERT INTO accounts(code,name,type,key,money) VALUES ${ACCOUNTS_8.map(([code, name, type, key, money = 0]) => `('${code}','${name}','${type}',${key ? `'${key}'` : 'NULL'},${money})`).join(',')};
+  -- One entry in the books. src and src_id: the record it comes from; part: '' or what happened to it later, such as void. The unique key makes a second posting impossible.
+  CREATE TABLE journals(id INTEGER PRIMARY KEY, date TEXT NOT NULL, src TEXT NOT NULL, src_id INTEGER NOT NULL, part TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', user_id INTEGER REFERENCES users(id), at TEXT NOT NULL, UNIQUE(src, src_id, part));
+  -- amount: above zero is debit, below zero is credit. The lines of an entry add up to zero.
+  CREATE TABLE journal_lines(id INTEGER PRIMARY KEY, journal_id INTEGER NOT NULL REFERENCES journals(id), account_id INTEGER NOT NULL REFERENCES accounts(id), amount INTEGER NOT NULL, party_id INTEGER REFERENCES parties(id));
+  CREATE INDEX i_jlines ON journal_lines(journal_id);
+  CREATE INDEX i_jlines_account ON journal_lines(account_id);
+  CREATE INDEX i_journals ON journals(date);
+  -- What is posted stays. A mistake is corrected by a second entry.
+  CREATE TRIGGER journals_keep BEFORE UPDATE ON journals BEGIN SELECT RAISE(ABORT,'posted entries cannot change'); END;
+  CREATE TRIGGER journals_stay BEFORE DELETE ON journals BEGIN SELECT RAISE(ABORT,'posted entries cannot change'); END;
+  CREATE TRIGGER jlines_keep BEFORE UPDATE ON journal_lines BEGIN SELECT RAISE(ABORT,'posted entries cannot change'); END;
+  CREATE TRIGGER jlines_stay BEFORE DELETE ON journal_lines BEGIN SELECT RAISE(ABORT,'posted entries cannot change'); END;
+  -- Entries a person writes. lines: [[account id, amount]] as JSON.
+  CREATE TABLE manual_entries(id INTEGER PRIMARY KEY, date TEXT NOT NULL, note TEXT NOT NULL, lines TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'manual', status TEXT NOT NULL DEFAULT 'posted', void_date TEXT, key TEXT UNIQUE, user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  CREATE TABLE statements(id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id), date TEXT NOT NULL, balance INTEGER NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  CREATE TABLE statement_lines(line_id INTEGER PRIMARY KEY REFERENCES journal_lines(id), statement_id INTEGER NOT NULL REFERENCES statements(id));
+  CREATE TABLE vat_rates(id INTEGER PRIMARY KEY, starts TEXT NOT NULL UNIQUE, rate REAL NOT NULL, note TEXT NOT NULL DEFAULT '', user_id INTEGER REFERENCES users(id));
+  CREATE TABLE assets(id INTEGER PRIMARY KEY, name TEXT NOT NULL, machine_id INTEGER REFERENCES machines(id), date TEXT NOT NULL, cost INTEGER NOT NULL, vat INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, rest INTEGER NOT NULL DEFAULT 0, months INTEGER NOT NULL, starts TEXT NOT NULL, money_id INTEGER REFERENCES accounts(id), gone TEXT, gone_for INTEGER NOT NULL DEFAULT 0, gone_vat INTEGER NOT NULL DEFAULT 0, gone_money INTEGER REFERENCES accounts(id), user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  DROP INDEX one_active_invoice;
+  ALTER TABLE invoices ADD COLUMN key TEXT;
+  CREATE UNIQUE INDEX i_invoice_key ON invoices(key);
+  -- The jobs of an invoice. sub - discount = net: the part of the agreed price it bills. extra: charges on top of that price. invoices.order_id is the first of them.
+  CREATE TABLE invoice_jobs(invoice_id INTEGER NOT NULL REFERENCES invoices(id), order_id INTEGER NOT NULL REFERENCES orders(id), sub INTEGER NOT NULL, discount INTEGER NOT NULL, net INTEGER NOT NULL, extra INTEGER NOT NULL DEFAULT 0, vat INTEGER NOT NULL, total INTEGER NOT NULL, PRIMARY KEY(invoice_id, order_id));
+  INSERT INTO invoice_jobs SELECT id, order_id, json_extract(snapshot,'$.t.sub'), json_extract(snapshot,'$.t.discount'), net, 0, vat, total FROM invoices;
+  -- item_id has no link so that history survives deleting the item. qty: pieces billed, 0 when a share of the price was billed.
+  CREATE TABLE invoice_lines(id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL REFERENCES invoices(id), order_id INTEGER NOT NULL REFERENCES orders(id), item_id INTEGER, qty INTEGER NOT NULL DEFAULT 0, price INTEGER NOT NULL);
+  INSERT INTO invoice_lines(invoice_id,order_id,item_id,qty,price) SELECT v.id, v.order_id, i.id, i.qty, i.price FROM invoices v JOIN items i ON i.order_id=v.order_id WHERE v.void_date IS NULL;
+  CREATE INDEX i_invoice_jobs ON invoice_jobs(order_id);
+  CREATE INDEX i_invoice_lines ON invoice_lines(order_id);
+  CREATE INDEX i_invoices ON invoices(customer_id);
+  -- Part credits. Cancelling a whole invoice stays on the invoice itself (void_date). jobs: how much of net belongs to each job, as JSON.
+  CREATE TABLE credit_notes(id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL REFERENCES invoices(id), no INTEGER NOT NULL, customer_id INTEGER NOT NULL REFERENCES parties(id), date TEXT NOT NULL, net INTEGER NOT NULL, vat INTEGER NOT NULL, total INTEGER NOT NULL, commission INTEGER NOT NULL DEFAULT 0, code TEXT NOT NULL, reason TEXT NOT NULL, snapshot TEXT NOT NULL, jobs TEXT NOT NULL, uuid TEXT NOT NULL, sent TEXT, key TEXT UNIQUE, user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL, UNIQUE(invoice_id, no));
+  ALTER TABLE payments ADD COLUMN invoice_id INTEGER REFERENCES invoices(id);
+  ALTER TABLE payments ADD COLUMN money_id INTEGER REFERENCES accounts(id);
+  ALTER TABLE payments ADD COLUMN void_date TEXT;
+  ALTER TABLE payments ADD COLUMN key TEXT;
+  CREATE UNIQUE INDEX i_payment_key ON payments(key);
+  UPDATE payments SET money_id=(SELECT id FROM accounts WHERE key=CASE payments.method WHEN 'Cash' THEN 'cash' ELSE 'bank' END), void_date=CASE voided WHEN 1 THEN date END;
+  -- amount: what was paid, with VAT. vat: the part of it that is VAT.
+  ALTER TABLE expenses ADD COLUMN vat INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE expenses ADD COLUMN account_id INTEGER REFERENCES accounts(id);
+  ALTER TABLE expenses ADD COLUMN money_id INTEGER REFERENCES accounts(id);
+  ALTER TABLE expenses ADD COLUMN order_id INTEGER REFERENCES orders(id);
+  ALTER TABLE expenses ADD COLUMN void_date TEXT;
+  ALTER TABLE expenses ADD COLUMN key TEXT;
+  CREATE UNIQUE INDEX i_expense_key ON expenses(key);
+  CREATE INDEX i_expenses_job ON expenses(order_id);
+  UPDATE expenses SET account_id=COALESCE((SELECT id FROM accounts WHERE name=expenses.category AND type='expense'),(SELECT id FROM accounts WHERE key='other')), money_id=(SELECT id FROM accounts WHERE key=CASE expenses.method WHEN 'Cash' THEN 'cash' ELSE 'bank' END), void_date=CASE voided WHEN 1 THEN date END;
+  -- VAT on top of bills.amount and moves.payable. It is owed to the supplier and is not a cost.
+  ALTER TABLE bills ADD COLUMN vat INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE moves ADD COLUMN vat INTEGER NOT NULL DEFAULT 0;
+  -- Cost of the minutes of an event at the rates of that day; empty when there was no rate.
+  ALTER TABLE step_events ADD COLUMN machine_cost INTEGER;
+  ALTER TABLE step_events ADD COLUMN wage_cost INTEGER;
+  ALTER TABLE departments ADD COLUMN hour_rate INTEGER;
+  -- The final result of a job. data: the figures as they were, as JSON. A job opened again and closed again has several rows.
+  CREATE TABLE job_results(id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), data TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', open INTEGER NOT NULL DEFAULT 0, user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);`,
 ];

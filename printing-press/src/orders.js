@@ -1,20 +1,22 @@
 import { t } from '../public/i18n.js';
-import { UserError, html, raw, str, num, date, oneOf, toMills, orderTotals, STAGES, STATUS, METHODS, can, jobScope } from './util.js';
+import { UserError, html, raw, str, num, date, oneOf, toMills, orderTotals, STAGES, STATUS, can, jobScope } from './util.js';
 import { TYPES, MARGIN, readSpec, calc, CalcError } from '../public/calc.js';
-import { randomUUID } from 'node:crypto';
 import { need } from './auth.js';
-import { REASONS, companySnapshot, invoiceData, missing } from './einvoice.js';
+import { companySnapshot, missing } from './einvoice.js';
+import { invoicesOf, jobMoney } from './invoices.js';
+import { profitCard } from './profit.js';
+import { payNo } from './payments.js';
 import { options, field, input, numInput, select, area, table, post, money, cash, badge, n, orderNo, fmt, tabs, totalsBox } from './layout.js';
 import { stockOf, useStock, jobStock } from './stock.js';
 import { offcutPanel } from './offcuts.js';
-import { outworkPanel, outworkCost } from './outwork.js';
+import { outworkPanel } from './outwork.js';
 import { deliveryPanel, openTrips, dnNo } from './delivery.js';
 import { poNo } from './purchasing.js';
 import { nextStep, nextButton } from './home.js';
 import { designsOf, designsOfOrder, gallery, newDesignForm, dieNo } from './designs.js';
 import { filesOf, logoOf, logoImg, thumb } from './files.js';
 import { quoteRoutes, templateButtons, reserveDies, unchecked } from './quotes.js';
-import { visible, itemsOf, activeInvoice, editable, locked, unlocked, setStatus, paidOn, seesQuotes, addJob, orderOf, soNo, quoteNo } from './jobs.js';
+import { visible, itemsOf, activeInvoice, editable, locked, unlocked, setStatus, seesQuotes, addJob, orderOf, soNo, quoteNo } from './jobs.js';
 import { quoteStep, agree, start, cancelJob, latestOf } from './quotations.js';
 import { asks, ask, asksOfJob, approvalCard } from './approvals.js';
 import { leadOf } from './crm.js';
@@ -43,7 +45,7 @@ export function orderRoutes(app, db) {
     const page = Math.max(1, Number.parseInt(req.query.page) || 1), size = 50;
     const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
     const rows = db.all(`SELECT o.*, p.name customer, (SELECT COALESCE(SUM(price),0) FROM items WHERE order_id=o.id) sub,
-      (SELECT no FROM invoices WHERE order_id=o.id AND void_date IS NULL) inv FROM orders o JOIN parties p ON p.id=o.customer_id
+      (SELECT GROUP_CONCAT(v.no,', ') FROM invoices v JOIN invoice_jobs j ON j.invoice_id=v.id WHERE j.order_id=o.id AND void_date IS NULL) inv FROM orders o JOIN parties p ON p.id=o.customer_id
       WHERE (?='' OR status=?) AND (?='' OR title LIKE ? ESCAPE '\\' OR p.name LIKE ? ESCAPE '\\' OR p.phone LIKE ? ESCAPE '\\' OR o.id=?)
       AND (? OR status<>'quote') ${jobScope(req.user)} ORDER BY o.id DESC LIMIT ? OFFSET ?`,
       st, st, q, like, like, like, Number(q) || 0, seesQuotes(req.user) ? 1 : 0, size + 1, (page - 1) * size);
@@ -123,14 +125,14 @@ export function orderRoutes(app, db) {
   app.get('/orders/:id', (req, res) => {
     const o = visible(db, req), isOffice = can(req.user, 'orders'), costs = can(req.user, 'prices'), prices = costs || req.user.role === 'sales', bill = can(req.user, 'billing');
     const items = itemsOf(db, o.id), sum = orderTotals(items, o.discount, o.vat_rate, req.s.dec);
-    const inv = activeInvoice(db, o.id), paid = paidOn(db, o.id), keys = Object.keys(STAGES), at = keys.indexOf(o.status);
+    const inv = activeInvoice(db, o.id), m = jobMoney(db, req.s, o), settled = m.whole && m.open <= 0, keys = Object.keys(STAGES), at = keys.indexOf(o.status);
     const open = isOffice && !inv && o.status !== 'cancelled', edit = open && !locked(o), so = orderOf(db, req, o.so_id), q = prices ? o.quotation_id ? db.get('SELECT * FROM quotations WHERE id=?', o.quotation_id) : latestOf(db, so.id) : null, asked = asksOfJob(db, o.id).filter(a => a.status === 'open');
-    const waiting = isOffice ? unchecked(db, o.id) : [], spent = costs ? { stock: -db.get("SELECT COALESCE(SUM(value),0) v FROM moves WHERE order_id=? AND kind IN ('use','return')", o.id).v, out: outworkCost(db, o.id) } : null;
+    const waiting = isOffice ? unchecked(db, o.id) : [];
     const quick = cls => html`${Object.entries(TYPES).map(([k, x]) => html`<a class="${cls}" href="/orders/${o.id}/items/new?type=${k}">${t(x.label)}</a>`)}`;
-    const voided = costs ? db.all('SELECT id,no FROM invoices WHERE order_id=? AND void_date IS NOT NULL', o.id) : [];
+    const papers = costs ? invoicesOf(db, o.id) : [], receipts = bill ? db.all('SELECT * FROM payments WHERE order_id=? OR invoice_id IN (SELECT invoice_id FROM invoice_jobs WHERE order_id=?) ORDER BY id', o.id, o.id) : [];
     const designs = designsOfOrder(db, o.id), others = can(req.user, 'mockups') ? designsOf(db, o.customer_id).filter(d => !designs.some(x => x.id === d.id)) : [];
     const ordered = db.all('SELECT s.*, m.name, m.unit FROM stock_orders s JOIN materials m ON m.id=s.material_id WHERE order_id=? ORDER BY s.id', o.id);
-    const facts = { ...o, items: items.length, delivery: openTrips(db, o.id)[0]?.id ?? null, mockups: designs.reduce((x, d) => x + filesOf(db, 'mockup', d.id).length, 0), invoice: inv?.id, unpaid: inv ? inv.total - paid : 0 }, step = nextStep(req.user, facts, () => quoteStep(db, req.s, o, req.today), simple => workStep(db, req, o, simple)), notes = JSON.parse(o.alert);
+    const facts = { ...o, items: items.length, delivery: openTrips(db, o.id)[0]?.id ?? null, mockups: designs.reduce((x, d) => x + filesOf(db, 'mockup', d.id).length, 0), unbilled: m.left, unpaid: m.open }, step = nextStep(req.user, facts, () => quoteStep(db, req.s, o, req.today), simple => workStep(db, req, o, simple)), notes = JSON.parse(o.alert);
     const log = db.all('SELECT l.*, u.name FROM status_log l JOIN users u ON u.id=l.user_id WHERE order_id=? ORDER BY l.id', o.id), when = s => log.filter(l => l.status === s).at(-1);
     const stamp = (at, who) => html`<small>${at && html`${n(at)}<br>`}${who}</small>`;
     const person = id => id && db.get('SELECT name FROM users WHERE id=?', id).name, stage = can(req.user, 'stage');
@@ -145,12 +147,12 @@ export function orderRoutes(app, db) {
       <ol class="line ${prices ? 'eight' : ''}">
         ${prices && html`<li class="done ${at < 0 && o.status !== 'cancelled' ? 'now' : ''}"><b>${t('Quotation')}</b>${stamp(o.date, log[0]?.name)}</li>`}
         ${keys.map((s, i) => { const l = when(s), done = i <= at; return html`<li class="c-${s} ${done ? 'done' : ''} ${i === at ? 'now' : ''}" ${i === at && raw('aria-current="step"')}>${stage && at >= 0 && i !== at && (byHand(req, o) || (i > 2 && at > 2)) ? post(`/orders/${o.id}/status`, t(STAGES[s]), { cls: 'link', fields: { status: s }, confirm: i === at + 1 ? undefined : t('Move this job to “{0}”?', t(STAGES[s])) }) : html`<b>${t(STAGES[s])}</b>`}${done && l && stamp(l.at, l.name)}</li>`; })}
-        ${prices && html`<li class="${inv ? 'done' : ''}"><b>${t('Invoice')}</b>${inv && stamp(inv.date, costs ? html`<a href="/invoices/${inv.id}">${n(inv.no)}</a>` : n(inv.no))}</li><li class="${inv && paid >= inv.total ? 'done' : ''}"><b>${t('Payment')}</b>${inv && paid >= inv.total ? stamp('', t('Paid')) : paid > 0 && stamp('', t('Part paid'))}</li>`}</ol>
+        ${prices && html`<li class="${m.whole ? 'done' : ''}"><b>${t('Invoice')}</b>${inv && stamp(inv.date, html`${costs ? html`<a href="/invoices/${inv.id}">${n(inv.no)}</a>` : n(inv.no)}${!m.whole && html`<br>${t('Part')}`}`)}</li><li class="${settled ? 'done' : ''}"><b>${t('Payment')}</b>${settled ? stamp('', t('Paid')) : m.paid > 0 && stamp('', t('Part paid'))}</li>`}</ol>
       ${step && html`<section class="next"><div><small>${t('Next step')}</small><h2>${step.text}</h2></div>
         <div class="actions">${step.pick ? (costs ? templateButtons(db, o.id, 'btn') : quick('btn')) : nextButton(step, 'btn big')}${step.then && nextButton(step.then, 'btn ghost')}
 </div></section>`}
       ${waiting.length > 0 && o.status !== 'cancelled' && html`<section class="card warn"><h2>${t('Needs a technical check before the job starts')}</h2>${waiting.map(w => html`<p>${costs ? html`<a href="/estimates/${w.id}">${w.description}</a>` : w.description}</p>`)}</section>`}
-      ${!step && o.status !== 'cancelled' && html`<p class="sub">${o.status === 'delivered' && inv && paid >= inv.total ? t('This job is complete.') : t('Nothing for you to do on this job right now.')}</p>`}
+      ${!step && o.status !== 'cancelled' && html`<p class="sub">${o.status === 'delivered' && settled ? t('This job is complete.') : t('Nothing for you to do on this job right now.')}</p>`}
       ${tabs([['items', t('Items')], ['design', t('Design')], ['production', t('Production')], ['stock', t('Stock')], ['delivery', t('Delivery')], ['money', t('Payments')], ['history', t('History')]])}
       ${o.notes && html`<p class="card pre">${o.notes}</p>`}
       <section class="card" data-tab="items"><div class="head"><h2>${t('Items')}</h2></div>
@@ -158,12 +160,12 @@ export function orderRoutes(app, db) {
       ${edit && html`${costs && html`<div class="actions add"><span>${t('Add item:')}</span>${templateButtons(db, o.id, 'btn small ghost')}</div>`}<details class="quick" ${!costs && html`open`}><summary>${t('Quick price, without a template')}</summary><div class="actions add">${quick('btn small ghost')}</div></details>`}
       ${table([t('Item'), t('Type'), t('Quantity'), ...costs ? [t('Cost')] : [], ...prices ? [t('Price'), ''] : []], items.map(i => html`<tr><td>${i.description}</td><td>${typeName(i)}${costs && i.estimate_id && html` <a href="/estimates/${i.estimate_id}">${t('Cost sheet')}</a>`}</td><td>${n(i.qty)}</td>
         ${costs && html`<td>${money(req, i.cost)}</td>`}${prices && html`<td>${money(req, i.price)}</td><td class="acts">${edit && html`${(costs || !i.estimate_id) && html`<a href="/orders/${o.id}/${i.estimate_id ? 'estimate' : 'items'}/${i.id}">${t('Edit')}</a>`} ${post(`/orders/${o.id}/items/${i.id}/delete`, t('Delete'), { cls: 'link danger', confirm: t('Delete this item?') })}`}</td>`}</tr>`), t('No items yet'))}
-      ${prices && items.length > 0 && totalsBox(req, sum, o.vat_rate, html`<div><dt>${t('Paid')}</dt><dd>${money(req, paid)}</dd></div><div class="grand"><dt>${t('Remaining')}</dt><dd>${cash(req, sum.total - paid)}</dd></div>`)}
+      ${prices && items.length > 0 && totalsBox(req, sum, o.vat_rate, html`<div><dt>${t('Paid')}</dt><dd>${money(req, m.paid)}</dd></div><div class="grand"><dt>${t('Remaining')}</dt><dd>${cash(req, m.remaining)}</dd></div>`)}
       ${costs && html`<div class="actions">
-        ${bill && at >= 0 && !o.changing && o.status !== 'delivered' && !inv && items.length > 0 && post(`/orders/${o.id}/invoice`, t('Issue invoice'), { cls: 'btn ghost', confirm: t('Items cannot be changed after the invoice is issued. Continue?') })}
-        ${inv && html`<a class="btn" href="/invoices/${inv.id}">${t('Invoice')} ${n(inv.no)}</a>`}
-        ${bill && at >= 0 && !inv && items.length > 0 && req.s.dec === 2 && o.vat_rate > 0 && (gaps => gaps.length > 0 && html`<p class="sub">${t('The e-invoice needs:')} ${gaps.join(t(', '))}</p>`)(missing(snapshot(req, o), req.s))}
-        ${voided.map(v => html`<a href="/invoices/${v.id}">${t('Cancelled invoice')} ${n(v.no)}</a>`)}
+        ${bill && at >= 0 && !o.changing && items.length > 0 && (m.left > 0 || inv) && html`<a class="btn ghost" href="/orders/${o.id}/invoice">${m.left > 0 ? t('Invoice or deposit') : t('Extra charge')}</a>`}
+        ${items.length > 0 && o.status !== 'cancelled' && !m.whole && html`<a class="btn ghost" href="/orders/${o.id}/proforma">${t('Proforma')}</a>`}
+        ${papers.map(v => html`<a class="btn ${v.void_date ? 'ghost' : ''}" href="/invoices/${v.id}">${v.void_date ? t('Cancelled invoice') : t('Invoice')} ${n(v.no)}</a>`)}
+        ${bill && at >= 0 && !inv && items.length > 0 && req.s.dec === 2 && o.vat_rate > 0 && (gaps => gaps.length > 0 && html`<p class="sub">${t('The e-invoice needs:')} ${gaps.join(t(', '))}</p>`)(missing({ company: companySnapshot(req.s), customer: db.get('SELECT * FROM parties WHERE id=?', o.customer_id), vat_rate: o.vat_rate }, req.s))}
         ${open && post(`/orders/${o.id}/status`, t('Cancel this job'), { cls: 'link danger', confirm: t('Cancel this job?'), fields: { status: 'cancelled' } })}
         ${isOffice && o.status === 'cancelled' && post(`/orders/${o.id}/status`, t('Reopen as quotation'), { cls: 'btn ghost', fields: { status: 'quote' } })}</div>`}</section>
       ${o.status !== 'quote' && artworkPanel(req, db, o)}
@@ -174,12 +176,11 @@ export function orderRoutes(app, db) {
       ${can(req.user, 'plan') && o.route !== 'released' && !['cancelled', 'delivered', 'ready'].includes(o.status) && html`<section class="card" data-tab="production"><h2>${t('Time needed')}</h2>${planForm(o)}</section>`}
       ${(ordered.length > 0 || can(req.user, 'purchase')) && can(req.user, 'stock') && html`<section class="card" data-tab="stock"><h2>${t('Stock ordered for this job')}</h2>${table([t('Number'), t('Date'), t('Material'), t('Qty'), t('Expected on'), t('Status')], ordered.map(x => html`<tr><td>${can(req.user, 'purchase') || can(req.user, 'store') ? html`<a href="/purchasing/${x.po_id}">${n(poNo(x.po_id))}</a>` : n(poNo(x.po_id))}</td><td>${n(x.date)}</td><td>${x.name}</td><td>${n(x.qty)} ${x.unit}</td><td>${n(x.expected ?? '')}</td><td>${{ draft: t('Not ordered yet'), open: t('On order'), received: t('Received'), cancelled: t('Cancelled') }[x.status]}</td></tr>`), t('Nothing on order'))}
         ${can(req.user, 'purchase') && o.status !== 'cancelled' && html`<a class="btn ghost" href="/purchasing?job=${o.id}#add">${t('Order stock')}</a>`}</section>`}
-      ${bill && o.status !== 'cancelled' && html`<section class="card" data-tab="money"><h2>${t('Record a payment')}</h2><form method="post" action="/payments" class="row">
-        <input type="hidden" name="party_id" value="${o.customer_id}"><input type="hidden" name="order_id" value="${o.id}"><input type="hidden" name="direction" value="in">
-        ${field(t('Amount'), numInput('amount', '', { required: true }), req.s.currency)}${field(t('Method'), select('method', METHODS.map(m => [m, t(m)])))}
-        ${field(t('Date'), input('date', req.today, { type: 'date', required: true }))}${field(t('Note'), input('note'))}<button class="btn">${t('Save payment')}</button></form></section>`}
+      ${bill && html`<section class="card" data-tab="money"><h2>${t('Invoices and payments')}</h2><dl class="facts"><div><dt>${t('Left to invoice')}</dt><dd>${cash(req, m.left)}</dd></div><div class="${m.open > 0 ? 'late' : ''}"><dt>${t('Not paid yet')}</dt><dd>${cash(req, m.open)}</dd></div>${m.deposit > 0 && html`<div><dt>${t('Paid in advance')}</dt><dd>${cash(req, m.deposit)}</dd></div>`}</dl>
+        ${receipts.length > 0 && table([t('No.'), t('Date'), t('Amount'), t('Method'), t('Note')], receipts.map(y => html`<tr class="${y.voided ? 'void' : ''}"><td><a href="/payments/${y.id}">${n(payNo(y))}</a></td><td>${n(y.date)}</td><td>${money(req, y.direction === 'in' ? y.amount : -y.amount)}</td><td>${t(y.method)}</td><td>${y.note}</td></tr>`))}
+        ${o.status !== 'cancelled' && html`<a class="btn" href="/payments/new?order=${o.id}">${t('Record a payment')}</a>`}</section>`}
       ${o.status !== 'quote' && can(req.user, 'stock') && html`${jobStock(db, req, o)}${offcutPanel(req, db, o)}`}${deliveryPanel(req, db, o)}
-      ${spent && o.status !== 'quote' && html`<section class="card" data-tab="money"><h2>${t('What this job has cost so far')}</h2><dl class="totals wide"><div><dt>${t('Materials issued')}</dt><dd>${money(req, spent.stock)}</dd></div><div><dt>${t('Outside work')}</dt><dd>${money(req, spent.out)}</dd></div><div class="grand"><dt>${t('Total')}</dt><dd>${cash(req, spent.stock + spent.out)}</dd></div></dl><p class="sub">${t('Only what was recorded on this job. Wages and machine time are not in it yet.')}</p></section>`}
+      ${costs && o.status !== 'quote' && html`<div data-tab="money">${profitCard(db, req, o)}</div>`}
       <section class="card" data-tab="history"><h2>${t('Status history')}</h2><ul class="list">${log.toReversed().map(l => html`<li>${badge(l.status)} <span>${l.name} · ${n(l.at)}</span></li>`)}</ul></section>`);
   });
 
@@ -320,46 +321,6 @@ export function orderRoutes(app, db) {
   });
 
   // ---- documents ----
-  const doc = (req, res, title, back, meta, d, extra, foot) => res.page(title, html`<div class="tools"><button class="btn" data-print>${t('Print or save PDF')}</button> <a href="${back}">${t('Back')}</a></div>
-    <article class="paper"><header><div><h2>${d.company.name}</h2><p>${d.company.address}</p><p>${n(d.company.phone ?? '')}</p>${d.company.tax_no && html`<p>${t('TRN:')} ${n(d.company.tax_no)}</p>`}</div>
-    <div><h1>${title}</h1>${meta.map(([k, v]) => html`<p>${k}: ${n(v)}</p>`)}</div></header><i class="bar"></i>
-    ${logoImg(d.logo)}<p class="to">${t('To:')} <b>${d.customer.name}</b> ${d.customer.phone && html`· ${n(d.customer.phone)}`}${d.customer.address && html`<br>${d.customer.address}`}${d.customer.tax_no && html`<br>${t('TRN:')} ${n(d.customer.tax_no)}`}</p>
-    <h3>${d.title}</h3><table><thead><tr><th>${t('Item')}</th><th>${t('Quantity')}</th><th>${t('Unit price')}</th><th>${t('Amount')}</th></tr></thead><tbody>${d.items.map(i => html`<tr><td>${i.description}</td><td>${n(i.qty)}</td><td>${n(fmt(i.price / i.qty, 3))}</td><td>${money(req, i.price)}</td></tr>`)}</tbody></table>
-    ${totalsBox(req, d.t, d.vat_rate, extra)}${foot}</article>`, { print: true });
-  const snapshot = (req, o) => {
-    const items = itemsOf(db, o.id);
-    return {
-      company: companySnapshot(req.s), customer: db.get('SELECT name,phone,address,tax_no,city,emirate FROM parties WHERE id=?', o.customer_id),
-      title: o.title, po: db.get('SELECT po FROM sales_orders WHERE id=?', o.so_id).po, items: items.map(({ description, qty, price, type }) => ({ description, qty, price, hs: req.s[`e_hs_${type}`] || '' })), vat_rate: o.vat_rate, t: orderTotals(items, o.discount, o.vat_rate, req.s.dec),
-    };
-  };
-  app.post('/orders/:id/invoice', billing, (req, res) => {
-    const id = db.tx(() => {
-      const o = visible(db, req); editable(db, o);
-      if (!(o.status in STAGES)) throw new UserError(t('Approve the order first'));
-      if (o.changing) throw new UserError(t('This job is being changed. The customer has to agree to the new price first.'));
-      const d = snapshot(req, o);
-      if (!d.items.length || d.t.total <= 0) throw new UserError(t('There is no amount to invoice'));
-      d.prepaid = Math.min(Math.max(paidOn(db, o.id), 0), d.t.total);
-      d.due = new Date(Date.parse(req.today) + Number(db.get('SELECT credit_days v FROM parties WHERE id=?', o.customer_id).v ?? (req.s.e_terms || 0)) * 864e5).toISOString().slice(0, 10);
-      return db.insert('invoices', { salesman_id: o.salesman_id, commission: o.salesman_id ? toMills(d.t.net / 1000 * db.get('SELECT commission FROM users WHERE id=?', o.salesman_id).commission / 100, req.s.dec) : 0, uuid: randomUUID(), no: db.get('SELECT COALESCE(MAX(no),0)+1 v FROM invoices').v, order_id: o.id, customer_id: o.customer_id, date: req.today, net: d.t.net, vat: d.t.vat, total: d.t.total, snapshot: JSON.stringify(d) });
-    });
-    res.redirect(`/invoices/${id}`);
-  });
-  const invoiceOf = req => db.get(`SELECT i.* FROM invoices i JOIN orders o ON o.id=i.order_id WHERE i.id=? ${jobScope(req.user)}`, req.params.id) ?? (() => { throw new UserError(t('Invoice not found'), 404); })();
-  app.get('/invoices/:id', need('prices'), (req, res) => {
-    const v = invoiceOf(req), d = { ...invoiceData(db, req.s, v), logo: logoOf(db, v.customer_id) }, paid = paidOn(db, v.order_id);
-    doc(req, res, v.vat > 0 ? t('Tax Invoice') : t('Sales Invoice'), `/orders/${v.order_id}`, [[t('No.'), String(v.no)], [t('Date'), v.date], ...d.due > v.date ? [[t('Payment due'), d.due]] : [], [t('Order no.'), orderNo(v.order_id)], ...d.po ? [[t('Customer PO'), d.po]] : []], d,
-      !v.void_date && html`<div><dt>${t('Paid')}</dt><dd>${money(req, paid)}</dd></div><div class="grand"><dt>${t('Remaining')}</dt><dd>${cash(req, v.total - paid)}</dd></div>`,
-      v.void_date ? html`<p class="stamp">${t('Cancelled by credit note')} ${n(`CN-${v.no}`)} ${t('on')} ${n(v.void_date)}. ${t(REASONS[v.void_code])}: ${v.void_reason}</p>`
-        : can(req.user, 'void') && html`<form method="post" action="/invoices/${v.id}/void" class="tools row" data-confirm="${t('Cancel this invoice permanently?')}">${field(t('Cancellation type'), select('code', options(REASONS)))}${field(t('Reason for cancelling the invoice'), input('reason', '', { required: true }))}<button class="link danger">${t('Cancel invoice')}</button></form>`);
-  });
-  app.post('/invoices/:id/void', need('void'), (req, res) => {
-    const v = invoiceOf(req);
-    if (v.void_date) throw new UserError(t('The invoice is already cancelled'));
-    db.update('invoices', v.id, { void_date: req.today, void_uuid: randomUUID(), void_code: oneOf(req.body.code, Object.keys(REASONS), t('Cancellation type')), void_reason: str(req.body.reason, t('Reason')) });
-    res.redirect(`/orders/${v.order_id}`);
-  });
   app.get('/orders/:id/ticket', (req, res) => {
     const o = visible(db, req), so = db.get('SELECT * FROM sales_orders WHERE id=?', o.so_id), place = so.address_id && db.get('SELECT * FROM addresses WHERE id=?', so.address_id), designs = designsOfOrder(db, o.id), c = db.get('SELECT * FROM parties WHERE id=?', o.customer_id), dies = can(req.user, 'viewdies') ? designs.filter(d => d.die_id) : [], carded = o.route === 'released';
     res.page(t('Job ticket'), html`<div class="tools"><button class="btn" data-print>${t('Print')}</button> <a href="/orders/${o.id}">${t('Back')}</a></div>

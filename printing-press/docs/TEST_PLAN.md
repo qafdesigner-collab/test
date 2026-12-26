@@ -13,6 +13,7 @@ Run `npm test`. It uses databases in memory and temporary folders, never `data/p
 | `test/phase3.test.js` | Several jobs per order, quotation versions, online link, approvals, credit, repeat orders, leads, files, permissions, upgrade from version 4 |
 | `test/phase4.test.js` | Artwork versions, link and approval, workflows, job card release, order of steps, split counts and rejected pieces, quality checks and rework, holds, machine plan, repairs, permissions, upgrade from version 5 |
 | `test/phase5.test.js` | Reserve, issue and return with many requests at once, places, customer's material, buying from request to invoice and return, approvals, leftovers, outside work in parts, deliveries in parts, complaints, driver, upgrade from version 6 |
+| `test/phase6.test.js` | Part, joint and extra invoices, credit notes, double clicks, payments and advances, VAT on purchases and new rates, entries by hand, bank comparison, closed months, machines, cost and profit of a job, reports, permissions and branches, 120 mixed actions, upgrade from version 7 |
 | `test/einvoice.test.js` | E-invoice files. Not the official validator, see README |
 | `test/i18n.test.js` | Every text on screen has an Arabic version |
 

@@ -2,10 +2,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { existsSync } from 'node:fs';
 import { MIGRATIONS } from './migrations.js';
+import { POSTS, postRow, postMissing } from './ledger.js';
 
 // Collects what one request changed, for the change log (see app.js).
 export const changes = new AsyncLocalStorage();
-const HIDDEN = ['pass', 'token_hash', 'token'], UNLOGGED = ['sessions', 'audit'];
+const HIDDEN = ['pass', 'token_hash', 'token'], UNLOGGED = ['sessions', 'audit', 'journals', 'journal_lines'];
 
 // All money columns are integers in 1/1000 of the currency unit, so 3-decimal currencies (KWD) work.
 export const SCHEMA = `
@@ -117,26 +118,29 @@ export function openDb(path) {
     if (!cache.has(sql)) cache.set(sql, raw.prepare(sql));
     return cache.get(sql);
   };
+  const insert = (table, row) => {
+    row = Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined));
+    const k = Object.keys(row);
+    const id = Number(prep(`INSERT INTO ${table}(${k}) VALUES(${k.map(() => '?')})`).run(...Object.values(row)).lastInsertRowid);
+    if (!UNLOGGED.includes(table)) changes.getStore()?.push({ table, id, new: true });
+    return id;
+  };
+  const update = (table, id, row) => {
+    const k = Object.keys(row);
+    const log = changes.getStore(), old = log && prep(`SELECT * FROM ${table} WHERE id=?`).get(id);
+    if (old) {
+      const diff = Object.fromEntries(k.filter(c => old[c] !== row[c]).map(c => [c, HIDDEN.includes(c) ? ['', '***'] : [old[c], row[c]]]));
+      if (Object.keys(diff).length) log.push({ table, id: old.id, diff });
+    }
+    prep(`UPDATE ${table} SET ${k.map(c => `${c}=?`)} WHERE id=?`).run(...Object.values(row), id);
+  };
   const db = {
     all: (sql, ...p) => prep(sql).all(...p),
     get: (sql, ...p) => prep(sql).get(...p),
     run: (sql, ...p) => prep(sql).run(...p),
-    insert(table, row) {
-      row = Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined));
-      const k = Object.keys(row);
-      const id = Number(prep(`INSERT INTO ${table}(${k}) VALUES(${k.map(() => '?')})`).run(...Object.values(row)).lastInsertRowid);
-      if (!UNLOGGED.includes(table)) changes.getStore()?.push({ table, id, new: true });
-      return id;
-    },
-    update(table, id, row) {
-      const k = Object.keys(row);
-      const log = changes.getStore(), old = log && prep(`SELECT * FROM ${table} WHERE id=?`).get(id);
-      if (old) {
-        const diff = Object.fromEntries(k.filter(c => old[c] !== row[c]).map(c => [c, HIDDEN.includes(c) ? ['', '***'] : [old[c], row[c]]]));
-        if (Object.keys(diff).length) log.push({ table, id: old.id, diff });
-      }
-      prep(`UPDATE ${table} SET ${k.map(c => `${c}=?`)} WHERE id=?`).run(...Object.values(row), id);
-    },
+    // Records that change money write their entry in the books in the same step (ledger.js), so neither can exist without the other.
+    insert: (table, row) => POSTS[table] ? db.tx(() => { const id = insert(table, row); postRow(db, table, id); return id; }) : insert(table, row),
+    update: (table, id, row) => POSTS[table] ? db.tx(() => { update(table, id, row); postRow(db, table, id); }) : update(table, id, row),
     remove(table, id) {
       const old = prep(`SELECT * FROM ${table} WHERE id=?`).get(id);
       if (old) changes.getStore()?.push({ table, id: old.id, gone: true, diff: Object.fromEntries(Object.entries(old).filter(([k, v]) => k !== 'id' && v != null && v !== '').map(([k, v]) => [k, [HIDDEN.includes(k) ? '***' : v, null]])) });
@@ -160,5 +164,6 @@ export function openDb(path) {
       prep('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, String(value));
     },
   };
+  postMissing(db); // records from before upgrade 8; afterwards there is nothing to find
   return db;
 }

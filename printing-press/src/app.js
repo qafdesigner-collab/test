@@ -33,6 +33,10 @@ import { outworkRoutes } from './outwork.js';
 import { deliveryRoutes } from './delivery.js';
 import { offcutRoutes } from './offcuts.js';
 import { repairRoutes } from './repairs.js';
+import { invoiceRoutes } from './invoices.js';
+import { paymentRoutes } from './payments.js';
+import { bookRoutes, rateOn } from './books.js';
+import { profitRoutes } from './profit.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -78,6 +82,7 @@ export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' }
     s.dec = Number(s.decimals ?? 2);
     req.today = new Intl.DateTimeFormat('en-CA', { timeZone: s.timezone || 'Asia/Dubai' }).format();
     req.now = new Intl.DateTimeFormat('sv-SE', { timeZone: s.timezone || 'Asia/Dubai', dateStyle: 'short', timeStyle: 'short' }).format();
+    s.vat = String(rateOn(db, req.today) ?? s.vat ?? ''); // a rate with a start date wins over the one from the settings
     res.set('Cache-Control', 'no-store');
     res.page = (title, body, opts) => res.send(String(layout(req, title, body, opts)));
     next();
@@ -134,6 +139,10 @@ export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' }
   templateRoutes(app, db);
   masterRoutes(app, db, filesDir);
   rateRoutes(app, db);
+  invoiceRoutes(app, db);
+  paymentRoutes(app, db);
+  bookRoutes(app, db);
+  profitRoutes(app, db);
   adminRoutes(app, db);
   einvoiceRoutes(app, db);
 

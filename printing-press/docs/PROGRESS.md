@@ -7,8 +7,8 @@ Read this first in a new session, and update it at the end of each phase.
 - [x] Phase 3: CRM, approvals, quotations, several jobs per order
 - [x] Phase 4: artwork approval, workflows, job cards, scheduling, quality (step times are examples until the press enters its own)
 - [x] Phase 5: stock, purchasing, leftovers, outside work, packing and delivery
-- [ ] Phase 6: accounting, partial invoices, actual cost and profit ← next
-- [ ] Phase 7: HR, payroll, commission
+- [x] Phase 6: accounting, part and joint invoices, actual cost and profit (the press's accountant still has to check the accounts and VAT)
+- [ ] Phase 7: sales targets, commission, HR and payroll ← next
 - [ ] Phase 8: portal, notifications, reports
 - [ ] Phase 9: acceptance, training, installation
 
@@ -87,13 +87,33 @@ upgraded with its old data unchanged, its jobs open, and an old stock order was 
 phone width, no errors and nothing wider than the screen; from a request to buy to the supplier invoice, outside work, delivery on a phone and a complaint using only buttons.
 Not verified: a label printer, a real phone camera, and the minimum stock and prices of a real press.
 
+## Phase 6
+
+Built: double-entry books that every invoice, credit note, payment, expense, stock movement and supplier invoice writes to by itself; chart of accounts;
+entries by hand with approval; cash, petty cash and several banks; comparing with the bank statement; closing and reopening months; trial balance, profit and
+loss, balance sheet, cash flow, who owes what and for how long; VAT page and VAT rates with a start date; machines losing value month by month. Invoices
+for a percentage, an amount, some pieces, several jobs together, or an extra charge; proforma; credit notes for a part; receipts and vouchers; account
+statements. Planned against real cost per job, provisional until somebody makes it final, and a report by job, customer, salesman, branch and product.
+
+Left out on purpose: other currencies; separate books per branch or company; importing bank files; writing the VAT return; sending e-invoices; the cost of a
+delivery trip or a repair (enter it under Expenses, with the job number if it belongs to one). An advance is not itself a tax invoice: whether one is needed is
+the accountant's decision, and "Percentage" makes it. Changing permissions by hand before this phase means the role does not get "Accounts" by itself.
+
+Verified: `npm test` passes all 109 tests. One of them does 120 mixed invoices, payments, credit notes and cancellations and checks that the books still equal the lists.
+A Phase 5 database upgraded with its old data unchanged, its jobs open, and books that balance. In a browser: 240 page views of 7 roles in English and Arabic,
+computer and phone width, no errors and nothing wider than the screen; from part invoice to payment, credit note, approval and closed month using only buttons. Nine e-invoice files
+(part, joint, extra charge, part credit notes) passed the PINT AE 2026.11 rules and the UBL schema.
+Not verified: the chart of accounts, VAT and reports by an accountant, and a real bank statement.
+
 ## Decisions
 
 | Decision | Why |
 |---|---|
 | Keep Node.js and SQLite instead of Laravel and MySQL | The prompt says to preserve a working system. See ARCHITECTURE.md for when to change |
 | One company per database, branches inside it | Simplest safe start |
-| Branch limits cover jobs and invoices only | Stock is shared; accounts per branch need Phase 6 |
+| Branch limits cover jobs and invoices only | Stock and books are shared; profit per branch is in Profit by job |
+| Payments are matched to invoices each time they are read, not stored | A cancelled invoice or payment can never leave a wrong match behind |
+| Machine time, wages and overhead of a job stay out of the books | Salaries and rent are entered there already, so nothing counts twice |
 | A job card is optional unless Workflows says otherwise | Running jobs and small jobs keep working as before |
 | Goods are owed for from the day they arrive, at the price of the order | The supplier invoice then only changes the difference, and a missing invoice is visible |
 | Leftovers have no value | The first job paid for the whole sheet, so nothing is counted twice |
@@ -124,6 +144,7 @@ Not verified: a label printer, a real phone camera, and the minimum stock and pr
 
 Then someone who knows the work checks each product template, corrects it and approves it.
 
-## Next: Phase 5
+## Next: Phase 7
 
-Warehouses and reservations, purchase requests and orders with partial receipt, offcuts, outsourced work, packing and delivery notes.
+Sales targets and commission rules, attendance, leave, overtime, payroll and staff documents. Needed from the owner first: the commission rule (invoiced or
+collected money, steps, minimum profit) and the salary and overtime rules, because the system must not invent them.

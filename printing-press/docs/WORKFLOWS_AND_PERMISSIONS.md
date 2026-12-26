@@ -79,6 +79,15 @@ Planned → on the way → delivered, with the name of who took the goods, and a
 A job with a job card can only send pieces that its last steps finished. The job becomes Delivered when all its pieces have arrived; "Yes, delivered" does it without a delivery note.
 Returned goods and complaints are decided by the order desk or quality: send good pieces, print again, give money back, or nothing. The page itself moves no money.
 
+## Invoices, payments and books
+
+1. **Invoices** shows what is ready to invoice. Bill everything, a percentage, an amount or some pieces, add other jobs of the order, or an extra charge. The system never bills more than was agreed.
+2. A payment for an invoice covers it first. A payment for a job covers that job's invoices; the rest waits for it as an advance until it is completely invoiced. Everything else covers the oldest debt.
+3. A wrong invoice is cancelled as a whole. For a part, issue a credit note; whoever may not cancel invoices always needs a yes for it.
+4. Every record writes its own entries under **Accounts**. Entries by hand are only for what no page records. Nothing is deleted: a mistake gets an opposite entry.
+5. Close a month when it is checked. Closing is refused while a check on the Accounts page fails; only someone who may cancel can open it again, with a reason.
+6. The result of a job is provisional until it is delivered, invoiced and made final. Later changes are shown next to the final result.
+
 ## Who sees what
 
 - **Own jobs only**: designers and salesmen see jobs assigned to them. Others with "See every job" see all.
@@ -102,7 +111,7 @@ The admin can change these on the Permissions page. A role whose list was change
 | Sales manager | See every job, not only their own; See costs and prices; Create and change orders; Leads, visits and follow-ups; Customer profiles; Products and mockups; See every salesman's figures; See dies |
 | Order desk | See every job, not only their own; See costs and prices; Create and change orders; Leads, visits and follow-ups; See stock; Issue stock to jobs; Move a job to the next step; Customer profiles; Products and mockups; See dies; Production plan; Job cards, workflows and holds; Work done outside; Packing and deliveries |
 | Estimator | See every job, not only their own; See costs and prices; Create and change orders; Leads, visits and follow-ups; Customer profiles; Products and mockups; See dies; See stock; Rates; Production plan; Product templates and technical approval |
-| Accountant | See every job, not only their own; See costs and prices; Invoices, payments and expenses; Order, buy and correct stock; See stock; Issue stock to jobs; Customer profiles; Set credit limits and approve over the limit; Suppliers; Reports |
+| Accountant | See every job, not only their own; See costs and prices; Invoices, payments and expenses; Accounts, manual entries and closing a month; Order, buy and correct stock; See stock; Issue stock to jobs; Customer profiles; Set credit limits and approve over the limit; Suppliers; Reports |
 | Designer | Move a job to the next step; Customer profiles; Products and mockups; Check artwork before printing; See dies; Add and change dies |
 | Production supervisor | See every job, not only their own; See stock; Issue stock to jobs; Move a job to the next step; See dies; Production plan; Products and mockups; Machines, materials and departments; Job cards, workflows and holds; Quality checks; Check artwork before printing; Receive, count and move stock; Work done outside; Packing and deliveries |
 | Production | See every job, not only their own; See stock; Issue stock to jobs; Move a job to the next step; See dies; Production plan |

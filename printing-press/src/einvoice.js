@@ -82,7 +82,7 @@ export function buildXml(v, d, { credit = false } = {}) {
   const prepaid = credit ? 0 : d.prepaid ?? 0;
   return `<?xml version="1.0" encoding="UTF-8"?>\n` + el(root, [
     cbc('CustomizationID', 'urn:peppol:pint:billing-1@ae-1'), cbc('ProfileID', 'urn:peppol:bis:billing'), cbc('ProfileExecutionID', '00000000'),
-    cbc('ID', credit ? `CN-${v.no}` : v.no), cbc('UUID', credit ? v.void_uuid : v.uuid), cbc('IssueDate', credit ? v.void_date : v.date),
+    cbc('ID', credit ? v.cn ?? `CN-${v.no}` : v.no), cbc('UUID', credit ? v.void_uuid : v.uuid), cbc('IssueDate', credit ? v.void_date : v.date),
     credit ? '' : cbc('DueDate', d.due), cbc(`${root}TypeCode`, credit ? '381' : '380'),
     credit ? cbc('Note', v.void_reason) : '', cbc('DocumentCurrencyCode', 'AED'),
     credit ? cac('DiscrepancyResponse', cbc('ResponseCode', v.void_code)) + cac('BillingReference', cac('InvoiceDocumentReference', cbc('ID', v.no), cbc('IssueDate', v.date))) : '',
@@ -105,8 +105,22 @@ export function einvoiceRoutes(app, db) {
   const office = need('billing'), admin = need('settings');
   const find = req => db.get(`SELECT i.* FROM invoices i JOIN orders o ON o.id=i.order_id WHERE i.id=? ${jobScope(req.user)}`, req.params.id) ?? (() => { throw new UserError(t('Invoice not found'), 404); })();
 
+  // A part credit note is written like the one of a cancelled invoice, with its own number and lines.
+  const NOTES = 'SELECT c.*, i.no inv_no, i.date inv_date FROM credit_notes c JOIN invoices i ON i.id=c.invoice_id JOIN orders o ON o.id=i.order_id WHERE 1';
+  const asNote = c => ({ no: c.inv_no, date: c.inv_date, cn: `CN-${c.inv_no}-${c.no}`, void_uuid: c.uuid, void_date: c.date, void_reason: c.reason, void_code: c.code }), dataOf = (req, c) => invoiceData(db, req.s, c);
+  const findNote = req => db.get(`${NOTES} AND c.id=? ${jobScope(req.user)}`, req.params.id) ?? (() => { throw new UserError(t('Record not found'), 404); })();
+  app.get('/credit-notes/:id/xml', office, (req, res) => {
+    const c = findNote(req), v = asNote(c), d = dataOf(req, c), gaps = missing(d, req.s);
+    if (gaps.length) throw new UserError(t('Missing details: {0}', gaps.join(t(', '))));
+    res.attachment(`credit-note-${v.cn}.xml`).type('application/xml').send(buildXml(v, d, { credit: true }));
+  });
+  app.post('/credit-notes/:id/sent', office, (req, res) => {
+    const c = findNote(req);
+    if (missing(dataOf(req, c), req.s).length) throw new UserError(t('The file for this invoice is not complete'));
+    db.update('credit_notes', c.id, { sent: req.today }); res.redirect('/einvoices');
+  });
   app.get('/einvoices', office, (req, res) => {
-    const rows = db.all(`SELECT i.* FROM invoices i JOIN orders o ON o.id=i.order_id WHERE 1 ${jobScope(req.user)} ORDER BY i.id DESC LIMIT 200`);
+    const rows = db.all(`SELECT i.* FROM invoices i JOIN orders o ON o.id=i.order_id WHERE 1 ${jobScope(req.user)} ORDER BY i.id DESC LIMIT 200`), notes = db.all(`${NOTES} ${jobScope(req.user)} ORDER BY c.id DESC LIMIT 200`);
     const cell = (v, credit) => {
       const col = credit ? 'void_sent' : 'sent', q = credit ? '?credit=1' : '';
       return html`<a href="/invoices/${v.id}/xml${q}">${t('Download XML')}</a><br>${v[col] ? html`<span class="sub">${t('Sent on')} ${n(v[col])}</span>` : post(`/invoices/${v.id}/sent${q}`, t('Mark as sent'), { confirm: t('Have you actually sent it to your service provider?') })}`;
@@ -119,6 +133,7 @@ export function einvoiceRoutes(app, db) {
           ${gaps.length ? html`<td colspan="2"><b class="late">${t('Missing details')}</b><ul>${gaps.map(g => html`<li>${g}</li>`)}</ul><a href="/customers/${v.customer_id}">${t('Customer details')}</a></td>`
             : html`<td>${cell(v)}</td><td>${v.void_date && cell(v, true)}</td>`}</tr>`;
       }), t('No invoices issued yet'))}
+      ${notes.length > 0 && html`<h2>${t('Credit notes')}</h2>${table([t('No.'), t('Customer'), t('Total'), t('Credit note')], notes.map(c => { const v = asNote(c), gaps = missing(dataOf(req, c), req.s); return html`<tr><td><a href="/credit-notes/${c.id}">${n(v.cn)}</a><br><span class="sub">${n(c.date)}</span></td><td>${dataOf(req, c).customer.name}</td><td>${cash(req, c.total)}</td><td>${gaps.length ? html`<b class="late">${t('Missing details')}</b> ${gaps.join(t(', '))}` : html`<a href="/credit-notes/${c.id}/xml">${t('Download XML')}</a><br>${c.sent ? html`<span class="sub">${t('Sent on')} ${n(c.sent)}</span>` : post(`/credit-notes/${c.id}/sent`, t('Mark as sent'), { confirm: t('Have you actually sent it to your service provider?') })}`}</td></tr>`; }))}`}
       ${can(req.user, 'settings') && html`<form method="post" action="/einvoices/settings" class="card"><h2>${t('Press details for e-invoicing')}</h2><div class="grid">
         ${field(t('Trade licence number'), input('e_licence', req.s.e_licence, { dir: 'ltr' }))}${field(t('Licence issuing authority'), input('e_authority', req.s.e_authority, { placeholder: t('Example: Dubai Economy and Tourism') }))}
         ${field(t('City'), input('e_city', req.s.e_city))}${field(t('Emirate'), select('e_emirate', [['', t('Choose an emirate')], ...options(EMIRATES)], req.s.e_emirate))}

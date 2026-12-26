@@ -1,5 +1,6 @@
 import { t } from '../public/i18n.js';
-import { UserError, orderTotals, can, jobScope, ownOnly, STAGES } from './util.js';
+import { LEFT_SQL } from './settle.js';
+import { UserError, orderTotals, roundMills, can, jobScope, ownOnly, STAGES } from './util.js';
 
 /* Rules about one job (a row of "orders") and the order it belongs to (sales_orders), used by several pages. */
 export const seesQuotes = u => can(u, 'prices') || ownOnly(u);
@@ -12,7 +13,7 @@ export const visible = (db, req, id = req.params.id) => {
   return o;
 };
 export const itemsOf = (db, id) => db.all('SELECT i.*, m.name material, m.unit FROM items i LEFT JOIN materials m ON m.id=i.material_id WHERE order_id=? ORDER BY i.id', id);
-export const activeInvoice = (db, id) => db.get('SELECT * FROM invoices WHERE order_id=? AND void_date IS NULL', id);
+export const activeInvoice = (db, id) => db.get('SELECT v.* FROM invoices v JOIN invoice_jobs j ON j.invoice_id=v.id WHERE j.order_id=? AND v.void_date IS NULL ORDER BY v.id DESC LIMIT 1', id); // the newest one
 export const editable = (db, o) => {
   if (activeInvoice(db, o.id)) throw new UserError(t('This order has been invoiced. Cancel the invoice first to change it.'));
   if (o.status === 'cancelled') throw new UserError(t('This order is cancelled'));
@@ -23,7 +24,6 @@ export const unlocked = (db, o) => {
   editable(db, o);
   if (locked(o)) throw new UserError(t('The customer has agreed to this job. Press “Change the agreed job” first.'));
 };
-export const paidOn = (db, id) => db.get(`SELECT COALESCE(SUM(CASE direction WHEN 'in' THEN amount ELSE -amount END),0) v FROM payments WHERE order_id=? AND voided=0`, id).v;
 export const setStatus = (db, req, id, status) => {
   db.update('orders', id, { status });
   db.insert('status_log', { order_id: id, status, user_id: req.user.id, at: req.now });
@@ -32,8 +32,8 @@ export const setStatus = (db, req, id, status) => {
 };
 export const totalOf = (db, s, o) => orderTotals(itemsOf(db, o.id), o.discount, o.vat_rate, s.dec);
 // Approved work not invoiced yet, plus the jobs being approved.
-export const openWork = (db, s, customer, ids) => db.all(`SELECT * FROM orders o WHERE customer_id=? AND status<>'cancelled' AND NOT EXISTS(SELECT 1 FROM invoices WHERE order_id=o.id AND void_date IS NULL)`, customer)
-  .filter(o => o.status in STAGES || ids.includes(o.id)).reduce((x, o) => x + totalOf(db, s, o).total, 0);
+export const openWork = (db, s, customer, ids) => db.all(`SELECT o.*, ${LEFT_SQL} unbilled FROM orders o WHERE customer_id=? AND status<>'cancelled'`, customer)
+  .filter(o => o.unbilled > 0 && (o.status in STAGES || ids.includes(o.id))).reduce((x, o) => x + o.unbilled + roundMills(o.unbilled * o.vat_rate / 100, s.dec), 0);
 
 // A new job, in a new order unless one is given.
 export function addJob(db, req, row, soId) {

@@ -1,22 +1,24 @@
 import { t } from '../public/i18n.js';
-import { UserError, html, str, num, date, oneOf, toMills, METHODS, MOVES, can, jobScope } from './util.js';
+import { UserError, html, str, num, date, oneOf, toMills, MOVES, can, jobScope } from './util.js';
 import { need, hashPassword } from './auth.js';
 import { designsOf, gallery, newDesignForm } from './designs.js';
 import { logoOf, logoImg, uploadForm } from './files.js';
 import { MASTERS, masterFields, readMaster, csvTools, historyOf } from './masters.js';
 import { EMIRATES } from './einvoice.js';
 import { crmPanel } from './crm.js';
+import { settle } from './settle.js';
 import { options, field, input, numInput, select, area, table, post, money, cash, badge, n, orderNo, tabs } from './layout.js';
 
 // Customer balance: what the customer owes us. Supplier balance: what we owe the supplier.
 const BALANCE = {
-  customer: `p.opening + (SELECT COALESCE(SUM(total),0) FROM invoices WHERE customer_id=p.id AND void_date IS NULL)
+  customer: `p.opening + (SELECT COALESCE(SUM(total),0) FROM invoices WHERE customer_id=p.id AND void_date IS NULL) - (SELECT COALESCE(SUM(total),0) FROM credit_notes WHERE customer_id=p.id)
     - (SELECT COALESCE(SUM(CASE direction WHEN 'in' THEN amount ELSE -amount END),0) FROM payments WHERE party_id=p.id AND voided=0)`,
-  supplier: `p.opening + (SELECT COALESCE(SUM(payable),0) FROM moves WHERE supplier_id=p.id) + (SELECT COALESCE(SUM(amount),0) FROM bills WHERE supplier_id=p.id AND outwork_id IS NOT NULL AND void_at IS NULL)
+  supplier: `p.opening + (SELECT COALESCE(SUM(payable+vat),0) FROM moves WHERE supplier_id=p.id) + (SELECT COALESCE(SUM(vat+CASE WHEN outwork_id IS NULL THEN 0 ELSE amount END),0) FROM bills WHERE supplier_id=p.id AND void_at IS NULL)
     - (SELECT COALESCE(SUM(CASE direction WHEN 'out' THEN amount ELSE -amount END),0) FROM payments WHERE party_id=p.id AND voided=0)`,
 };
 // Customers in credit (advances) must not hide what others owe, so only positive balances are summed.
 export const receivables = db => db.get(`SELECT COALESCE(SUM(b),0) v FROM (SELECT ${BALANCE.customer} b FROM parties p WHERE kind='customer') WHERE b>0`).v;
+export const owingCustomers = db => db.all(`SELECT id FROM (SELECT p.id, ${BALANCE.customer} b FROM parties p WHERE kind='customer') WHERE b>0`).map(r => r.id);
 export const payables = db => db.get(`SELECT COALESCE(SUM(b),0) v FROM (SELECT ${BALANCE.supplier} b FROM parties p WHERE kind='supplier') WHERE b>0`).v;
 
 export const balanceOf = (db, id) => db.get(`SELECT ${BALANCE.customer} b FROM parties p WHERE id=?`, id).b;
@@ -27,14 +29,18 @@ export function ledger(db, p) {
   if (cust) for (const v of db.all('SELECT * FROM invoices WHERE customer_id=?', p.id)) {
     rows.push({ date: v.date, text: t('Invoice {0}', v.no), href: `/invoices/${v.id}`, amount: v.total });
     if (v.void_date) rows.push({ date: v.void_date, text: t('Credit note CN-{0}', v.no), amount: -v.total });
+    for (const c of db.all('SELECT * FROM credit_notes WHERE invoice_id=?', v.id)) rows.push({ date: c.date, text: t('Credit note CN-{0}', `${v.no}-${c.no}`), href: `/credit-notes/${c.id}`, amount: -c.total });
   } else {
-    for (const m of db.all('SELECT m.*, x.name, l.po_id FROM moves m JOIN materials x ON x.id=m.material_id LEFT JOIN stock_orders l ON l.id=m.line_id WHERE m.supplier_id=? AND payable<>0', p.id))
-      rows.push({ date: m.date, text: `${m.kind === 'bill' || m.kind === 'sendback' ? t(MOVES[m.kind]) : m.reversal_of ? t('Purchase reversal') : t('Purchase')} ${m.name}`, href: m.po_id ? `/purchasing/${m.po_id}` : `/stock/${m.material_id}`, amount: m.payable });
-    for (const b of db.all('SELECT b.*, w.what FROM bills b JOIN outwork w ON w.id=b.outwork_id WHERE b.supplier_id=? AND void_at IS NULL', p.id)) rows.push({ date: b.date, text: `${t('Outside work')} ${b.what} (${b.no})`, href: `/outwork/${b.outwork_id}`, amount: b.amount });
+    for (const m of db.all('SELECT m.*, x.name, l.po_id FROM moves m JOIN materials x ON x.id=m.material_id LEFT JOIN stock_orders l ON l.id=m.line_id WHERE m.supplier_id=? AND (payable<>0 OR m.vat<>0)', p.id))
+      rows.push({ date: m.date, text: `${m.kind === 'bill' || m.kind === 'sendback' ? t(MOVES[m.kind]) : m.reversal_of ? t('Purchase reversal') : t('Purchase')} ${m.name}`, href: m.po_id ? `/purchasing/${m.po_id}` : `/stock/${m.material_id}`, amount: m.payable + m.vat });
+    for (const b of db.all('SELECT b.*, w.what FROM bills b LEFT JOIN outwork w ON w.id=b.outwork_id WHERE b.supplier_id=? AND (b.outwork_id IS NOT NULL OR b.vat<>0)', p.id)) {
+      const row = { date: b.date, text: b.outwork_id ? `${t('Outside work')} ${b.what} (${b.no})` : t('VAT on invoice {0}', b.no), href: b.outwork_id ? `/outwork/${b.outwork_id}` : `/purchasing/${b.po_id}`, amount: b.vat + (b.outwork_id ? b.amount : 0) };
+      rows.push(row); if (b.void_at) rows.push({ ...row, date: b.void_at.slice(0, 10), text: `${t('Cancelled')}: ${row.text}`, amount: -row.amount });
+    }
   }
-  for (const y of db.all('SELECT * FROM payments WHERE party_id=? AND voided=0', p.id)) {
-    const settles = (y.direction === 'in') === cust;
-    rows.push({ date: y.date, payment: y.id, text: `${settles ? t('Payment') : t('Refund')} ${t(y.method)}${y.note ? ` (${y.note})` : ''}`, amount: settles ? -y.amount : y.amount });
+  for (const y of db.all('SELECT * FROM payments WHERE party_id=?', p.id)) {
+    const settles = (y.direction === 'in') === cust, row = { date: y.date, href: `/payments/${y.id}`, text: `${settles ? t('Payment') : t('Refund')} ${t(y.method)}${y.note ? ` (${y.note})` : ''}`, amount: settles ? -y.amount : y.amount };
+    rows.push(row); if (y.voided) rows.push({ ...row, date: y.void_date ?? y.date, text: `${t('Cancelled')}: ${row.text}`, amount: -row.amount });
   }
   rows.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   let bal = 0;
@@ -43,6 +49,11 @@ export function ledger(db, p) {
 }
 
 export function partyRoutes(app, db) {
+  const openList = (req, p) => {
+    const st = settle(db, p.id), open = st.invoices.filter(v => v.open > 0), kept = [...st.deposits.values()].reduce((a, v) => a + v, 0) + st.unused;
+    return html`${open.length > 0 && html`<h3>${t('Invoices not paid yet')}</h3>${table([t('No.'), t('Date'), t('Payment due'), t('Remaining'), ''], open.map(v => html`<tr><td><a href="/invoices/${v.id}">${n(v.no)}</a></td><td>${n(v.date)}</td><td class="${v.due < req.today ? 'late' : ''}">${n(v.due)}</td><td>${money(req, v.open)}</td><td><a class="btn small ghost" href="/payments/new?invoice=${v.id}">${t('Record a payment')}</a></td></tr>`))}`}
+      ${kept > 0 && html`<p>${t('Paid in advance')}: <b>${cash(req, kept)}</b></p>`}`;
+  };
   const EXTRA = ['type', 'email', 'credit_limit', 'credit_days', 'salesman_id', 'profit', 'services', 'lead_days'];
   const form = (req, p, action) => html`<form method="post" action="${action}" class="card" ${p.id ? html`data-tab="details"` : html`id="add"`}><h2>${p.id ? t('Edit details') : t('Add new')}</h2><div class="grid">
     ${field(t('Name'), input('name', p.name, { required: true }))}${field(t('Phone'), input('phone', p.phone, { dir: 'ltr', type: 'tel' }))}
@@ -80,12 +91,8 @@ export function partyRoutes(app, db) {
         ${tabs([['work', t('Products and jobs')], ['crm', t('Follow-ups')], ['money', t('Account')], ['details', t('Details')], ['login', t('Customer login')]])}
         ${cust && html`<section class="card" data-tab="work"><h2>${t('Made for this customer')}</h2>${designs.length ? gallery(req, db, designs) : html`<p class="empty">${t('Nothing added yet')}</p>`}${can(req.user, 'mockups') && newDesignForm(p.id)}</section>`}
         ${can(req.user, 'billing') && html`
-        <section class="card" data-tab="money"><h2>${t('Account statement')}</h2>${table([t('Date'), t('Details'), t('Amount'), t('Balance'), ''], ledger(db, p).map(r => html`<tr><td>${n(r.date)}</td><td>${r.href ? html`<a href="${r.href}">${r.text}</a>` : r.text}</td><td>${money(req, r.amount)}</td><td>${money(req, r.balance)}</td>
-          <td>${r.payment && can(req.user, 'void') && post(`/payments/${r.payment}/void`, t('Void'), { cls: 'link danger', confirm: t('Void this payment?') })}</td></tr>`), t('No transactions'))}</section>
-        <section class="card" data-tab="money"><h2>${t('Record a payment')}</h2><form method="post" action="/payments" class="row"><input type="hidden" name="party_id" value="${p.id}">
-          ${field(t('Type'), select('direction', kind === 'customer' ? [['in', t('Received from customer')], ['out', t('Refund to customer')]] : [['out', t('Paid to supplier')], ['in', t('Refund from supplier')]]))}
-          ${field(t('Amount'), numInput('amount', '', { required: true }), req.s.currency)}${field(t('Method'), select('method', METHODS.map(m => [m, t(m)])))}
-          ${field(t('Date'), input('date', req.today, { type: 'date', required: true }))}${field(t('Note'), input('note'))}<button class="btn">${t('Save payment')}</button></form></section>`}
+        <section class="card" data-tab="money"><div class="head"><h2>${t('Account statement')}</h2><div class="actions"><a class="btn" href="/payments/new?party=${p.id}">${t('Record a payment')}</a><a class="btn ghost" href="${base}/${p.id}/statement">${t('Print statement')}</a></div></div>
+          ${cust && openList(req, p)}${table([t('Date'), t('Details'), t('Amount'), t('Balance')], ledger(db, p).map(r => html`<tr><td>${n(r.date)}</td><td>${r.href ? html`<a href="${r.href}">${r.text}</a>` : r.text}</td><td>${money(req, r.amount)}</td><td>${money(req, r.balance)}</td></tr>`), t('No transactions'))}</section>`}
         ${orders.length > 0 && html`<section class="card" data-tab="work"><h2>${t('Recent orders')}</h2>${table([t('No.'), t('Job'), t('Status')], orders.map(o => html`<tr><td>${n(orderNo(o.id))}</td><td><a href="/orders/${o.id}">${o.title}</a></td><td>${badge(o.status)}</td></tr>`))}</section>`}
         ${cust && html`<section class="card" data-tab="details"><h2>${t('Logo')}</h2>${uploadForm(req, 'logo', p.id)}<p class="sub">${t('Printed on quotations, invoices and job tickets.')}</p></section>`}
         ${cust && can(req.user, 'crm') && html`<div data-tab="crm">${crmPanel(db, req, { party_id: p.id })}</div>`}
@@ -99,6 +106,13 @@ export function partyRoutes(app, db) {
         ${cust && can(req.user, 'logins') && html`<section class="card" data-tab="login"><h2>${t('Customer login')}</h2><p class="sub">${t('The customer sees their own jobs, stages and mockups. No prices and no die lines.')}</p>
           ${logins.length > 0 && html`<ul class="list">${logins.map(u => html`<li>${n(u.username)} <span>${u.active ? t('Active') : t('Disabled')}</span> ${post(`/customers/${p.id}/logins/${u.id}/toggle`, u.active ? t('Disable') : t('Enable'))}</li>`)}</ul>`}
           <form method="post" action="/customers/${p.id}/logins" class="row">${field(t('Username'), input('username', logins[0]?.username, { required: true, dir: 'ltr', autocomplete: 'off' }))}${field(t('Password'), input('password', '', { type: 'password', required: true, minlength: 8, autocomplete: 'new-password' }), t('At least 8 characters'))}<button class="btn ghost">${logins.length ? t('Set new password') : t('Create login')}</button></form></section>`}`);
+    });
+    app.get(`${base}/:id/statement`, need('billing'), (req, res) => {
+      const p = find(req.params.id), from = req.query.from ? date(req.query.from, t('From')) : '', to = req.query.to ? date(req.query.to, t('To')) : req.today, all = ledger(db, p).filter(r => r.date <= to), before = all.filter(r => from && r.date < from), rows = all.slice(before.length), end = all.at(-1)?.balance ?? 0;
+      res.page(t('Account statement'), html`<div class="tools"><button class="btn" data-print>${t('Print or save PDF')}</button> <a href="${base}/${p.id}#tab-money">${t('Back')}</a><form class="filter">${field(t('From'), input('from', from, { type: 'date' }))}${field(t('To'), input('to', to, { type: 'date' }))}<button class="btn ghost">${t('Show')}</button></form></div>
+        <article class="paper"><header><div><h2>${req.s.name}</h2><p>${req.s.address}</p><p>${n(req.s.phone ?? '')}</p>${req.s.tax_no && html`<p>${t('TRN:')} ${n(req.s.tax_no)}</p>`}</div><div><h1>${t('Account statement')}</h1><p>${from && html`${n(from)} – `}${n(to)}</p></div></header><i class="bar"></i><p class="to">${t('To:')} <b>${p.name}</b>${p.address && html`<br>${p.address}`}</p>
+        <table><thead><tr><th>${t('Date')}</th><th>${t('Details')}</th><th>${t('Amount')}</th><th>${t('Balance')}</th></tr></thead><tbody>${before.length > 0 && html`<tr><td>${n(from)}</td><td>${t('Balance before')}</td><td></td><td>${money(req, before.at(-1).balance)}</td></tr>`}${rows.map(r => html`<tr><td>${n(r.date)}</td><td>${r.text}</td><td>${money(req, r.amount)}</td><td>${money(req, r.balance)}</td></tr>`)}</tbody></table>
+        <dl class="totals"><div class="grand"><dt>${kind === 'customer' ? t('You owe us') : t('We owe you')}</dt><dd>${cash(req, end)}</dd></div></dl></article>`, { print: true });
     });
     app.post(`${base}/:id`, office, (req, res) => { const p = find(req.params.id); db.update('parties', p.id, { ...read(req.body), ...readMaster(db, req, spec, req.body, EXTRA) }); res.redirect(`${base}/${p.id}`); });
     app.post(`${base}/:id/active`, office, (req, res) => { const p = find(req.params.id); db.update('parties', p.id, { active: p.active ? 0 : 1 }); res.redirect(`${base}/${p.id}`); });
@@ -136,20 +150,4 @@ export function partyRoutes(app, db) {
     res.redirect(`/customers/${u.party_id}`);
   });
 
-  app.post('/payments', need('billing'), (req, res) => {
-    const b = req.body, p = db.get('SELECT * FROM parties WHERE id=?', Number(b.party_id));
-    if (!p) throw new UserError(t('Account not found'));
-    const order = b.order_id ? db.get(`SELECT id FROM orders o WHERE id=? AND customer_id=? ${jobScope(req.user)}`, Number(b.order_id), p.id) : null;
-    if (b.order_id && !order) throw new UserError(t('Order not found'));
-    const amount = toMills(num(b.amount, t('Amount')), req.s.dec);
-    if (amount <= 0) throw new UserError(t('The amount must be more than zero'));
-    db.insert('payments', { party_id: p.id, order_id: order?.id ?? null, direction: oneOf(b.direction, ['in', 'out'], t('Type')), amount, method: oneOf(b.method, METHODS, t('Method')), date: date(b.date, t('Date')), note: str(b.note, t('Note'), { required: false }), user_id: req.user.id });
-    res.redirect(order ? `/orders/${order.id}` : `/${p.kind}s/${p.id}`);
-  });
-  app.post('/payments/:id/void', need('void'), (req, res) => {
-    const y = db.get('SELECT y.id, y.party_id, p.kind FROM payments y JOIN parties p ON p.id=y.party_id WHERE y.id=?', req.params.id);
-    if (!y) throw new UserError(t('Payment not found'), 404);
-    db.update('payments', y.id, { voided: 1 });
-    res.redirect(`/${y.kind}s/${y.party_id}`);
-  });
 }

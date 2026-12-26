@@ -88,15 +88,27 @@ Do not enter supplier invoices for goods or outside work again under Expenses; t
 
 - A job starts as a quotation. The customer's yes locks its prices and starts production. Issuing the invoice locks its items.
 - Sales count on the invoice date; materials count when issued from stock, at average cost.
-- Cancelling an invoice creates credit note `CN-<invoice number>`; the order can then be changed and invoiced again.
+- Cancelling an invoice creates credit note `CN-<invoice number>`; the order can then be changed and invoiced again. Credit notes for a part are `CN-<invoice number>-1`, `-2` and so on.
+- Every invoice, payment, expense and stock movement writes its own entries under **Accounts**. To start: enter the money and debts you have today (Accounts, Write an entry, against "Starting balances"), your machines, the costs per hour of machines and departments, and the overhead.
+- The accounts, VAT page and reports add up what was entered. The list of accounts is an example. **Have your accountant check the setup and the figures before you use them for a tax return.**
 
 ## E-invoicing
 
-The E-invoicing page builds UBL files in Peppol PINT AE format for invoices and full credit notes. It does not send
+The E-invoicing page builds UBL files in Peppol PINT AE format for invoices and credit notes. It does not send
 them: that goes through an Accredited Service Provider. Covered: AED, 5% VAT, UAE customers with a TRN.
-Not covered: exports, zero-rated or exempt supplies, free zone transactions, partial credit notes, customers without a TRN.
+Not covered: exports, zero-rated or exempt supplies, free zone transactions, customers without a TRN.
 
-Generated samples were checked against the PINT AE 2026.11 validation rules (from the `phive-rules-peppol-pint` 5.1.4
+Dates published by the Ministry of Finance, read in December 2026; check them again, because they were changed once already:
+
+| Yearly revenue | Provider appointed by | E-invoicing from |
+|---|---|---|
+| AED 50 million or more | 30 October 2026 | 1 January 2027 |
+| Less than AED 50 million | 31 March 2027 | 1 July 2027 |
+
+Sources: [Ministerial Decision 244 of 2025](https://mof.gov.ae/wp-content/uploads/2025/09/Ministerial-Decision-No.-244-of-2025-on-the-Implementation-of-the-Electronic-Invoicing-System.pdf),
+[Ministerial Decision 66 of 2026](https://mof.gov.ae/wp-content/uploads/2026/05/Ministerial-Resolution-No.-66-of-2026-Amending-Certain-Provisions-of-Ministerial-Resolution-No.-244-of-2025-Regarding-the-Implementation-of-the-Electronic-Invoicing-System-En-20260514.pdf).
+
+Generated samples, including part invoices and part credit notes, were checked against the PINT AE 2026.11 validation rules (from the `phive-rules-peppol-pint` 5.1.4
 package) and the UBL 2.1 schema. `npm test` does not repeat that check, so redo it after changing `src/einvoice.js`.
 
 ## Code

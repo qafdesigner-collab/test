@@ -5,24 +5,25 @@ Status: **done** = built and tested, **part** = a smaller version works, **no** 
 
 | Area | Status | What works | What is missing | Phase |
 |---|---|---|---|---|
-| Login, roles, permissions | done | 15 roles, permissions editable per role, checked on the server on every page, approval rules with up to three steps | Approvals for overtime, payroll and postings | 6–7 |
-| Company and branches | part | One company; staff can be tied to a branch and then see only its jobs and invoices | Several companies in one database; stock and accounts per branch | 6 |
+| Login, roles, permissions | done | 15 roles, permissions editable per role, checked on the server on every page, approval rules with up to three steps | Approvals for overtime and payroll | 7 |
+| Company and branches | part | One company; staff can be tied to a branch and then see only its jobs and invoices | Several companies in one database; stock and books per branch | later |
 | Departments, operations | done | Lists with history, on/off, import and export | | |
-| Customers | part | Types, contacts, delivery addresses, credit limit and days, salesman, usual profit, ledger, logo, login, follow-ups | Fixed price list per customer | 6 |
+| Customers | part | Types, contacts, delivery addresses, credit limit and days, salesman, usual profit, ledger, logo, login, follow-ups | Fixed price list per customer | later |
 | Suppliers | done | Services, lead time, contacts, ledger, prices offered and paid, days, late and bad shares from real records | | |
 | Materials | part | GSM, size, form, grain, brand, coating, pack size, unit conversion from real dimensions | Following single lots (cost is an average per material) | later |
-| Machines | part | Sheet and print limits, GSM, colours, speed, setup, hourly cost, condition, hours a day, repairs and planned maintenance, use of the last 30 days | Named shifts, operator skills, repair cost in the accounts | 6, 7 |
+| Machines | part | Sheet and print limits, GSM, colours, speed, setup, hourly cost, condition, hours a day, repairs and planned maintenance, use of the last 30 days | Named shifts, operator skills, repair cost linked to the accounts | 7 |
 | Rates | done | Setup, running and minimum charge per operation, machine or supplier, quantity tiers, start dates, material price list, approval of changes | | |
 | Costing | part | Own product templates, parts, layouts, alternatives, quantity breaks, frozen versions, technical check | Confirmation with real cost sheets, folding signatures | with the press |
 | Dies and tooling | part | Dies, blocks and plates with owner, condition, paper weight, use, reservation, suggestions | Exact fit to each die-cutting machine | later |
 | CRM | done | Leads with stages, calls, visits with optional place and photo, follow-ups, a salesman's own customers | Reminders by message | 8 |
-| Quotations and orders | part | Several jobs per order, numbered versions with validity, differences, approval, online answer and proof, locked prices, repeat orders, customer PO, partial delivery | Partial and joint invoices | 6 |
+| Quotations and orders | done | Several jobs per order, numbered versions with validity, differences, approval, online answer and proof, locked prices, repeat orders, customer PO, partial delivery, part and joint invoices | | |
 | Design | part | Mockups; artwork versions with checklist, customer answer by link or by staff, approval locked to one version, design queue | Notes drawn on the picture, answers inside the customer login, virus scan of uploads | 8, 9 |
 | Workflow and shop floor | done | Own workflows, job cards with QR, counting good and rejected, rework, holds, quality checklists, plan per machine | Camera scanning inside the app | 8 |
 | Stock and buying | done | Places, reserved and free stock, issue and return, counts with approval, damaged goods, material owned by a customer, leftovers, requests, supplier prices, purchase orders with approval, part deliveries, refused goods, invoice check, goods sent back | Lots, a stock value per place | later |
 | Outsourcing, packing, delivery | done | Outside work for a step or a whole job with good, bad and lost counts, price comparison, slip, invoice; boxes and labels, deliveries in parts, driver page, delivery note, photo, returns and complaints, customer confirms online | Route planning, drawing a signature on the screen (a photo of the signed note instead) | later |
-| Accounts | part | Invoices, credit notes, payments, ledgers, expenses, profit report | Double entry, periods, bank, balance sheet, partial invoices | 6 |
-| E-invoicing | part | Peppol PINT AE files for invoices and full credit notes | Sending through an accredited provider | 6, 8 |
+| Accounts | part | Double entry, chart, months closed and reopened, bank comparison, part and joint invoices, proforma, credit notes, receipts, expenses, VAT page, ageing, profit and loss, balance sheet, cash flow, machines losing value | Check by an accountant; other currencies; bank files | with the press, later |
+| Actual cost and profit | done | Planned and real material, machine time, wages, outside work, overhead and direct costs per job; provisional and final; report by job, customer, salesman, branch, product | | |
+| E-invoicing | part | Peppol PINT AE files for invoices and credit notes, whole or part | Sending through an accredited provider | 8 |
 | Commission and targets | part | Percentage of the invoice, monthly target | Commission on money collected, tiers, minimum margin | 7 |
 | HR and payroll | no | | All of it | 7 |
 | Customer portal | part | Own jobs, stage and mockups | Approvals, quote requests, statement | 8 |

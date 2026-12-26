@@ -116,3 +116,7 @@ progress.bar{appearance:none;border:0;border-radius:6px;overflow:hidden;backgrou
 .labels{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}.label{display:flex;justify-content:space-between;gap:12px;background:#fff;color:#1b1d22;border:1px solid #1b1d22;border-radius:4px;padding:12px;break-inside:avoid}.label h2,.label p{margin:0 0 .3rem}.label .pcs{font-size:1.5rem;font-weight:700}.label svg{width:92px;height:92px;flex:none}
 @media screen and (max-width:700px){.paper{overflow-x:auto}.tools .inline select{max-width:60vw}}
 .card>.head{margin-bottom:.8rem}.suggest>span:first-child{flex:1 1 320px}.suggest .btn{white-space:nowrap}
+
+.badge.p-paid{background:var(--done);color:var(--card);border-color:transparent}.badge.p-part{background:var(--yellow);color:#1b1d22;border-color:transparent}.badge.p-late{color:var(--bad);border-color:currentColor}
+tr.sum th,tr.sum td{font-weight:700;border-top:2px solid var(--ink)}.actions.wrap{flex-wrap:wrap;margin-bottom:1.2rem}.pager{display:flex;gap:1.5rem;justify-content:center}.entry .head{margin-bottom:.4rem}.entry table{margin:0}.way{border:1px solid var(--line);border-radius:6px;padding:.7rem 1rem;margin:0 0 .8rem;min-width:0}.way:has(input[name=how]:checked){border-color:var(--accent)}.way .tick{margin:0 0 .4rem}td.in{padding-inline-start:1.8rem;color:var(--mute)}
+input[type=month]{min-width:0;max-width:100%}.grid>*{min-width:0}

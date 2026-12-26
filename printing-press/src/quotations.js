@@ -3,12 +3,13 @@ import { randomBytes } from 'node:crypto';
 import { UserError, html, str, date, oneOf, can, orderTotals, STAGES } from './util.js';
 import { need } from './auth.js';
 import { field, input, select, area, table, post, money, cash, badge, n, orderNo, fmt, options, totalsBox } from './layout.js';
-import { itemsOf, visible, setStatus, openWork, orderOf, addJob, seesPrices, soNo, quoteNo, paidOn, activeInvoice, totalOf } from './jobs.js';
+import { itemsOf, visible, setStatus, openWork, orderOf, addJob, seesPrices, soNo, quoteNo, activeInvoice, totalOf } from './jobs.js';
 import { reserveAll } from './stock.js';
 import { ruleOf, asks, ask, asksOf, dropAsks, approvalCard, onApproved } from './approvals.js';
 import { reserveDies, unchecked } from './quotes.js';
 import { pauseAll, sync } from './work.js';
 import { balanceOf } from './parties.js';
+import { jobMoney } from './invoices.js';
 import { companySnapshot } from './einvoice.js';
 import { filesOf, uploadForm, fileCard, logoOf, logoImg } from './files.js';
 
@@ -158,12 +159,12 @@ export function quotationRoutes(app, db) {
   // ---- the whole order ----
   app.get('/sales-orders/:id', (req, res) => {
     const so = orderOf(db, req, req.params.id), u = req.user, prices = seesPrices(u), isOffice = can(u, 'orders'), keys = Object.keys(STAGES), live = so.jobs.filter(o => o.status !== 'cancelled'), done = live.filter(o => keys.indexOf(o.status) >= 3).length;
-    const quotes = prices ? db.all('SELECT q.*, u.name who FROM quotations q JOIN users u ON u.id=q.user_id WHERE so_id=? ORDER BY no DESC', so.id) : [], sum = live.reduce((a, o) => { const x = totalOf(db, req.s, o); return { total: a.total + x.total, paid: a.paid + paidOn(db, o.id) }; }, { total: 0, paid: 0 });
+    const quotes = prices ? db.all('SELECT q.*, u.name who FROM quotations q JOIN users u ON u.id=q.user_id WHERE so_id=? ORDER BY no DESC', so.id) : [], sum = live.reduce((a, o) => { const x = totalOf(db, req.s, o); return { total: a.total + x.total, paid: a.paid + jobMoney(db, req.s, o).paid }; }, { total: 0, paid: 0 });
     const places = db.all('SELECT * FROM addresses WHERE party_id=? AND (active=1 OR id=?) ORDER BY label', so.customer_id, so.address_id ?? 0), place = places.find(a => a.id === so.address_id), last = prices && latestOf(db, so.id), out = last && ['waiting', 'ready', 'sent'].includes(stateOf(db, req.s, last, req.today)), open = isOffice && !out && openJobs(db, so.id).length > 0;
     res.page(so.title, html`<div class="head"><div><h1>${so.title}</h1><p class="sub">${t('Order')} ${n(soNo(so.id))} · ${can(u, 'customers') ? html`<a href="/customers/${so.customer_id}">${so.customer}</a>` : so.customer} · ${n(so.date)}${so.po && html` · ${t('Customer PO')} ${n(so.po)}`}${so.repeat_of && html` · <a href="/sales-orders/${so.repeat_of}">${t('Repeat of {0}', soNo(so.repeat_of))}</a>`}</p></div>
       <div class="actions">${out && html`<a class="btn" href="/quotations/${last.id}">${t('Open quotation')}</a>`}${open && post(`/sales-orders/${so.id}/quotation`, t('Prepare quotation'), { cls: 'btn' })}${isOffice && can(u, 'prices') && post(`/sales-orders/${so.id}/repeat`, t('Order again'), { cls: 'btn ghost', confirm: t('Copy this order into a new one, with today’s prices?') })}</div></div>
       ${live.length > 0 && html`<p><b>${t('{0} of {1} jobs are finished', done, live.length)}</b></p><progress class="bar" max="${live.length * 4}" value="${live.reduce((a, o) => a + Math.min(4, Math.max(0, keys.indexOf(o.status) + (o.status === 'quote' ? 0 : 1))), 0)}"></progress>`}
-      <section class="card"><h2>${t('Jobs in this order')}</h2>${table([t('No.'), t('Job'), t('Status'), t('Due'), ...prices ? [t('Total'), t('Paid')] : []], so.jobs.map(o => html`<tr class="${o.status === 'cancelled' ? 'void' : ''}"><td>${n(orderNo(o.id))}</td><td><a href="/orders/${o.id}">${o.title}</a>${o.changing && html` <small class="late">${t('being changed')}</small>`}</td><td>${badge(o.status)}</td><td>${n(o.due)}</td>${prices && html`<td>${money(req, totalOf(db, req.s, o).total)}</td><td>${money(req, paidOn(db, o.id))}</td>`}</tr>`), '')}
+      <section class="card"><h2>${t('Jobs in this order')}</h2>${table([t('No.'), t('Job'), t('Status'), t('Due'), ...prices ? [t('Total'), t('Paid')] : []], so.jobs.map(o => html`<tr class="${o.status === 'cancelled' ? 'void' : ''}"><td>${n(orderNo(o.id))}</td><td><a href="/orders/${o.id}">${o.title}</a>${o.changing && html` <small class="late">${t('being changed')}</small>`}</td><td>${badge(o.status)}</td><td>${n(o.due)}</td>${prices && html`<td>${money(req, totalOf(db, req.s, o).total)}</td><td>${money(req, jobMoney(db, req.s, o).paid)}</td>`}</tr>`), '')}
         ${prices && html`<dl class="totals"><div class="grand"><dt>${t('Total')}</dt><dd>${cash(req, sum.total)}</dd></div><div><dt>${t('Paid')}</dt><dd>${money(req, sum.paid)}</dd></div></dl>`}
         ${isOffice && html`<form method="post" action="/sales-orders/${so.id}/jobs" class="row">${field(t('Another job for this order'), input('title', '', { required: true, placeholder: t('Example: Paper bags') }))}${field(t('Due date'), input('due', live.at(-1)?.due, { type: 'date' }))}<button class="btn ghost">${t('Add job')}</button></form>`}</section>
       ${prices && html`<section class="card"><h2>${t('Quotations')}</h2>${table([t('No.'), t('Date'), t('User'), t('Total'), t('Valid until'), t('Status')], quotes.map(q => html`<tr><td><a href="/quotations/${q.id}">${n(quoteNo(q))}</a></td><td>${n(q.at)}</td><td>${q.who}</td><td>${money(req, q.total)}</td><td>${n(q.valid_until)}</td><td>${stamp(req, q)}</td></tr>`), t('No quotation prepared yet'))}</section>`}
