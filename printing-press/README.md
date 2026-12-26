@@ -18,20 +18,45 @@ and creates the admin account.
 |---|---|
 | `PORT` | Default `3000` |
 | `DB_PATH` | Database file, default `data/press.db` |
+| `FILES_DIR` | Uploaded files, default `files` next to the database |
 | `SETUP_CODE` | Fixes the setup code instead of a random one per start |
 | `TRUST_PROXY` | Set to `1` behind an HTTPS proxy. Needed for secure cookies and correct login throttling |
 
 ## Hosting
 
-All data is in one SQLite file, so the host must offer a **persistent disk** and run **one** instance.
+Data is one SQLite file plus a folder of uploaded files, so the host must offer a **persistent disk** and run **one** instance.
 Serverless hosts lose the data. A `Dockerfile` is included: mount a volume at `/data`, serve it over HTTPS and
-set `TRUST_PROXY=1`. Download a backup regularly from Settings.
+set `TRUST_PROXY=1`. A proxy in front must
+allow uploads of 150 MB (nginx: `client_max_body_size 160m`). Download a backup regularly from Settings.
+
+To restore, stop the app, unpack the backup `.tar` into the data folder (`press.db` and `files/`), delete any
+`press.db-wal` and `press.db-shm` there, and start it again.
 
 ## Roles
 
-- **Admin**: everything, including reports, settings, users, cancelling invoices and voiding payments.
-- **Office and accounts**: orders, customers, invoices, payments, stock, expenses.
-- **Production**: jobs, stages, job tickets and stock quantities. No prices.
+Every person gets their own login. Staff are added in Settings; customer logins on the customer's page.
+
+| Role | Sees and does |
+|---|---|
+| Admin | Everything, including settings, users and backup |
+| Manager | Everything except settings, users and backup |
+| Order desk | Customers, quotations, orders, assigning designer and salesman, plan |
+| Accountant | Invoices, payments, expenses, suppliers, stock orders, reports |
+| Designer | Own jobs only, customer profiles, mockups, dies. No prices |
+| Production | All jobs, stages, plan, stock quantities, dies. No prices |
+| Die maker and die-cutting | All jobs, stages, plan, dies. No prices |
+| Salesman | Own jobs, own sales, commission and target. No costs |
+| Customer | Own jobs with their stage, and own mockups. No prices, dies or die lines |
+
+The rules are the `CAPS` table in `src/util.js`.
+
+## Mockups, dies and planning
+
+- Mockups: PNG, JPG, WebP or PDF, up to 100 MB each. Settings can raise this to 150 MB.
+- Every die gets a number (`D-0001`). Entering a box size suggests existing dies within 1.5 cm per side; change that on the Dies page.
+- The plan takes the hours entered per stage and schedules the earliest due date first, one job at a time per stage.
+  It warns about stock that has not arrived but does not delay the job for it.
+- Commission is a percentage of the invoice before VAT, fixed when the invoice is issued and taken back if it is cancelled.
 
 ## How the money works
 

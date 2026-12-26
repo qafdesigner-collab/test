@@ -1,0 +1,127 @@
+import { t } from '../public/i18n.js';
+import busboy from 'busboy';
+import { createWriteStream, mkdirSync } from 'node:fs';
+import { open, rename, rm } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
+import { randomBytes } from 'node:crypto';
+import { extname, join, resolve } from 'node:path';
+import { UserError, html, can } from './util.js';
+import { field, post, n } from './layout.js';
+
+const MB = 1024 * 1024;
+export const MAX_MB = 150;
+const IMAGES = ['image/png', 'image/jpeg', 'image/webp'];
+const DIE_EXT = ['.pdf', '.ai', '.eps', '.dxf', '.cdr', '.svg', '.png', '.jpg', '.jpeg'];
+// owner: column of files that links the upload to its record. cap: who may add and remove it.
+const KINDS = {
+  logo: { cap: 'customers', accept: '.png,.jpg,.jpeg,.webp', label: 'Logo', owner: 'party_id', table: 'parties', back: '/customers/' },
+  mockup: { cap: 'mockups', accept: '.png,.jpg,.jpeg,.webp,.pdf', label: 'Mockup', owner: 'design_id', table: 'designs', back: '/designs/' },
+  dieline: { cap: 'dies', accept: DIE_EXT.join(','), label: 'Die line file', owner: 'die_id', table: 'dies', back: '/dies/' },
+};
+const limitMb = (s, kind) => kind === 'logo' ? 5 : Number(s.mockup_mb || 100);
+
+// The type comes from the file's own bytes, never from its name or what the browser claims.
+function sniff(b) {
+  if (b.subarray(0, 4).toString('latin1') === '\x89PNG') return 'image/png';
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP') return 'image/webp';
+  if (b.subarray(0, 5).toString() === '%PDF-') return 'application/pdf';
+  return 'application/octet-stream';
+}
+async function head(path) {
+  const f = await open(path);
+  try { const b = Buffer.alloc(16); await f.read(b, 0, 16, 0); return b; } finally { await f.close(); }
+}
+
+// Streams the "file" (and optional preview "thumb") parts to disk, so a 150 MB upload never sits in memory.
+async function receive(req, dir, maxBytes) {
+  if (!req.is('multipart/form-data')) throw new UserError(t('Choose a file'));
+  const got = {}, writes = [];
+  let failed = false, bb;
+  const note = p => p.catch(() => { failed = true; }); // handled at once: a dropped connection must not become an unhandled rejection
+  try { bb = busboy({ headers: req.headers, defParamCharset: 'utf8', limits: { files: 2, fields: 5, fileSize: maxBytes } }); } catch { throw new UserError(t('Choose a file')); }
+  bb.on('file', (name, stream, info) => {
+    if (!['file', 'thumb'].includes(name) || got[name]) return stream.resume();
+    const f = got[name] = { path: join(dir, `tmp-${randomBytes(12).toString('hex')}`), name: info.filename || '', size: 0 };
+    stream.on('data', d => { f.size += d.length; });
+    writes.push(note(pipeline(stream, createWriteStream(f.path)).then(() => { f.tooBig = stream.truncated; })));
+  });
+  await note(pipeline(req, bb));
+  await Promise.all(writes);
+  return { got, failed };
+}
+
+export const uploadForm = (req, kind, id) => {
+  const k = KINDS[kind], mb = limitMb(req.s, kind);
+  return html`<form method="post" enctype="multipart/form-data" action="/upload/${kind}/${id}" class="upload" data-max="${mb}">
+    ${field(t(k.label), html`<input type="file" name="file" accept="${k.accept}" required>`, t('Up to {0} MB', mb))}
+    <button class="btn ghost">${t('Upload')}</button><progress max="1" value="0" hidden></progress></form>`;
+};
+export const thumb = (f, cls = 'thumb') => html`<a class="${cls}" href="/files/${f.id}" target="_blank" rel="noopener">${f.has_thumb ? html`<img src="/files/${f.id}?thumb=1" alt="${f.name}" loading="lazy">` : html`<span>${extname(f.name).slice(1).toUpperCase() || 'FILE'}</span>`}</a>`;
+export const fileCard = (req, f) => html`<figure class="file">${thumb(f)}<figcaption>${f.name}<br><span class="sub">${f.size < MB ? html`${n(Math.ceil(f.size / 1024))} KB` : html`${n(Math.round(f.size / MB * 10) / 10)} MB`}</span> ${can(req.user, KINDS[f.kind].cap) && post(`/files/${f.id}/delete`, t('Delete'), { cls: 'link danger', confirm: t('Delete this file?') })}</figcaption></figure>`;
+export const filesOf = (db, kind, id) => db.all(`SELECT * FROM files WHERE kind=? AND ${KINDS[kind].owner}=? ORDER BY id DESC`, kind, id);
+export const logoOf = (db, partyId) => db.get("SELECT * FROM files WHERE kind='logo' AND party_id=?", partyId);
+export const logoImg = f => f && html`<img class="logo" src="/files/${f.id}?thumb=1" alt="">`;
+
+// Salesmen reach a product only through one of their own jobs; other staff may open any product.
+export const seesDesign = (db, u, id) => can(u, 'alljobs') || can(u, 'customers') || Boolean(db.get('SELECT 1 FROM order_designs x JOIN orders o ON o.id=x.order_id WHERE x.design_id=? AND o.salesman_id=?', id, u.id));
+
+export function fileRoutes(app, db, dir) {
+  dir = resolve(dir);
+  mkdirSync(dir, { recursive: true });
+  const erase = f => Promise.all([rm(join(dir, f.disk), { force: true }), rm(join(dir, `${f.disk}-t`), { force: true })]);
+  app.locals.eraseFiles = files => Promise.all(files.map(erase));
+
+  app.post('/upload/:kind/:id', async (req, res) => {
+    const k = Object.hasOwn(KINDS, req.params.kind) && KINDS[req.params.kind], kind = req.params.kind;
+    if (!k) throw new UserError(t('Page not found'), 404);
+    if (!can(req.user, k.cap)) throw new UserError(t('You do not have permission for this change'), 403);
+    const owner = db.get(`SELECT * FROM ${k.table} WHERE id=?`, req.params.id);
+    if (!owner || (kind === 'logo' && owner.kind !== 'customer')) throw new UserError(t('Record not found'), 404);
+    const mb = limitMb(req.s, kind);
+    const { got: { file, thumb: small }, failed } = await receive(req, dir, mb * MB);
+    try {
+      if (file?.tooBig) throw new UserError(t('The file is larger than {0} MB', mb), 413);
+      if (failed) throw new UserError(t('The upload did not finish. Try again.'));
+      if (!file?.size) throw new UserError(t('Choose a file'));
+      const ext = extname(file.name).toLowerCase(), mime = sniff(await head(file.path));
+      const ok = kind === 'dieline' ? DIE_EXT.includes(ext) : IMAGES.includes(mime) || (kind === 'mockup' && mime === 'application/pdf');
+      if (!ok) throw new UserError(t('This type of file is not accepted. Use: {0}', k.accept.replaceAll(',', ', ')));
+      const hasThumb = small?.size > 0 && !small.tooBig && small.size < MB && sniff(await head(small.path)) === 'image/jpeg';
+      const disk = randomBytes(16).toString('hex'), old = kind === 'logo' ? filesOf(db, 'logo', owner.id) : [];
+      await rename(file.path, join(dir, disk));
+      if (hasThumb) await rename(small.path, join(dir, `${disk}-t`));
+      db.tx(() => {
+        for (const o of old) db.run('DELETE FROM files WHERE id=?', o.id);
+        db.insert('files', { kind, disk, party_id: kind === 'logo' ? owner.id : kind === 'mockup' ? owner.party_id : null, design_id: kind === 'mockup' ? owner.id : null, die_id: kind === 'dieline' ? owner.id : null,
+          name: file.name.slice(0, 200), mime: ext === '.ai' ? 'application/octet-stream' : mime, size: file.size, has_thumb: hasThumb ? 1 : 0, user_id: req.user.id, at: req.now });
+      });
+      await Promise.all(old.map(erase));
+    } finally {
+      for (const f of [file, small]) if (f) await rm(f.path, { force: true });
+    }
+    res.redirect(k.back + owner.id);
+  });
+
+  const find = id => db.get('SELECT * FROM files WHERE id=?', id) ?? (() => { throw new UserError(t('File not found'), 404); })();
+  app.get('/files/:id', (req, res) => {
+    const f = find(req.params.id), u = req.user;
+    // Customers reach only their own logo and mockups; die lines are for the people who work with dies.
+    const allowed = u.role === 'customer' ? f.kind !== 'dieline' && f.party_id === u.party_id : f.kind === 'dieline' ? can(u, 'viewdies') : f.kind === 'logo' || seesDesign(db, u, f.design_id);
+    if (!allowed) throw new UserError(t('File not found'), 404);
+    const small = req.query.thumb === '1' && f.has_thumb;
+    const inline = small || [...IMAGES, 'application/pdf'].includes(f.mime);
+    res.attachment(f.name);
+    if (inline) res.set('Content-Disposition', res.get('Content-Disposition').replace(/^attachment/, 'inline'));
+    res.type(small ? 'image/jpeg' : f.mime);
+    res.set('Cache-Control', 'private, max-age=3600');
+    res.sendFile(small ? `${f.disk}-t` : f.disk, { root: dir, cacheControl: false });
+  });
+  app.post('/files/:id/delete', async (req, res) => {
+    const f = find(req.params.id), k = KINDS[f.kind];
+    if (!can(req.user, k.cap)) throw new UserError(t('You do not have permission for this change'), 403);
+    db.run('DELETE FROM files WHERE id=?', f.id);
+    await erase(f);
+    res.redirect(k.back + f[k.owner]);
+  });
+}

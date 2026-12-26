@@ -48,7 +48,27 @@ export function orderTotals(items, discount, vatRate, dec) {
 
 export const STAGES = { design: 'Design', printing: 'Printing', finishing: 'Finishing', ready: 'Ready', delivered: 'Delivered' };
 export const STATUS = { quote: 'Quotation', ...STAGES, cancelled: 'Cancelled' };
-export const ROLES = { admin: 'Admin', office: 'Office and accounts', production: 'Production' };
+export const ROLES = {
+  admin: 'Admin', manager: 'Manager', orders: 'Order desk', accountant: 'Accountant', designer: 'Designer',
+  production: 'Production', die: 'Die maker and die-cutting', sales: 'Salesman', customer: 'Customer',
+};
+/* What each role may do. admin may do everything.
+   alljobs: see every job (designers and salesmen see only their own). prices: see costs and prices. orders: create and change orders.
+   billing: invoices, payments, expenses, suppliers. purchase: buy and correct stock. use: issue stock to a job. stage: move a job on.
+   customers: customer profiles. mockups: products and mockups. viewdies/dies: see/change dies. logins: customer accounts.
+   plan: production plan. team: every salesman's figures. void: cancel invoices and payments. settings: settings, users, backup. */
+const CAPS = {
+  manager: 'alljobs prices orders billing purchase stock use stage customers mockups viewdies dies logins plan team reports void',
+  orders: 'alljobs prices orders stock use stage customers mockups viewdies plan',
+  accountant: 'alljobs prices billing purchase stock use customers reports',
+  designer: 'stage customers mockups viewdies dies',
+  production: 'alljobs stock use stage viewdies plan',
+  die: 'alljobs stage viewdies dies plan',
+  sales: '', customer: '',
+};
+export const can = (user, cap) => !cap || user.role === 'admin' || (CAPS[user.role] ?? '').split(' ').includes(cap);
+export const PRODUCTS = ['Bill book', 'Business card', 'Letterhead', 'Brochure', 'Book', 'Bag', 'Box', 'Label or sticker', 'Banner', 'Other'];
+export const DIE_KINDS = ['Box', 'Bag', 'Envelope', 'Folder', 'Label or sticker', 'Other'];
 export const METHODS = ['Cash', 'Bank transfer', 'Card', 'Cheque'];
 export const EXPENSES = ['Salaries', 'Rent', 'Electricity and water', 'Maintenance', 'Transport', 'Marketing', 'Other'];
 export const MOVES = { opening: 'Opening balance', purchase: 'Purchase', use: 'Issue', adjust: 'Stock count' };

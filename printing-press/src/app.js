@@ -13,13 +13,18 @@ import { partyRoutes } from './parties.js';
 import { stockRoutes } from './stock.js';
 import { adminRoutes } from './admin.js';
 import { einvoiceRoutes } from './einvoice.js';
+import { fileRoutes } from './files.js';
+import { designRoutes } from './designs.js';
+import { planRoutes } from './plan.js';
+import { salesRoutes } from './sales.js';
+import { portalRoutes } from './portal.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const requestLang = new AsyncLocalStorage();
 setLangSource(() => requestLang.getStore());
 
-export function createApp(db, { setupCode, trustProxy } = {}) {
+export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (trustProxy) app.set('trust proxy', Number(trustProxy) || trustProxy);
@@ -72,6 +77,12 @@ export function createApp(db, { setupCode, trustProxy } = {}) {
   authRoutes(app, db);
   // Everything registered below needs a signed-in user.
   app.use((req, res, next) => req.user ? next() : res.redirect(app.locals.needsSetup() ? '/setup' : '/login'));
+  app.locals.filesDir = filesDir;
+  portalRoutes(app, db); // also keeps customers out of every route below except their own files
+  fileRoutes(app, db, filesDir);
+  designRoutes(app, db);
+  planRoutes(app, db);
+  salesRoutes(app, db);
   orderRoutes(app, db);
   partyRoutes(app, db);
   stockRoutes(app, db);

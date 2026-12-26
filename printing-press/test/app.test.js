@@ -1,5 +1,8 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { openDb } from '../src/db.js';
 import { createApp } from '../src/app.js';
 import { report } from '../src/admin.js';
@@ -19,11 +22,12 @@ const admin = new Client(), worker = new Client(), office = new Client();
 const day = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format();
 const setup = { code: '1234', name: 'مطبعة', currency: 'AED', decimals: '2', vat: '15', timezone: 'Asia/Dubai', admin: 'م', username: 'boss', password: 'longpass1' };
 
+const files = mkdtempSync(join(tmpdir(), 'press-test-'));
 before(async () => {
-  await new Promise(r => { server = createApp(db, { setupCode: '1234' }).listen(0, r); });
+  await new Promise(r => { server = createApp(db, { setupCode: '1234', filesDir: files }).listen(0, r); });
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(() => { server.close(); db.close(); });
+after(() => { server.close(); db.close(); rmSync(files, { recursive: true, force: true }); });
 
 test('setup needs the code and runs once', async () => {
   assert.equal((await admin.req('/setup', { ...setup, code: 'x' })).status, 403);
@@ -34,7 +38,7 @@ test('setup needs the code and runs once', async () => {
 
 test('order to invoice to payment, with stock, ledgers and profit', async () => {
   await admin.ok('/users', { name: 'ع', username: 'worker', password: 'longpass1', role: 'production' });
-  await admin.ok('/users', { name: 'ك', username: 'office', password: 'longpass1', role: 'office' });
+  await admin.ok('/users', { name: 'ك', username: 'office', password: 'longpass1', role: 'manager' });
   await worker.ok('/login', { username: 'worker', password: 'longpass1' });
   await office.ok('/login', { username: 'office', password: 'longpass1' });
   await office.ok('/customers', { name: '<b>عميل</b>', opening: '50' }); // id 1
@@ -66,7 +70,7 @@ test('order to invoice to payment, with stock, ledgers and profit', async () => 
 });
 
 test('voiding an invoice restores the balance and frees the order', async () => {
-  assert.equal((await office.req('/invoices/1/void', { reason: 'x' })).status, 403);
+  assert.equal((await worker.req('/invoices/1/void', { reason: 'x' })).status, 403);
   await admin.ok('/invoices/1/void', { reason: 'خطأ', code: 'DL8.61.1.A' });
   const p = db.get('SELECT * FROM parties WHERE id=1');
   assert.equal(ledger(db, p).at(-1).balance, 20000);
@@ -99,11 +103,12 @@ test('production staff see no prices and cannot reach money pages', async () => 
   assert.equal((await worker.req('/orders/1/status', { status: 'cancelled' })).status, 403);
 });
 
-test('every admin page renders; backup is a database', async () => {
-  for (const p of ['/', '/orders', '/orders?q=1&status=printing', '/orders/new', '/orders/1', '/orders/1/quote', '/orders/1/ticket', '/invoices/1', '/invoices/2', '/customers/1', '/suppliers/2', '/stock/1', '/expenses', '/einvoices', '/reports', '/settings', '/users/2', '/password']) await admin.ok(p);
+test('every admin page renders; backup holds database and files', async () => {
+  for (const p of ['/', '/orders', '/orders?q=1&status=printing', '/orders/new', '/orders/1', '/orders/1/quote', '/orders/1/ticket', '/invoices/1', '/invoices/2', '/customers/1', '/suppliers/2', '/stock/1', '/expenses', '/einvoices', '/reports', '/settings', '/users/2', '/password', '/plan', '/dies', '/purchasing', '/sales']) await admin.ok(p);
   await admin.ok('/orders/new', { customer_id: 1, title: 'ب' });
   for (const t of ['offset', 'flex', 'digital', 'packaging', 'other']) await admin.ok(`/orders/2/items/new?type=${t}`);
-  assert.ok((await admin.ok('/backup')).text.startsWith('SQLite format 3'));
+  const backup = (await admin.ok('/backup')).text;
+  assert.ok(backup.startsWith('press.db') && backup.includes('SQLite format 3') && backup.includes('press-test-'));
 });
 
 test('cross-site posts, disabled users and password guessing are refused', async () => {

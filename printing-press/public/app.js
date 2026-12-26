@@ -45,3 +45,51 @@ if (form) {
   form.addEventListener('input', update);
   update();
 }
+
+// Uploads: check the size first, add a small preview made here (the server never decodes images), and show progress.
+async function preview(file) {
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return null;
+  try {
+    const img = await createImageBitmap(file), k = Math.min(1, 600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise(r => { c.toBlob(r, 'image/jpeg', 0.85); });
+  } catch { return null; }
+}
+for (const f of document.querySelectorAll('.upload')) f.addEventListener('submit', async e => {
+  e.preventDefault();
+  const file = f.elements.file.files[0], bar = f.querySelector('progress'), button = f.querySelector('button');
+  if (file.size > f.dataset.max * 1024 * 1024) return alert(t('The file is larger than {0} MB', f.dataset.max));
+  bar.hidden = false;
+  const data = new FormData(f), small = await preview(file), x = new XMLHttpRequest();
+  if (small) data.append('thumb', small, 'thumb.jpg');
+  const fail = m => { alert(m); bar.hidden = true; button.disabled = false; };
+  x.upload.onprogress = p => { if (p.lengthComputable) bar.value = p.loaded / p.total; };
+  x.onload = () => x.status < 400 ? location.reload() : fail(new DOMParser().parseFromString(x.responseText, 'text/html').querySelector('.notice h1')?.textContent ?? t('The upload did not finish. Try again.'));
+  x.onerror = () => fail(t('The upload did not finish. Try again.'));
+  x.open('POST', f.action); x.send(data);
+});
+
+// Size fields suggest dies that already exist close to that size.
+for (const f of document.querySelectorAll('[data-die-match]')) {
+  const box = f.querySelector('[data-matches]'), pick = f.elements.die_id;
+  let timer, latest = 0;
+  const look = async () => {
+    const id = ++latest, q = new URLSearchParams({ l: f.elements.l.value, w: f.elements.w.value, h: f.elements.h.value, not: f.dataset.dieMatch });
+    const r = await fetch(`/dies/match?${q}`), list = r.ok ? await r.json() : [];
+    if (id !== latest) return;
+    box.replaceChildren();
+    if (!list.length) return;
+    const p = document.createElement('p'), b = document.createElement('b');
+    b.textContent = pick ? t('Recommended: you already have dies close to this size') : t('You already have dies close to this size'); p.append(b); box.append(p);
+    for (const d of list) {
+      const el = document.createElement(pick ? 'button' : 'a');
+      el.className = 'btn small ghost';
+      el.textContent = `${d.no} · ${d.size} ${t('cm')} · ${d.name} · ${d.diff ? t('Largest difference {0} cm', d.diff) : t('Same size')}`;
+      if (pick) { el.type = 'button'; el.addEventListener('click', () => { pick.value = d.id; }); } else el.href = `/dies/${d.id}`;
+      box.append(el);
+    }
+  };
+  for (const k of ['l', 'w', 'h']) f.elements[k].addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(look, 250); });
+}

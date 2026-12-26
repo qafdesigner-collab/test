@@ -1,6 +1,8 @@
 import { t } from '../public/i18n.js';
-import { UserError, html, str, num, date, oneOf, toMills, METHODS } from './util.js';
-import { need } from './auth.js';
+import { UserError, html, str, num, date, oneOf, toMills, METHODS, can } from './util.js';
+import { need, hashPassword } from './auth.js';
+import { designsOf, gallery, newDesignForm } from './designs.js';
+import { logoOf, logoImg, uploadForm } from './files.js';
 import { EMIRATES } from './einvoice.js';
 import { options, field, input, numInput, select, area, table, post, money, cash, badge, n, orderNo } from './layout.js';
 
@@ -35,11 +37,10 @@ export function ledger(db, p) {
 }
 
 export function partyRoutes(app, db) {
-  const office = need('office');
   const form = (req, p, action) => html`<form method="post" action="${action}" class="card"><h2>${p.id ? t('Edit details') : t('Add new')}</h2><div class="grid">
     ${field(t('Name'), input('name', p.name, { required: true }))}${field(t('Phone'), input('phone', p.phone, { dir: 'ltr', type: 'tel' }))}
     ${field(t('Address'), input('address', p.address), t('Street and building'))}${field(t('City'), input('city', p.city))}${field(t('Emirate'), select('emirate', [['', t('Not set')], ...options(EMIRATES)], p.emirate))}${field(t('Tax registration number (TRN)'), input('tax_no', p.tax_no, { dir: 'ltr' }))}
-    ${!p.id && field(t('Previous balance'), numInput('opening'), p.kind === 'customer' ? t('Owed to you before this system') : t('Owed to them before this system'))}
+    ${!p.id && can(req.user, 'billing') && field(t('Previous balance'), numInput('opening'), p.kind === 'customer' ? t('Owed to you before this system') : t('Owed to them before this system'))}
     ${field(t('Notes'), area('notes', p.notes))}</div><button class="btn">${t('Save')}</button></form>`;
   const read = b => ({
     name: str(b.name, t('Name')), phone: str(b.phone, t('Phone'), { required: false }), address: str(b.address, t('Address'), { required: false }),
@@ -48,36 +49,61 @@ export function partyRoutes(app, db) {
   });
 
   for (const [kind, base, title, balLabel] of [['customer', '/customers', 'Customers', 'Owes you'], ['supplier', '/suppliers', 'Suppliers', 'You owe']]) {
+    const office = need(kind === 'customer' ? 'customers' : 'billing');
     const find = id => db.get(`SELECT p.*, ${BALANCE[kind]} balance FROM parties p WHERE id=? AND kind=?`, id, kind) ?? (() => { throw new UserError(t('Record not found'), 404); })();
     app.get(base, office, (req, res) => {
       const q = String(req.query.q ?? '').trim(), like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
       const rows = db.all(`SELECT p.*, ${BALANCE[kind]} balance FROM parties p WHERE kind=? AND (name LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\') ORDER BY name`, kind, like, like);
       res.page(t(title), html`<h1>${t(title)}</h1><form class="filter">${input('q', q, { type: 'search', placeholder: t('Search by name or phone'), 'aria-label': t('Search') })}<button class="btn ghost">${t('Search')}</button></form>
-        ${table([t('Name'), t('Phone'), t(balLabel)], rows.map(p => html`<tr><td><a href="${base}/${p.id}">${p.name}</a></td><td>${n(p.phone)}</td><td>${money(req, p.balance)}</td></tr>`), t('No records'))}
+        ${table([t('Name'), t('Phone'), ...can(req.user, 'prices') ? [t(balLabel)] : []], rows.map(p => html`<tr><td><a href="${base}/${p.id}">${p.name}</a></td><td>${n(p.phone)}</td>${can(req.user, 'prices') && html`<td>${money(req, p.balance)}</td>`}</tr>`), t('No records'))}
         ${form(req, { kind }, base)}`);
     });
     app.post(base, office, (req, res) => {
-      const id = db.insert('parties', { kind, ...read(req.body), opening: toMills(num(req.body.opening, t('Previous balance'), { min: -1e9, empty: 0 }), req.s.dec), created: req.today });
+      const id = db.insert('parties', { kind, ...read(req.body), opening: can(req.user, 'billing') ? toMills(num(req.body.opening, t('Previous balance'), { min: -1e9, empty: 0 }), req.s.dec) : 0, created: req.today });
       res.redirect(`${base}/${id}`);
     });
     app.get(`${base}/:id`, office, (req, res) => {
       const p = find(req.params.id);
-      const orders = kind === 'customer' ? db.all('SELECT * FROM orders WHERE customer_id=? ORDER BY id DESC LIMIT 20', p.id) : [];
-      res.page(p.name, html`<div class="head"><div><h1>${p.name}</h1><p class="sub">${n(p.phone)}</p></div><dl class="facts"><div><dt>${t(balLabel)}</dt><dd>${cash(req, p.balance)}</dd></div></dl></div>
-        ${kind === 'customer' && html`<div class="actions"><a class="btn" href="/orders/new?customer=${p.id}">${t('New order')}</a></div>`}
+      const orders = kind === 'customer' ? db.all('SELECT * FROM orders WHERE customer_id=? ORDER BY id DESC LIMIT 20', p.id).filter(o => can(req.user, 'alljobs') || o.designer_id === req.user.id) : [];
+      const cust = kind === 'customer', logins = cust && can(req.user, 'logins') ? db.all('SELECT * FROM users WHERE party_id=?', p.id) : [], designs = cust ? designsOf(db, p.id) : [];
+      res.page(p.name, html`<div class="head"><div class="profile">${cust && logoImg(logoOf(db, p.id))}<div><h1>${p.name}</h1><p class="sub">${n(p.phone)} ${p.address && html`· ${p.address}`} ${p.city}</p></div></div>${can(req.user, 'prices') && html`<dl class="facts"><div><dt>${t(balLabel)}</dt><dd>${cash(req, p.balance)}</dd></div></dl>`}</div>
+        ${cust && can(req.user, 'orders') && html`<div class="actions add"><a class="btn" href="/orders/new?customer=${p.id}">${t('New order')}</a></div>`}
+        ${cust && html`<section class="card"><h2>${t('Made for this customer')}</h2>${designs.length ? gallery(req, db, designs) : html`<p class="empty">${t('Nothing added yet')}</p>`}${can(req.user, 'mockups') && newDesignForm(p.id)}</section>`}
+        ${can(req.user, 'billing') && html`
         <section class="card"><h2>${t('Account statement')}</h2>${table([t('Date'), t('Details'), t('Amount'), t('Balance'), ''], ledger(db, p).map(r => html`<tr><td>${n(r.date)}</td><td>${r.href ? html`<a href="${r.href}">${r.text}</a>` : r.text}</td><td>${money(req, r.amount)}</td><td>${money(req, r.balance)}</td>
-          <td>${r.payment && req.user.role === 'admin' && post(`/payments/${r.payment}/void`, t('Void'), { cls: 'link danger', confirm: t('Void this payment?') })}</td></tr>`), t('No transactions'))}</section>
+          <td>${r.payment && can(req.user, 'void') && post(`/payments/${r.payment}/void`, t('Void'), { cls: 'link danger', confirm: t('Void this payment?') })}</td></tr>`), t('No transactions'))}</section>
         <section class="card"><h2>${t('Record a payment')}</h2><form method="post" action="/payments" class="row"><input type="hidden" name="party_id" value="${p.id}">
           ${field(t('Type'), select('direction', kind === 'customer' ? [['in', t('Received from customer')], ['out', t('Refund to customer')]] : [['out', t('Paid to supplier')], ['in', t('Refund from supplier')]]))}
           ${field(t('Amount'), numInput('amount', '', { required: true }), req.s.currency)}${field(t('Method'), select('method', METHODS.map(m => [m, t(m)])))}
-          ${field(t('Date'), input('date', req.today, { type: 'date', required: true }))}${field(t('Note'), input('note'))}<button class="btn">${t('Save payment')}</button></form></section>
+          ${field(t('Date'), input('date', req.today, { type: 'date', required: true }))}${field(t('Note'), input('note'))}<button class="btn">${t('Save payment')}</button></form></section>`}
         ${orders.length > 0 && html`<section class="card"><h2>${t('Recent orders')}</h2>${table([t('No.'), t('Job'), t('Status')], orders.map(o => html`<tr><td>${n(orderNo(o.id))}</td><td><a href="/orders/${o.id}">${o.title}</a></td><td>${badge(o.status)}</td></tr>`))}</section>`}
-        ${form(req, p, `${base}/${p.id}`)}`);
+        ${cust && html`<section class="card"><h2>${t('Logo')}</h2>${uploadForm(req, 'logo', p.id)}<p class="sub">${t('Printed on quotations, invoices and job tickets.')}</p></section>`}
+        ${form(req, p, `${base}/${p.id}`)}
+        ${cust && can(req.user, 'logins') && html`<section class="card"><h2>${t('Customer login')}</h2><p class="sub">${t('The customer sees their own jobs, stages and mockups. No prices and no die lines.')}</p>
+          ${logins.length > 0 && html`<ul class="list">${logins.map(u => html`<li>${n(u.username)} <span>${u.active ? t('Active') : t('Disabled')}</span> ${post(`/customers/${p.id}/logins/${u.id}/toggle`, u.active ? t('Disable') : t('Enable'))}</li>`)}</ul>`}
+          <form method="post" action="/customers/${p.id}/logins" class="row">${field(t('Username'), input('username', logins[0]?.username, { required: true, dir: 'ltr', autocomplete: 'off' }))}${field(t('Password'), input('password', '', { type: 'password', required: true, minlength: 8, autocomplete: 'new-password' }), t('At least 8 characters'))}<button class="btn ghost">${logins.length ? t('Set new password') : t('Create login')}</button></form></section>`}`);
     });
     app.post(`${base}/:id`, office, (req, res) => { const p = find(req.params.id); db.update('parties', p.id, read(req.body)); res.redirect(`${base}/${p.id}`); });
   }
 
-  app.post('/payments', office, (req, res) => {
+  // An existing username of the same customer gets the new password; any other existing username is refused.
+  app.post('/customers/:id/logins', need('logins'), async (req, res) => {
+    const p = db.get("SELECT id, name FROM parties WHERE id=? AND kind='customer'", req.params.id), username = str(req.body.username, t('Username'), { max: 50 });
+    if (!p) throw new UserError(t('Record not found'), 404);
+    const pass = await hashPassword(req.body.password), u = db.get('SELECT * FROM users WHERE username=?', username);
+    if (u && u.party_id !== p.id) throw new UserError(t('That username is already taken'));
+    if (u) { db.update('users', u.id, { pass }); db.run('DELETE FROM sessions WHERE user_id=?', u.id); } else db.insert('users', { username, name: p.name, role: 'customer', party_id: p.id, pass });
+    res.redirect(`/customers/${p.id}`);
+  });
+  app.post('/customers/:id/logins/:user/toggle', need('logins'), (req, res) => {
+    const u = db.get("SELECT * FROM users WHERE id=? AND party_id=? AND role='customer'", req.params.user, req.params.id);
+    if (!u) throw new UserError(t('Record not found'), 404);
+    db.update('users', u.id, { active: u.active ? 0 : 1 });
+    db.run('DELETE FROM sessions WHERE user_id=?', u.id);
+    res.redirect(`/customers/${u.party_id}`);
+  });
+
+  app.post('/payments', need('billing'), (req, res) => {
     const b = req.body, p = db.get('SELECT * FROM parties WHERE id=?', Number(b.party_id));
     if (!p) throw new UserError(t('Account not found'));
     const order = b.order_id ? db.get('SELECT id FROM orders WHERE id=? AND customer_id=?', Number(b.order_id), p.id) : null;
@@ -87,7 +113,7 @@ export function partyRoutes(app, db) {
     db.insert('payments', { party_id: p.id, order_id: order?.id ?? null, direction: oneOf(b.direction, ['in', 'out'], t('Type')), amount, method: oneOf(b.method, METHODS, t('Method')), date: date(b.date, t('Date')), note: str(b.note, t('Note'), { required: false }), user_id: req.user.id });
     res.redirect(order ? `/orders/${order.id}` : `/${p.kind}s/${p.id}`);
   });
-  app.post('/payments/:id/void', need('admin'), (req, res) => {
+  app.post('/payments/:id/void', need('void'), (req, res) => {
     const y = db.get('SELECT y.id, y.party_id, p.kind FROM payments y JOIN parties p ON p.id=y.party_id WHERE y.id=?', req.params.id);
     if (!y) throw new UserError(t('Payment not found'), 404);
     db.run('UPDATE payments SET voided=1 WHERE id=?', y.id);

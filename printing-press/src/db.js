@@ -5,7 +5,8 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users(
   id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL,
-  role TEXT NOT NULL CHECK(role IN ('admin','office','production')),
+  role TEXT NOT NULL CHECK(role IN ('admin','manager','orders','accountant','designer','production','die','sales','customer')),
+  party_id INTEGER REFERENCES parties(id), commission REAL NOT NULL DEFAULT 0, target INTEGER NOT NULL DEFAULT 0,
   pass TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS sessions(
   token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
@@ -18,7 +19,9 @@ CREATE TABLE IF NOT EXISTS parties(
 CREATE TABLE IF NOT EXISTS orders(
   id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES parties(id), title TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'quote', date TEXT NOT NULL, due TEXT NOT NULL DEFAULT '',
-  discount INTEGER NOT NULL DEFAULT 0, vat_rate REAL NOT NULL, notes TEXT NOT NULL DEFAULT '');
+  discount INTEGER NOT NULL DEFAULT 0, vat_rate REAL NOT NULL, notes TEXT NOT NULL DEFAULT '',
+  designer_id INTEGER REFERENCES users(id), salesman_id INTEGER REFERENCES users(id),
+  h_design REAL, h_printing REAL, h_finishing REAL);
 CREATE TABLE IF NOT EXISTS items(
   id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), type TEXT NOT NULL,
   description TEXT NOT NULL, qty INTEGER NOT NULL, spec TEXT NOT NULL,
@@ -32,6 +35,7 @@ CREATE TABLE IF NOT EXISTS invoices(
   customer_id INTEGER NOT NULL REFERENCES parties(id), date TEXT NOT NULL,
   net INTEGER NOT NULL, vat INTEGER NOT NULL, total INTEGER NOT NULL, snapshot TEXT NOT NULL,
   uuid TEXT NOT NULL, sent TEXT,
+  salesman_id INTEGER REFERENCES users(id), commission INTEGER NOT NULL DEFAULT 0,
   void_date TEXT, void_reason TEXT, void_code TEXT, void_uuid TEXT, void_sent TEXT);
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_invoice ON invoices(order_id) WHERE void_date IS NULL;
 CREATE TABLE IF NOT EXISTS payments(
@@ -54,6 +58,26 @@ CREATE TABLE IF NOT EXISTS moves(
   supplier_id INTEGER REFERENCES parties(id), order_id INTEGER REFERENCES orders(id),
   item_id INTEGER, date TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
   user_id INTEGER NOT NULL REFERENCES users(id), reversal_of INTEGER UNIQUE REFERENCES moves(id));
+CREATE TABLE IF NOT EXISTS stock_orders(
+  id INTEGER PRIMARY KEY, material_id INTEGER NOT NULL REFERENCES materials(id), supplier_id INTEGER NOT NULL REFERENCES parties(id),
+  order_id INTEGER REFERENCES orders(id), qty REAL NOT NULL, date TEXT NOT NULL, expected TEXT, note TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','received','cancelled')),
+  move_id INTEGER REFERENCES moves(id), user_id INTEGER NOT NULL REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS dies(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, l REAL NOT NULL, w REAL NOT NULL, h REAL NOT NULL,
+  location TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS designs(
+  id INTEGER PRIMARY KEY, party_id INTEGER NOT NULL REFERENCES parties(id), title TEXT NOT NULL, kind TEXT NOT NULL,
+  l REAL, w REAL, h REAL, die_id INTEGER REFERENCES dies(id), notes TEXT NOT NULL DEFAULT '', created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS order_designs(
+  order_id INTEGER NOT NULL REFERENCES orders(id), design_id INTEGER NOT NULL REFERENCES designs(id), PRIMARY KEY(order_id, design_id));
+-- The bytes are in the files directory under the random name in "disk"; "<disk>-t" is the preview.
+CREATE TABLE IF NOT EXISTS files(
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('logo','mockup','dieline')), disk TEXT NOT NULL,
+  party_id INTEGER REFERENCES parties(id), design_id INTEGER REFERENCES designs(id), die_id INTEGER REFERENCES dies(id),
+  name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, has_thumb INTEGER NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS i_files ON files(design_id);
+CREATE INDEX IF NOT EXISTS i_designs ON designs(party_id);
 CREATE INDEX IF NOT EXISTS i_items ON items(order_id);
 CREATE INDEX IF NOT EXISTS i_orders ON orders(status);
 CREATE INDEX IF NOT EXISTS i_pay ON payments(party_id);
@@ -63,7 +87,10 @@ CREATE INDEX IF NOT EXISTS i_moves ON moves(material_id);
 export function openDb(path) {
   const raw = new DatabaseSync(path);
   raw.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
-  raw.exec(SCHEMA);
+  // Version 1 (before staff roles, designs and dies) was never put into use, so there is no upgrade path from it.
+  const version = raw.prepare('PRAGMA user_version').get().user_version;
+  if (!version && raw.prepare("SELECT 1 FROM sqlite_master WHERE name='users'").get()) throw new Error(`${path} was made by an older version. Start with a new DB_PATH.`);
+  raw.exec(SCHEMA + 'PRAGMA user_version=2;');
   const cache = new Map();
   const prep = sql => {
     if (!cache.has(sql)) cache.set(sql, raw.prepare(sql));

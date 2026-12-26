@@ -102,7 +102,7 @@ export function buildXml(v, d, { credit = false } = {}) {
 }
 
 export function einvoiceRoutes(app, db) {
-  const office = need('office'), admin = need('admin');
+  const office = need('billing'), admin = need('settings');
   const find = id => db.get('SELECT * FROM invoices WHERE id=?', id) ?? (() => { throw new UserError(t('Invoice not found'), 404); })();
 
   app.get('/einvoices', office, (req, res) => {

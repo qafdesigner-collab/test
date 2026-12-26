@@ -1,12 +1,12 @@
 import { t, lang, LANGS } from '../public/i18n.js';
-import { html, raw, STATUS } from './util.js';
+import { html, raw, can, STATUS } from './util.js';
 
 const NAV = [
-  ['/', 'Dashboard'], ['/orders', 'Orders'], ['/customers', 'Customers', 'office'], ['/stock', 'Stock'],
-  ['/einvoices', 'E-invoicing', 'office'],
-  ['/suppliers', 'Suppliers', 'office'], ['/expenses', 'Expenses', 'office'], ['/reports', 'Reports', 'admin'], ['/settings', 'Settings', 'admin'],
+  ['/', 'Dashboard'], ['/sales', 'Sales', u => u.role === 'sales' || can(u, 'team')], ['/orders', 'Orders'], ['/plan', 'Production plan', 'plan'],
+  ['/customers', 'Customers', 'customers'], ['/dies', 'Dies', 'viewdies'], ['/stock', 'Stock', 'stock'], ['/purchasing', 'Stock orders', 'purchase'],
+  ['/suppliers', 'Suppliers', 'billing'], ['/expenses', 'Expenses', 'billing'], ['/einvoices', 'E-invoicing', 'billing'],
+  ['/reports', 'Reports', 'reports'], ['/settings', 'Settings', 'settings'],
 ];
-export const can = (user, level) => !level || user.role === 'admin' || (level === 'office' && user.role === 'office');
 
 export const fmt = (mills, dec = 2) => (mills / 1000).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
 export const n = v => html`<bdi dir="ltr" class="num">${typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 3 }) : v}</bdi>`;
@@ -30,7 +30,7 @@ export function layout(req, title, body, { print = false } = {}) {
 <link rel="stylesheet" href="/static/style.css"><script type="module" src="/static/app.js"></script></head>
 <body class="${print ? 'sheet' : nav ? 'app' : 'gate'}">
 ${nav && html`<header class="side"><a class="brand" href="/">${mark}<b>${req.s.name}</b></a>
-<nav>${NAV.filter(i => can(u, i[2])).map(([h, l]) => html`<a href="${h}" ${(h === '/' ? path === '/' : path.startsWith(h)) && raw('aria-current="page"')}>${t(l)}</a>`)}</nav>
+<nav>${NAV.filter(i => u.role === 'customer' ? false : typeof i[2] === 'function' ? i[2](u) : can(u, i[2])).map(([h, l]) => html`<a href="${h}" ${(h === '/' ? path === '/' : path.startsWith(h)) && raw('aria-current="page"')}>${t(l)}</a>`)}</nav>
 <div class="me">${switcher(req)}<a href="/password">${u.name}</a><form method="post" action="/logout"><button class="link">${t('Sign out')}</button></form></div></header>`}
 <main>${!nav && !print && html`<div class="brand">${mark}<b>${req.s.name || t('Printing press system')}</b>${switcher(req)}</div>`}${body}</main></body></html>`;
 }

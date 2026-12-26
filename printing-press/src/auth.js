@@ -1,8 +1,8 @@
 import { t } from '../public/i18n.js';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { UserError, html, num, str, oneOf } from './util.js';
-import { can, field, input, numInput, select } from './layout.js';
+import { UserError, html, num, str, oneOf, can } from './util.js';
+import { field, input, numInput, select } from './layout.js';
 import { newToken } from './app.js';
 
 const kdf = promisify(scrypt);
@@ -24,7 +24,7 @@ const readCookie = req => /(?:^|; )sid=([\w-]+)/.exec(req.get('cookie') || '')?.
 
 export const loadUser = db => (req, res, next) => {
   const t = readCookie(req);
-  if (t) req.user = db.get(`SELECT u.id,u.name,u.username,u.role FROM sessions s JOIN users u ON u.id=s.user_id
+  if (t) req.user = db.get(`SELECT u.id,u.name,u.username,u.role,u.party_id FROM sessions s JOIN users u ON u.id=s.user_id
     WHERE s.token_hash=? AND s.expires>? AND u.active=1`, sha(t), Date.now());
   next();
 };

@@ -1,9 +1,11 @@
 import { t } from '../public/i18n.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { UserError, html, str, num, date, oneOf, toMills, METHODS, EXPENSES, ROLES } from './util.js';
+import { join, resolve, dirname, basename } from 'node:path';
+import { UserError, html, str, num, date, oneOf, toMills, METHODS, EXPENSES, ROLES, can } from './util.js';
 import { TYPES, MARGIN } from '../public/calc.js';
+import { spawn } from 'node:child_process';
+import { MAX_MB } from './files.js';
 import { need, hashPassword, companyFields, saveCompany } from './auth.js';
 import { options, field, input, numInput, select, table, post, money, cash, n } from './layout.js';
 import { receivables, payables } from './parties.js';
@@ -22,8 +24,10 @@ export function report(db, from, to) {
   return { sales, vat, materials, byCat, expenses, profit: sales - materials - expenses, cashIn, cashOut };
 }
 
+const STAFF = Object.fromEntries(Object.entries(ROLES).filter(([k]) => k !== 'customer'));
+
 export function adminRoutes(app, db) {
-  const office = need('office'), admin = need('admin');
+  const office = need('billing'), admin = need('settings');
 
   app.get('/expenses', office, (req, res) => {
     const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(req.query.month) ? req.query.month : req.today.slice(0, 7);
@@ -34,7 +38,7 @@ export function adminRoutes(app, db) {
       <p class="sub">${t('Record material purchases on the Stock page, not here.')}</p></section>
       <form class="filter">${input('month', month, { type: 'month', 'aria-label': t('Month') })}<button class="btn ghost">${t('Show')}</button></form>
       ${table([t('Date'), t('Type'), t('Amount'), t('Method'), t('Note'), ''], rows.map(e => html`<tr class="${e.voided ? 'void' : ''}"><td>${n(e.date)}</td><td>${t(e.category)}</td><td>${money(req, e.amount)}</td><td>${t(e.method)}</td><td>${e.note}</td>
-      <td>${e.voided ? t('Cancelled') : req.user.role === 'admin' && post(`/expenses/${e.id}/void`, t('Void'), { cls: 'link danger', confirm: t('Void this expense?') })}</td></tr>`), t('No expenses this month'))}`);
+      <td>${e.voided ? t('Cancelled') : can(req.user, 'void') && post(`/expenses/${e.id}/void`, t('Void'), { cls: 'link danger', confirm: t('Void this expense?') })}</td></tr>`), t('No expenses this month'))}`);
   });
   app.post('/expenses', office, (req, res) => {
     const b = req.body, amount = toMills(num(b.amount, t('Amount')), req.s.dec);
@@ -42,9 +46,9 @@ export function adminRoutes(app, db) {
     db.insert('expenses', { date: date(b.date, t('Date')), category: oneOf(b.category, EXPENSES, t('Type')), amount, method: oneOf(b.method, METHODS, t('Method')), note: str(b.note, t('Note'), { required: false }), user_id: req.user.id });
     res.redirect('/expenses');
   });
-  app.post('/expenses/:id/void', admin, (req, res) => { db.run('UPDATE expenses SET voided=1 WHERE id=?', req.params.id); res.redirect('/expenses'); });
+  app.post('/expenses/:id/void', need('void'), (req, res) => { db.run('UPDATE expenses SET voided=1 WHERE id=?', req.params.id); res.redirect('/expenses'); });
 
-  app.get('/reports', admin, (req, res) => {
+  app.get('/reports', need('reports'), (req, res) => {
     const from = req.query.from ? date(req.query.from, t('From')) : req.today.slice(0, 8) + '01', to = req.query.to ? date(req.query.to, t('To')) : req.today;
     const r = report(db, from, to), line = (l, v, c = '') => html`<div class="${c}"><dt>${l}</dt><dd>${money(req, v)}</dd></div>`;
     res.page(t('Reports'), html`<h1>${t('Reports')}</h1><form class="filter">${field(t('From'), input('from', from, { type: 'date' }))}${field(t('To'), input('to', to, { type: 'date' }))}<button class="btn ghost">${t('Show')}</button></form>
@@ -63,19 +67,22 @@ export function adminRoutes(app, db) {
     <section class="card"><h2>${t('Users')}</h2>${table([t('Name'), t('Username'), t('Role'), t('Status'), ''], db.all('SELECT * FROM users ORDER BY id').map(u => html`<tr><td>${u.name}</td><td>${n(u.username)}</td><td>${t(ROLES[u.role])}</td><td>${u.active ? t('Active') : t('Disabled')}</td>
       <td class="acts">${u.id !== req.user.id && html`<a href="/users/${u.id}">${t('Edit')}</a> ${post(`/users/${u.id}/toggle`, u.active ? t('Disable') : t('Enable'))}`}</td></tr>`))}
       <h3>${t('New user')}</h3><form method="post" action="/users" class="row">${userFields({})}<button class="btn">${t('Add')}</button></form>
-      <p class="sub">${t('Production sees jobs, stages and stock without any prices. Office and accounts sees everything except reports, settings and cancellations.')}</p></section>
-    <section class="card"><h2>${t('Backup')}</h2><p>${t('Download a full copy of your data and keep it somewhere safe.')}</p><a class="btn ghost" href="/backup">${t('Download backup')}</a></section>`));
+      <p class="sub">${t('Designers and salesmen see only their own jobs. Production, designers and die makers never see prices. Customer logins are created on the customer\'s page.')}</p></section>
+    <form method="post" action="/settings/uploads" class="card"><h2>${t('Uploads')}</h2><div class="row">${field(t('Largest mockup or die line'), numInput('mockup_mb', req.s.mockup_mb ?? 100, { required: true }), t('MB, up to {0}', MAX_MB))}<button class="btn ghost">${t('Save')}</button></div></form>
+    <section class="card"><h2>${t('Backup')}</h2><p>${t('Download a full copy of your data and uploaded files, and keep it somewhere safe.')}</p><a class="btn ghost" href="/backup">${t('Download backup')}</a></section>`));
+  const readStaff = req => ({ name: str(req.body.name, t('Name')), role: oneOf(req.body.role, Object.keys(STAFF), t('Role')), commission: num(req.body.commission, t('Commission'), { max: 100, empty: 0 }), target: toMills(num(req.body.target, t('Monthly target'), { empty: 0 }), req.s.dec) });
   const userFields = u => html`${field(t('Name'), input('name', u.name, { required: true }))}${!u.id && field(t('Username'), input('username', '', { required: true, dir: 'ltr', autocomplete: 'off' }))}
-    ${field(t('Password'), input('password', '', { type: 'password', required: !u.id, minlength: 8, autocomplete: 'new-password' }), u.id ? t('Leave empty to keep the current one') : t('At least 8 characters'))}${field(t('Role'), select('role', options(ROLES), u.role ?? 'production'))}`;
+    ${field(t('Password'), input('password', '', { type: 'password', required: !u.id, minlength: 8, autocomplete: 'new-password' }), u.id ? t('Leave empty to keep the current one') : t('At least 8 characters'))}${u.role !== 'customer' && html`${field(t('Role'), select('role', options(STAFF), u.role ?? 'production'))}${field(t('Commission'), numInput('commission', u.commission ?? 0), t('% of sales, salesmen only'))}${field(t('Monthly target'), numInput('target', (u.target ?? 0) / 1000), t('Salesmen only'))}`}`;
   app.post('/settings', admin, (req, res) => { db.tx(() => saveCompany(db, req.body)); res.redirect('/settings'); });
   app.post('/settings/rates', admin, (req, res) => {
     db.tx(() => { for (const [k, f] of rateKeys) db.set(k, num(req.body[k], t(f.label), { empty: '' })); });
     res.redirect('/settings');
   });
+  app.post('/settings/uploads', admin, (req, res) => { db.set('mockup_mb', Math.floor(num(req.body.mockup_mb, t('Largest mockup or die line'), { min: 1, max: MAX_MB }))); res.redirect('/settings'); });
   app.post('/users', admin, async (req, res) => {
     const b = req.body, username = str(b.username, t('Username'), { max: 50 }), pass = await hashPassword(b.password);
     if (db.get('SELECT 1 FROM users WHERE username=?', username)) throw new UserError(t('That username is already taken'));
-    db.insert('users', { username, name: str(b.name, t('Name')), role: oneOf(b.role, Object.keys(ROLES), t('Role')), pass });
+    db.insert('users', { username, ...readStaff(req), pass });
     res.redirect('/settings');
   });
   // Admins cannot change their own role or disable themselves, so at least one admin always remains.
@@ -86,7 +93,7 @@ export function adminRoutes(app, db) {
   };
   app.get('/users/:id', admin, (req, res) => { const u = other(req); res.page(u.name, html`<h1>${t('Edit')} ${u.name}</h1><form method="post" class="card narrow">${userFields(u)}<button class="btn">${t('Save')}</button></form>`); });
   app.post('/users/:id', admin, async (req, res) => {
-    const u = other(req), row = { name: str(req.body.name, t('Name')), role: oneOf(req.body.role, Object.keys(ROLES), t('Role')) };
+    const u = other(req), row = u.role === 'customer' ? { name: str(req.body.name, t('Name')) } : readStaff(req);
     if (req.body.password) row.pass = await hashPassword(req.body.password);
     db.update('users', u.id, row);
     if (row.pass) db.run('DELETE FROM sessions WHERE user_id=?', u.id);
@@ -98,9 +105,17 @@ export function adminRoutes(app, db) {
     db.run('DELETE FROM sessions WHERE user_id=?', u.id);
     res.redirect('/settings');
   });
-  app.get('/backup', admin, (req, res, next) => {
-    const dir = mkdtempSync(join(tmpdir(), 'press-')), file = join(dir, 'backup.db');
-    db.run('VACUUM INTO ?', file);
-    res.download(file, `press-${req.today}.db`, err => { rmSync(dir, { recursive: true, force: true }); if (err) next(err); });
+  // One tar with the database (press.db) and the files directory. Uploads are already compressed, so it is not gzipped.
+  app.get('/backup', admin, (req, res) => {
+    const dir = mkdtempSync(join(tmpdir(), 'press-')), files = resolve(app.locals.filesDir);
+    db.run('VACUUM INTO ?', join(dir, 'press.db'));
+    const tar = spawn('tar', ['-cf', '-', '-C', dir, 'press.db', '-C', dirname(files), basename(files)], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const done = () => rmSync(dir, { recursive: true, force: true });
+    tar.on('error', e => { console.error(e); done(); res.destroy(); });
+    // An incomplete backup must not look like a finished download.
+    tar.on('close', code => { done(); if (code) res.destroy(); else res.end(); });
+    res.on('close', () => tar.kill());
+    res.attachment(`press-${req.today}.tar`);
+    tar.stdout.pipe(res, { end: false });
   });
 }
