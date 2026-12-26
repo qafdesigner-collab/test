@@ -1,6 +1,7 @@
 import { t } from '../public/i18n.js';
 import { UserError, html, raw, str, num, oneOf, can, toMills, roundMills } from './util.js';
 import { need } from './auth.js';
+import { unlocked, locked } from './jobs.js';
 import { field, input, numInput, select, table, post, money, cash, n, fmt } from './layout.js';
 import { BASES, currentRates } from './masters.js';
 import { pricedStock } from './stock.js';
@@ -26,10 +27,10 @@ export function reserveDies(db, req, orderId, on) {
   }
 }
 
-export function quoteRoutes(app, db, { visible, editable, checkDiscount }) {
+export function quoteRoutes(app, db, { visible, checkDiscount }) {
   const gate = [need('orders'), need('prices')];
-  const defaults = (req, spec) => ({ qtys: [], main: null, v: Object.fromEntries(spec.fields.map(f => [f.k, f.def])), mat: {}, own: {}, front: Object.fromEntries(spec.parts.map(p => [p.k, p.front ?? 0])), back: Object.fromEntries(spec.parts.map(p => [p.k, p.back ?? 0])),
-    flat: {}, pick: {}, src: {}, typed: {}, on: Object.fromEntries(spec.steps.filter(s => s.optional === 'on').map(s => [s.k, true])), die: null, how: req.s.price_how || 'markup', percent: req.s.rate_all_margin === '' || req.s.rate_all_margin == null ? null : Number(req.s.rate_all_margin), overhead: Number(req.s.overhead || 0), extra: 0, extra_note: '', price: null });
+  const defaults = (req, spec, customer) => ({ qtys: [], main: null, v: Object.fromEntries(spec.fields.map(f => [f.k, f.def])), mat: {}, own: {}, front: Object.fromEntries(spec.parts.map(p => [p.k, p.front ?? 0])), back: Object.fromEntries(spec.parts.map(p => [p.k, p.back ?? 0])),
+    flat: {}, pick: {}, src: {}, typed: {}, on: Object.fromEntries(spec.steps.filter(s => s.optional === 'on').map(s => [s.k, true])), die: null, how: req.s.price_how || 'markup', percent: customer?.profit != null ? customer.profit : req.s.rate_all_margin === '' || req.s.rate_all_margin == null ? null : Number(req.s.rate_all_margin), overhead: Number(req.s.overhead || 0), extra: 0, extra_note: '', price: null });
 
   function read(req, spec, b) {
     const dec = req.s.dec, get = k => typeof b[k] === 'string' ? b[k].trim() : '';
@@ -152,25 +153,28 @@ export function quoteRoutes(app, db, { visible, editable, checkDiscount }) {
   const estimateOf = id => db.get('SELECT e.*, u.name who, c.name checker FROM estimates e JOIN users u ON u.id=e.user_id LEFT JOIN users c ON c.id=e.checked_by WHERE e.id=?', id);
 
   app.get('/orders/:id/estimate', gate, (req, res) => {
-    const o = visible(db, req); editable(db, o);
+    const o = visible(db, req); unlocked(db, o);
     const tpl = latest(db, Number(req.query.template)); if (!tpl?.active) throw new UserError(t('Record not found'), 404);
-    page(req, res, o, tpl, defaults(req, JSON.parse(tpl.spec)), { first: true });
+    page(req, res, o, tpl, defaults(req, JSON.parse(tpl.spec), db.get('SELECT profit FROM parties WHERE id=?', o.customer_id)), { first: true });
   });
   app.post('/orders/:id/estimate/preview', gate, (req, res) => {
-    const o = visible(db, req), tpl = tplFrom(req.body.template), spec = JSON.parse(tpl.spec);
+    const o = visible(db, req); const tpl = tplFrom(req.body.template), spec = JSON.parse(tpl.spec);
     try { const inp = read(req, spec, req.body); res.send(String(live(req, work(req, o, tpl, spec, inp), inp, spec))); } catch (e) {
       if (!(e instanceof UserError)) throw e;
       res.send(String(html`<div data-slot="sum"><p class="late">${e.message}</p></div>`));
     }
   });
   const save = (req, o, item) => {
-    const tpl = tplFrom(req.body.template), spec = JSON.parse(tpl.spec), inp = read(req, spec, req.body), w = work(req, o, tpl, spec, inp), x = w.main;
+    const tpl = tplFrom(req.body.template), inp = read(req, JSON.parse(tpl.spec), req.body);
     if (latest(db, tpl.template_id).id !== tpl.id) throw new UserError(t('This template was just changed. Open the item again to price it with the new version.'));
+    store(req, o, tpl, inp, str(req.body.description, t('Item description'), { max: 500 }), item);
+  };
+  const store = (req, o, tpl, inp, description, item) => {
+    const spec = JSON.parse(tpl.spec), w = work(req, o, tpl, spec, inp), x = w.main;
     if (x.r.gaps.length) throw new UserError(t('Some prices are missing, so this cannot be saved yet: {0}', x.r.gaps.map(g => t(g.name)).join(t(', '))));
     if (x.price == null) throw new UserError(t('Enter the profit or a selling price'));
-    const description = str(req.body.description, t('Item description'), { max: 500 });
     db.tx(() => {
-      editable(db, o);
+      unlocked(db, o);
       const first = x.r.parts[0], row = { type: 'product', description, qty: x.qty, spec: JSON.stringify({ template: tpl.name, kind: tpl.kind }), material_id: first.own ? null : first.material, material_qty: first.material_qty, cost: x.cost, price: x.price, manual_price: inp.price != null ? 1 : 0 };
       const itemId = item?.id ?? db.insert('items', { order_id: o.id, ...row });
       const strip = p => ({ ...p, options: undefined, steps: p.steps.map(({ options, ...s }) => s) });
@@ -180,9 +184,14 @@ export function quoteRoutes(app, db, { visible, editable, checkDiscount }) {
       checkDiscount(req, o);
     });
   };
+  // A repeat order: the same specification with today's rates and the newest template. A price typed by hand is kept.
+  const again = (req, o, item) => {
+    const old = estimateOf(item.estimate_id), tpl = latest(db, versionOf(db, old.template_version_id).template_id), spec = JSON.parse(tpl.spec), d = defaults(req, spec), inp = JSON.parse(old.input);
+    store(req, o, tpl, { ...d, ...inp, v: { ...d.v, ...inp.v }, front: { ...d.front, ...inp.front }, back: { ...d.back, ...inp.back } }, item.description);
+  };
   app.post('/orders/:id/estimate', gate, (req, res) => { save(req, visible(db, req)); res.redirect(`/orders/${req.params.id}`); });
   app.get('/orders/:id/estimate/:item', gate, (req, res) => {
-    const o = visible(db, req); editable(db, o);
+    const o = visible(db, req); unlocked(db, o);
     const item = itemOf(req, o), old = estimateOf(item.estimate_id), was = versionOf(db, old.template_version_id), tpl = latest(db, was.template_id), spec = JSON.parse(tpl.spec), d = defaults(req, spec), inp = JSON.parse(old.input);
     // Fields added to the template since then start with their usual value.
     page(req, res, o, tpl, { ...d, ...inp, v: { ...d.v, ...inp.v }, front: { ...d.front, ...inp.front }, back: { ...d.back, ...inp.back } }, { item, old });
@@ -203,7 +212,7 @@ export function quoteRoutes(app, db, { visible, editable, checkDiscount }) {
     let changes = [];
     if (prev) { const p = estimateOf(prev.id), a = flatten(req, JSON.parse(p.input), JSON.parse(p.result), JSON.parse(versionOf(db, p.template_version_id).spec)), b = flatten(req, inp, r, spec); changes = [...new Set([...a.keys(), ...b.keys()])].filter(k => a.get(k) !== b.get(k)).map(k => [k, a.get(k) ?? '–', b.get(k) ?? '–']); }
     const x = { r, qty: e.qty, cost: e.cost, price: e.price, overhead: r.overhead };
-    res.page(t('Cost sheet'), html`<p class="sub"><a href="/orders/${o.id}">${o.title}</a></p><div class="head"><div><h1>${item?.description ?? t(tpl.name)}</h1><p class="sub">${t('Cost sheet, version {0}', e.no)} · ${e.who} · ${n(e.at)} · ${t(tpl.name)} ${n(`v${tpl.no}`)}</p></div>${current && html`<a class="btn ghost" href="/orders/${o.id}/estimate/${item.id}">${t('Change or price again')}</a>`}</div>
+    res.page(t('Cost sheet'), html`<p class="sub"><a href="/orders/${o.id}">${o.title}</a></p><div class="head"><div><h1>${item?.description ?? t(tpl.name)}</h1><p class="sub">${t('Cost sheet, version {0}', e.no)} · ${e.who} · ${n(e.at)} · ${t(tpl.name)} ${n(`v${tpl.no}`)}</p></div>${current && !locked(o) && html`<a class="btn ghost" href="/orders/${o.id}/estimate/${item.id}">${t('Change or price again')}</a>`}</div>
       ${!current && html`<p class="card late">${t('This is an old version. It is kept for the record.')}</p>`}
       ${e.checked_at ? html`<p class="card good">${t('Checked')}: ${e.checker} · ${n(e.checked_at)}</p>` : ''}${reasonList(reasons)}
       ${reasons.length > 0 && !e.checked_at && current && can(req.user, 'technical') && html`<section class="next"><div><small>${t('Technical check')}</small><h2>${t('Have you checked the points above?')}</h2></div>${post(`/estimates/${e.id}/check`, t('Yes, approve'), { cls: 'btn big' })}</section>`}
@@ -220,7 +229,7 @@ export function quoteRoutes(app, db, { visible, editable, checkDiscount }) {
     if (!e.checked_at) db.update('estimates', e.id, { checked_by: req.user.id, checked_at: req.now });
     res.redirect(`/estimates/${e.id}`);
   });
-  return { partFacts, facts };
+  return { partFacts, facts, again };
 }
 // Priced products on an order that still wait for a technical check.
 export const unchecked = (db, orderId) => db.all("SELECT e.id, i.description FROM items i JOIN estimates e ON e.id=i.estimate_id WHERE i.order_id=? AND e.reasons<>'[]' AND e.checked_at IS NULL", orderId);

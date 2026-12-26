@@ -132,7 +132,7 @@ test('staff see their own jobs and only the pages of their role', async () => {
   assert.ok(!/AED|statement/.test((await who.designer.ok('/customers/1')).text));
   const deny = { orders: ['/reports', '/expenses', '/purchasing', '/settings', '/sales'], accountant: ['/orders/new', '/dies', '/settings', '/plan'], designer: ['/stock', '/reports', '/orders/1/quote', '/sales', '/plan'], production: ['/customers/1', '/reports', '/purchasing'], die: ['/customers/1', '/stock'], sales: ['/customers/1', '/stock', '/plan', '/reports', '/invoices/1', '/orders/new'], manager: ['/settings', '/backup', '/users/2'] };
   for (const [u, pages] of Object.entries(deny)) for (const p of pages) assert.equal((await who[u].req(p)).status, 403, `${u} ${p}`);
-  for (const [u, pages] of Object.entries({ manager: ['/', '/sales', '/plan', '/purchasing', '/reports', '/customers/1', '/orders/1', '/dies/1', '/designs/1'], accountant: ['/', '/orders/1', '/customers/1', '/purchasing', '/reports'], production: ['/plan', '/stock', '/designs/1'], die: ['/plan', '/dies'], sales: ['/', '/sales', '/orders/1/quote', '/designs/1'] })) for (const p of pages) await who[u].ok(p);
+  for (const [u, pages] of Object.entries({ manager: ['/', '/sales', '/plan', '/purchasing', '/reports', '/customers/1', '/orders/1', '/dies/1', '/designs/1'], accountant: ['/', '/orders/1', '/customers/1', '/purchasing', '/reports'], production: ['/plan', '/stock', '/designs/1'], die: ['/plan', '/dies'], sales: ['/', '/sales', '/quotations/1/print', '/designs/1'] })) for (const p of pages) await who[u].ok(p);
 });
 
 test('stock ordered for a job, received and reversed', async () => {

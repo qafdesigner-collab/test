@@ -3,13 +3,13 @@ import { html, raw, can, STATUS } from './util.js';
 
 const NAV = [
   ['', [['/', 'Home']]],
-  ['Sales', [['/orders', 'Jobs and orders'], ['/customers', 'Customers', 'customers'], ['/sales', 'Sales', u => u.role === 'sales' || can(u, 'team')]]],
+  ['Sales', [['/leads', 'Leads', 'crm'], ['/follow-ups', 'Follow-ups', 'crm'], ['/my-customers', 'My customers', u => u.role === 'sales'], ['/quotations', 'Quotations', u => can(u, 'prices') || u.role === 'sales'], ['/orders', 'Jobs and orders'], ['/customers', 'Customers', 'customers'], ['/approvals', 'Approvals'], ['/sales', 'Sales', u => u.role === 'sales' || can(u, 'team')]]],
   ['Production', [['/plan', 'Production plan', 'plan'], ['/dies', 'Dies and tooling', 'viewdies'], ['/machines', 'Machines', 'plan'], ['/templates', 'Product templates', 'technical']]],
   ['Stock and buying', [['/stock', 'Stock', 'stock'], ['/stock/prices', 'Price list', 'rates'], ['/purchasing', 'Stock orders', 'purchase'], ['/suppliers', 'Suppliers', 'suppliers']]],
   ['Money', [['/expenses', 'Expenses', 'billing'], ['/einvoices', 'E-invoicing', 'billing'], ['/rates', 'Rates', 'rates'], ['/reports', 'Reports', 'reports']]],
-  ['Management', [['/departments', 'Departments', 'masters'], ['/operations', 'Operations', 'rates'], ['/branches', 'Branches', 'settings'], ['/audit', 'Change log', 'audit'], ['/permissions', 'Permissions', 'settings'], ['/settings', 'Settings', 'settings']]],
+  ['Management', [['/departments', 'Departments', 'masters'], ['/operations', 'Operations', 'rates'], ['/branches', 'Branches', 'settings'], ['/audit', 'Change log', 'audit'], ['/permissions', 'Permissions', 'settings'], ['/approval-rules', 'Approval rules', 'settings'], ['/settings', 'Settings', 'settings']]],
 ];
-const CREATE = [['/orders/new', 'New order', 'orders'], ['/customers#add', 'New customer', 'customers'], ['/purchasing#add', 'Order stock', 'purchase'], ['/expenses#add', 'New expense', 'billing'], ['/dies#add', 'New die', 'dies'], ['/stock#add', 'New material', 'masters'], ['/machines#add', 'New machine', 'masters'], ['/suppliers#add', 'New supplier', 'suppliers']];
+const CREATE = [['/orders/new', 'New order', 'orders'], ['/leads#add', 'New lead', 'crm'], ['/customers#add', 'New customer', 'customers'], ['/purchasing#add', 'Order stock', 'purchase'], ['/expenses#add', 'New expense', 'billing'], ['/dies#add', 'New die', 'dies'], ['/stock#add', 'New material', 'masters'], ['/machines#add', 'New machine', 'masters'], ['/suppliers#add', 'New supplier', 'suppliers']];
 export const NAV_LABELS = [...NAV.flatMap(([g, l]) => [g, ...l.map(x => x[1])]), ...CREATE.map(x => x[1])].filter(Boolean);
 const allowed = (u, cap) => typeof cap === 'function' ? cap(u) : can(u, cap);
 
@@ -18,6 +18,10 @@ export const n = v => html`<bdi dir="ltr" class="num">${typeof v === 'number' ? 
 export const money = (req, mills) => html`<bdi dir="ltr" class="num">${fmt(mills, req.s.dec)}</bdi>`;
 export const cash = (req, mills) => html`<span class="cash">${money(req, mills)} <small>${req.s.currency}</small></span>`;
 export const badge = s => html`<span class="badge s-${s}">${t(STATUS[s])}</span>`;
+export const totalsBox = (req, sum, rate, extra) => html`<dl class="totals"><div><dt>${t('Subtotal')}</dt><dd>${money(req, sum.sub)}</dd></div>
+    ${sum.discount > 0 && html`<div><dt>${t('Discount')}</dt><dd>${money(req, -sum.discount)}</dd></div>`}
+    ${rate > 0 && html`<div><dt>${t('VAT')} ${n(rate + '%')}</dt><dd>${money(req, sum.vat)}</dd></div>`}
+    <div class="grand"><dt>${t('Total')}</dt><dd>${cash(req, sum.total)}</dd></div>${extra}</dl>`;
 export const orderNo = id => String(id).padStart(4, '0');
 
 const mark = raw('<svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="9"/><path d="M16 1v30M1 16h30"/></g><circle cx="16" cy="16" r="3.5" fill="currentColor"/></svg>');
@@ -32,7 +36,7 @@ const themer = req => { const dark = themeOf(req) === 'dark'; return html`<a cla
 
 export function layout(req, title, body, { print = false } = {}) {
   const u = req.user?.role && req.user, path = req.path, nav = u && !print, staff = nav && u.role !== 'customer';
-  const at = href => href === '/' ? path === '/' : path === href || (path.startsWith(`${href}/`) && !(href === '/stock' && path === '/stock/prices'));
+  const at = href => href === '/' ? path === '/' : path === href || (href === '/orders' && path.startsWith('/sales-orders/')) || (path.startsWith(`${href}/`) && !(href === '/stock' && path === '/stock/prices'));
   const groups = staff ? NAV.map(([g, l]) => [g, l.filter(x => allowed(u, x[2]))]).filter(([, l]) => l.length) : [];
   const here = groups.flatMap(([g, l]) => l.filter(x => at(x[0])).map(x => [g, ...x]))[0], create = staff ? CREATE.filter(x => can(u, x[2])) : [];
   const link = ([h, l]) => html`<a href="${h}" ${at(h) && raw('aria-current="page"')}>${t(l)}</a>`;

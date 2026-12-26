@@ -126,4 +126,44 @@ export const MIGRATIONS = [
   CREATE INDEX i_estimates ON estimates(order_id);
   CREATE INDEX i_tool_events ON tool_events(die_id);
   ${STARTERS_4.map(([name, kind, spec], i) => `INSERT INTO templates(id,name,kind) VALUES(${i + 1},'${name}','${kind}');INSERT INTO template_versions(template_id,no,spec,at) VALUES(${i + 1},1,'${JSON.stringify(spec)}','');`).join('')}`,
+  // 5: several jobs in one order, quotation versions, approvals, leads and follow-ups, several addresses
+  `CREATE TABLE addresses(id INTEGER PRIMARY KEY, party_id INTEGER NOT NULL REFERENCES parties(id), label TEXT NOT NULL, address TEXT NOT NULL, city TEXT NOT NULL DEFAULT '', person TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1);
+  -- One order of a customer. Its jobs are rows of the orders table, which keep their own stage, designer, dates and costs. Customer, branch and salesman are the same on all jobs of an order.
+  CREATE TABLE sales_orders(id INTEGER PRIMARY KEY, title TEXT NOT NULL, date TEXT NOT NULL, po TEXT NOT NULL DEFAULT '', address_id INTEGER REFERENCES addresses(id), blind INTEGER NOT NULL DEFAULT 0, repeat_of INTEGER REFERENCES sales_orders(id));
+  INSERT INTO sales_orders(id,title,date) SELECT id,title,date FROM orders;
+  -- data is what the customer sees and is never edited; cost is ours and never shown to them. accepted_jobs lists the jobs they agreed to.
+  CREATE TABLE quotations(id INTEGER PRIMARY KEY, so_id INTEGER NOT NULL REFERENCES sales_orders(id), no INTEGER NOT NULL, data TEXT NOT NULL, cost INTEGER NOT NULL, total INTEGER NOT NULL, valid_until TEXT NOT NULL DEFAULT '',
+    user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL, replaced INTEGER NOT NULL DEFAULT 0, token TEXT UNIQUE, sent_at TEXT, sent_how TEXT NOT NULL DEFAULT '',
+    accepted_at TEXT, accepted_name TEXT NOT NULL DEFAULT '', accepted_how TEXT NOT NULL DEFAULT '', accepted_note TEXT NOT NULL DEFAULT '', accepted_jobs TEXT NOT NULL DEFAULT '[]', accepted_by INTEGER REFERENCES users(id),
+    refused_at TEXT, refused_why TEXT NOT NULL DEFAULT '', UNIQUE(so_id, no));
+  ALTER TABLE orders ADD COLUMN so_id INTEGER REFERENCES sales_orders(id);
+  UPDATE orders SET so_id=id;
+  -- quotation_id: the version the customer agreed to. changing: why an agreed job was opened again. alert: things to check before quoting, as JSON.
+  ALTER TABLE orders ADD COLUMN quotation_id INTEGER REFERENCES quotations(id);
+  ALTER TABLE orders ADD COLUMN changing TEXT NOT NULL DEFAULT '';
+  ALTER TABLE orders ADD COLUMN alert TEXT NOT NULL DEFAULT '[]';
+  CREATE TABLE approvals(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, order_id INTEGER REFERENCES orders(id), quotation_id INTEGER REFERENCES quotations(id), info TEXT NOT NULL, data TEXT NOT NULL DEFAULT 'null', reason TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open', user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  CREATE TABLE approval_steps(id INTEGER PRIMARY KEY, approval_id INTEGER NOT NULL REFERENCES approvals(id), no INTEGER NOT NULL, role TEXT NOT NULL, user_id INTEGER REFERENCES users(id), at TEXT, ok INTEGER, note TEXT NOT NULL DEFAULT '');
+  CREATE TABLE leads(id INTEGER PRIMARY KEY, title TEXT NOT NULL, name TEXT NOT NULL, person TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', value INTEGER NOT NULL DEFAULT 0,
+    stage TEXT NOT NULL DEFAULT 'new', lost_why TEXT NOT NULL DEFAULT '', salesman_id INTEGER REFERENCES users(id), branch_id INTEGER REFERENCES branches(id), customer_id INTEGER REFERENCES parties(id), so_id INTEGER REFERENCES sales_orders(id), user_id INTEGER NOT NULL REFERENCES users(id), created TEXT NOT NULL);
+  -- done_at empty: still to do. place: only if the person chose to add where they were.
+  CREATE TABLE activities(id INTEGER PRIMARY KEY, lead_id INTEGER REFERENCES leads(id), party_id INTEGER REFERENCES parties(id), kind TEXT NOT NULL, note TEXT NOT NULL, due TEXT NOT NULL DEFAULT '', done_at TEXT, result TEXT NOT NULL DEFAULT '', place TEXT NOT NULL DEFAULT '',
+    user_id INTEGER NOT NULL REFERENCES users(id), created_by INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+  ALTER TABLE parties ADD COLUMN profit REAL;
+  ALTER TABLE parties ADD COLUMN blind INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE files_new(
+    id INTEGER PRIMARY KEY, kind TEXT NOT NULL, disk TEXT NOT NULL,
+    party_id INTEGER REFERENCES parties(id), design_id INTEGER REFERENCES designs(id), die_id INTEGER REFERENCES dies(id),
+    name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, has_thumb INTEGER NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL,
+    quotation_id INTEGER REFERENCES quotations(id), activity_id INTEGER REFERENCES activities(id));
+  INSERT INTO files_new(id,kind,disk,party_id,design_id,die_id,name,mime,size,has_thumb,user_id,at) SELECT id,kind,disk,party_id,design_id,die_id,name,mime,size,has_thumb,user_id,at FROM files;
+  DROP TABLE files;
+  ALTER TABLE files_new RENAME TO files;
+  CREATE INDEX i_files ON files(design_id);
+  CREATE INDEX i_orders_so ON orders(so_id);
+  CREATE INDEX i_quotations ON quotations(so_id);
+  CREATE INDEX i_approvals ON approvals(status);
+  CREATE INDEX i_activities ON activities(due);
+  CREATE INDEX i_addresses ON addresses(party_id);`,
 ];

@@ -55,16 +55,16 @@ export const ROLES = {
 // Everything a role can be allowed to do. "settings" (users, permissions, backup) is not here: only an admin has it, or anyone holding it could give themselves the rest.
 export const CAPS = {
   alljobs: 'See every job, not only their own', prices: 'See costs and prices', orders: 'Create and change orders', stage: 'Move a job to the next step', plan: 'Production plan',
-  customers: 'Customer profiles', credit: 'Set credit limits and approve over the limit', logins: 'Create customer logins', mockups: 'Products and mockups', viewdies: 'See dies', dies: 'Add and change dies',
+  crm: 'Leads, visits and follow-ups', customers: 'Customer profiles', credit: 'Set credit limits and approve over the limit', logins: 'Create customer logins', mockups: 'Products and mockups', viewdies: 'See dies', dies: 'Add and change dies',
   stock: 'See stock', use: 'Issue stock to jobs', purchase: 'Order, buy and correct stock', suppliers: 'Suppliers', masters: 'Machines, materials and departments', rates: 'Rates', technical: 'Product templates and technical approval',
   billing: 'Invoices, payments and expenses', void: 'Cancel invoices and payments', team: 'See every salesman\'s figures', reports: 'Reports', audit: 'Change log, including prices',
 };
 // What each role starts with. An admin can change it on the Permissions page (table role_caps).
 export const DEFAULT_CAPS = {
   manager: Object.keys(CAPS).join(' '),
-  salesmanager: 'alljobs prices orders customers mockups team viewdies',
-  orders: 'alljobs prices orders stock use stage customers mockups viewdies plan',
-  estimator: 'alljobs prices orders customers mockups viewdies stock rates plan technical',
+  salesmanager: 'alljobs prices orders crm customers mockups team viewdies',
+  orders: 'alljobs prices orders crm stock use stage customers mockups viewdies plan',
+  estimator: 'alljobs prices orders crm customers mockups viewdies stock rates plan technical',
   accountant: 'alljobs prices billing purchase stock use customers credit suppliers reports',
   designer: 'stage customers mockups viewdies dies',
   supervisor: 'alljobs stock use stage viewdies plan mockups masters',
@@ -72,7 +72,7 @@ export const DEFAULT_CAPS = {
   die: 'alljobs stage viewdies dies plan',
   storekeeper: 'alljobs stock use viewdies',
   purchaser: 'alljobs stock purchase suppliers masters',
-  sales: '',
+  sales: 'crm',
 };
 export const capsOf = (db, role) => (db.get('SELECT caps FROM role_caps WHERE role=?', role)?.caps ?? DEFAULT_CAPS[role] ?? '').split(' ').filter(Boolean);
 export const can = (user, cap) => !cap || user.role === 'admin' || Boolean(user.caps?.includes(cap));

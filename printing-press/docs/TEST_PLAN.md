@@ -10,6 +10,7 @@ Run `npm test`. It uses databases in memory and temporary folders, never `data/p
 | `test/phase1.test.js` | Upgrade from version 2, branch limits, permissions, machines, rates, units, credit limit, CSV, change log, next step |
 | `test/estimate.test.js` | Safe formulas, layouts, waste, tiers, rolls, estimator rules |
 | `test/phase2.test.js` | Templates, estimates and versions, checks, dies, price list, permissions, several materials |
+| `test/phase3.test.js` | Several jobs per order, quotation versions, online link, approvals, credit, repeat orders, leads, files, permissions, upgrade from version 4 |
 | `test/einvoice.test.js` | E-invoice files. Not the official validator, see README |
 | `test/i18n.test.js` | Every text on screen has an Arabic version |
 

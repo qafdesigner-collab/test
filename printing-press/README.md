@@ -49,6 +49,15 @@ roles, and an admin can change what each may do on the Permissions page. The sta
 
 Formulas and limits: `docs/ESTIMATION_FORMULAS.md`. The starting templates are examples, not your real waste or sizes.
 
+## Leads, quotations and approvals
+
+- **Leads** keeps everyone who may order; **Follow-ups** shows who to call today.
+- An order can have several jobs with one quotation. Every quotation is a numbered version that never changes.
+- The online link lets a customer read and accept a quotation without a login. It needs a system the customer can reach, so use HTTPS.
+- Set how long quotations stay valid and the terms printed on them in Settings, and what needs a yes on **Approval rules**.
+
+Details: [docs/WORKFLOWS_AND_PERMISSIONS.md](docs/WORKFLOWS_AND_PERMISSIONS.md).
+
 ## Mockups, dies and planning
 
 - Mockups: PNG, JPG, WebP or PDF, up to 100 MB each. Settings can raise this to 150 MB.
@@ -59,7 +68,7 @@ Formulas and limits: `docs/ESTIMATION_FORMULAS.md`. The starting templates are e
 
 ## How the money works
 
-- An order starts as a quotation. Approving it starts production. Issuing the invoice locks its items.
+- A job starts as a quotation. The customer's yes locks its prices and starts production. Issuing the invoice locks its items.
 - Sales count on the invoice date; materials count when issued from stock, at average cost.
 - Cancelling an invoice creates credit note `CN-<invoice number>`; the order can then be changed and invoiced again.
 

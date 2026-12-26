@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { changes } from './db.js';
 import { MAX_MB } from './files.js';
 import { need, hashPassword, companyFields, saveCompany } from './auth.js';
-import { options, field, input, numInput, select, table, post, money, cash, n, tabs } from './layout.js';
+import { options, field, input, numInput, select, area, table, post, money, cash, n, tabs } from './layout.js';
 import { receivables, payables } from './parties.js';
 
 // Profit for a period. Cost of materials is what was issued or lost, not what was bought.
@@ -66,7 +66,7 @@ export function adminRoutes(app, db) {
     <form method="post" class="card" data-tab="press"><h2>${t('Press details')}</h2><div class="grid">${companyFields(req.s)}</div><button class="btn">${t('Save')}</button></form>
     <form method="post" action="/settings/rates" class="card" data-tab="rates"><h2>${t('Default cost rates')}</h2><p class="sub">${t('Filled in automatically when you add an item. You can change them on each item.')}</p>
     ${[null, ...Object.keys(TYPES)].map(type => { const f = rateKeys.filter(k => k[2] === type); return f.length > 0 && html`<h3>${type ? t(TYPES[type].label) : t('General')}</h3><div class="grid">${f.map(([k, x]) => field(t(x.label), numInput(k, req.s[k]), x.unit ? t(x.unit) : req.s.currency))}</div>`; })}
-      <h3>${t('Product templates')}</h3><div class="grid">${field(t('Profit is given as'), select('price_how', [['markup', t('% on top of cost')], ['margin', t('% of the price')]], req.s.price_how))}${field(t('Overhead added to the cost'), numInput('overhead', req.s.overhead), '%')}${field(t('Smallest profit margin without approval'), numInput('min_margin', req.s.min_margin), t('% of the price'))}</div><button class="btn">${t('Save rates')}</button></form>
+      <h3>${t('Product templates')}</h3><div class="grid">${field(t('Profit is given as'), select('price_how', [['markup', t('% on top of cost')], ['margin', t('% of the price')]], req.s.price_how))}${field(t('Overhead added to the cost'), numInput('overhead', req.s.overhead), '%')}${field(t('Smallest profit margin without approval'), numInput('min_margin', req.s.min_margin), t('% of the price'))}</div><h3>${t('Quotations')}</h3><div class="grid">${field(t('Quotations stay valid for'), numInput('quote_days', req.s.quote_days ?? 30), t('days. 0 means no end'))}${field(t('Terms printed under every quotation'), area('quote_terms', req.s.quote_terms))}</div><button class="btn">${t('Save rates')}</button></form>
     <section class="card" data-tab="users"><h2>${t('Users')}</h2>${table([t('Name'), t('Username'), t('Role'), t('Status'), ''], db.all('SELECT * FROM users ORDER BY id').map(u => html`<tr><td>${u.name}</td><td>${n(u.username)}</td><td>${t(ROLES[u.role])}</td><td>${u.active ? t('Active') : t('Disabled')}</td>
       <td class="acts">${u.id !== req.user.id && html`<a href="/users/${u.id}">${t('Edit')}</a> ${post(`/users/${u.id}/toggle`, u.active ? t('Disable') : t('Enable'))}`}</td></tr>`))}
       <h3>${t('New user')}</h3><form method="post" action="/users" class="row">${userFields({})}<button class="btn">${t('Add')}</button></form>
@@ -81,6 +81,7 @@ export function adminRoutes(app, db) {
   app.post('/settings', admin, (req, res) => { db.tx(() => saveCompany(db, req.body)); res.redirect('/settings'); });
   app.post('/settings/rates', admin, (req, res) => {
     db.tx(() => { for (const [k, f] of rateKeys) db.set(k, num(req.body[k], t(f.label), { empty: '' }));
+      if (req.body.quote_days !== undefined) { db.set('quote_days', num(req.body.quote_days, t('Quotations stay valid for'), { max: 365, empty: 30 })); db.set('quote_terms', str(req.body.quote_terms, t('Terms printed under every quotation'), { required: false, max: 3000 })); }
       db.set('price_how', oneOf(req.body.price_how || 'markup', ['markup', 'margin'], t('Profit is given as')));
       db.set('overhead', num(req.body.overhead, t('Overhead added to the cost'), { max: 500, empty: '' }));
       db.set('min_margin', num(req.body.min_margin, t('Smallest profit margin without approval'), { max: 99, empty: '' })); });

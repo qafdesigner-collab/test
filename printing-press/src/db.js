@@ -5,7 +5,7 @@ import { MIGRATIONS } from './migrations.js';
 
 // Collects what one request changed, for the change log (see app.js).
 export const changes = new AsyncLocalStorage();
-const HIDDEN = ['pass', 'token_hash'], UNLOGGED = ['sessions', 'audit'];
+const HIDDEN = ['pass', 'token_hash', 'token'], UNLOGGED = ['sessions', 'audit'];
 
 // All money columns are integers in 1/1000 of the currency unit, so 3-decimal currencies (KWD) work.
 export const SCHEMA = `
@@ -142,7 +142,13 @@ export function openDb(path) {
       if (old) changes.getStore()?.push({ table, id: old.id, gone: true, diff: Object.fromEntries(Object.entries(old).filter(([k, v]) => k !== 'id' && v != null && v !== '').map(([k, v]) => [k, [HIDDEN.includes(k) ? '***' : v, null]])) });
       prep(`DELETE FROM ${table} WHERE id=?`).run(id);
     },
+    // Inside another transaction only this part is undone when it fails, and its lines leave the change log too.
     tx(fn) {
+      if (raw.isTransaction) {
+        const log = changes.getStore(), size = log?.length;
+        raw.exec('SAVEPOINT part');
+        try { const r = fn(); raw.exec('RELEASE part'); return r; } catch (e) { raw.exec('ROLLBACK TO part; RELEASE part'); if (log) log.length = size; throw e; }
+      }
       raw.exec('BEGIN IMMEDIATE');
       try { const r = fn(); raw.exec('COMMIT'); return r; } catch (e) { raw.exec('ROLLBACK'); throw e; }
     },

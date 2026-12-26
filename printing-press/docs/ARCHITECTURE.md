@@ -21,6 +21,9 @@ The master prompt recommends them, but also says to keep a working system. This 
 | `src/auth.js` | Login and sessions |
 | `src/home.js` | Home per role, search, `nextStep` (what each person does next on a job) |
 | `src/masters.js` | Machines, operations, departments, branches, rates, units, CSV, change log page |
+| `src/jobs.js` | Rules shared by job pages: who may open a job, what is locked, orders with several jobs |
+| `src/quotations.js`, `src/approvals.js` | Order page, quotation versions, online link; approval rules and requests |
+| `src/crm.js` | Leads, follow-ups, visits, a salesman's customers |
 | `src/orders.js`, `src/plan.js`, `src/designs.js`, `src/files.js` | Orders, invoices, planning, mockups, dies, uploads |
 | `src/parties.js`, `src/stock.js`, `src/sales.js`, `src/admin.js`, `src/einvoice.js`, `src/portal.js` | Customers and suppliers, stock, commission, settings, e-invoice, customer pages |
 | `src/formula.js`, `src/estimate.js` | Safe formulas and the estimator. No database, so easy to test |
@@ -30,6 +33,8 @@ The master prompt recommends them, but also says to keep a working system. This 
 ## Rules in the code
 
 - Every page checks permission on the server. Lists of jobs go through `jobScope`, single jobs through `visible`.
+- Prices of a job change only through `unlocked`. Only `accept` in `quotations.js` records a customer's yes, and only `start` begins the work.
+- `/q/<key>` is the only page with data that needs no login. It shows the frozen commercial quotation and nothing else.
 - Money is a whole number of thousandths. Rates per unit are millionths.
 - All SQL uses parameters. HTML is escaped by the `html` tag. Inline scripts are blocked. Posts from other sites are refused.
 - Saves that touch several rows run in one transaction.

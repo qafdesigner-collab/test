@@ -89,7 +89,7 @@ test('box: compares papers, saves a frozen version, needs a check before the job
   await who.desk.ok(`${o}/status`, { status: 'design' });
   await who.admin.ok('/stock/prices', { p_1: '1.05', p_2: '0.95', starts: '2026-01-03' });
   // Costs stay inside: not on the quotation, not on the ticket, not for people without prices.
-  const quote = (await who.est.ok(`${o}/quote`)).text; assert.match(quote, /Other quantities/);
+  const quote = (await who.est.ok((await who.est.req(`${o}/quote`)).to)).text; assert.match(quote, /Other quantities/);
   const cost = (e2.cost / 1000).toLocaleString('en-US', { minimumFractionDigits: 2 }); assert.ok(!quote.includes(cost));
   for (const b of e2.result.breaks) assert.ok(!quote.includes((b.cost / 1000).toLocaleString('en-US', { minimumFractionDigits: 2 })));
   const ticket = (await who.production.ok(`${o}/ticket`)).text; assert.match(ticket, /Press sheet/); assert.ok(!ticket.includes('25.00'));

@@ -153,3 +153,10 @@ if (bar) {
   });
   addEventListener('hashchange', () => { if (fromHash()) { show(fromHash()); bar.scrollIntoView(); } });
 }
+
+// The place is added only when the person presses the button, and the browser asks them first.
+for (const b of document.querySelectorAll('[data-locate]')) if (navigator.geolocation && isSecureContext) {
+  b.hidden = false;
+  b.addEventListener('click', () => navigator.geolocation.getCurrentPosition(p => { b.form.elements.place.value = `${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)}`; }, () => { b.hidden = true; }));
+}
+document.querySelector('[data-copy]')?.addEventListener('focus', e => e.target.select());

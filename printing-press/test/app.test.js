@@ -104,7 +104,7 @@ test('production staff see no prices and cannot reach money pages', async () => 
 });
 
 test('every admin page renders; backup holds database and files', async () => {
-  for (const p of ['/', '/orders', '/orders?q=1&status=printing', '/orders/new', '/orders/1', '/orders/1/quote', '/orders/1/ticket', '/invoices/1', '/invoices/2', '/customers/1', '/suppliers/2', '/stock/1', '/expenses', '/einvoices', '/reports', '/settings', '/users/2', '/password', '/plan', '/dies', '/purchasing', '/sales']) await admin.ok(p);
+  for (const p of ['/', '/orders', '/orders?q=1&status=printing', '/orders/new', '/orders/1', '/quotations/1/print', '/orders/1/ticket', '/invoices/1', '/invoices/2', '/customers/1', '/suppliers/2', '/stock/1', '/expenses', '/einvoices', '/reports', '/settings', '/users/2', '/password', '/plan', '/dies', '/purchasing', '/sales']) await admin.ok(p);
   await admin.ok('/orders/new', { customer_id: 1, title: 'ب' });
   for (const t of ['offset', 'flex', 'digital', 'packaging', 'other']) await admin.ok(`/orders/2/items/new?type=${t}`);
   const backup = (await admin.ok('/backup')).text;

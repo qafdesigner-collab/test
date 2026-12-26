@@ -5,6 +5,7 @@ import { designsOf, gallery, newDesignForm } from './designs.js';
 import { logoOf, logoImg, uploadForm } from './files.js';
 import { MASTERS, masterFields, readMaster, csvTools, historyOf } from './masters.js';
 import { EMIRATES } from './einvoice.js';
+import { crmPanel } from './crm.js';
 import { options, field, input, numInput, select, area, table, post, money, cash, badge, n, orderNo, tabs } from './layout.js';
 
 // Customer balance: what the customer owes us. Supplier balance: what we owe the supplier.
@@ -40,17 +41,17 @@ export function ledger(db, p) {
 }
 
 export function partyRoutes(app, db) {
-  const EXTRA = ['type', 'email', 'credit_limit', 'credit_days', 'salesman_id', 'services', 'lead_days'];
+  const EXTRA = ['type', 'email', 'credit_limit', 'credit_days', 'salesman_id', 'profit', 'services', 'lead_days'];
   const form = (req, p, action) => html`<form method="post" action="${action}" class="card" ${p.id ? html`data-tab="details"` : html`id="add"`}><h2>${p.id ? t('Edit details') : t('Add new')}</h2><div class="grid">
     ${field(t('Name'), input('name', p.name, { required: true }))}${field(t('Phone'), input('phone', p.phone, { dir: 'ltr', type: 'tel' }))}
     ${field(t('Address'), input('address', p.address), t('Street and building'))}${field(t('City'), input('city', p.city))}${field(t('Emirate'), select('emirate', [['', t('Not set')], ...options(EMIRATES)], p.emirate))}${field(t('Tax registration number (TRN)'), input('tax_no', p.tax_no, { dir: 'ltr' }))}
     ${masterFields(db, req, MASTERS[`${p.kind}s`], p, EXTRA)}
     ${!p.id && can(req.user, 'billing') && field(t('Previous balance'), numInput('opening'), p.kind === 'customer' ? t('Owed to you before this system') : t('Owed to them before this system'))}
-    ${field(t('Notes'), area('notes', p.notes))}</div><button class="btn">${t('Save')}</button></form>`;
+    ${field(t('Notes'), area('notes', p.notes))}</div>${p.kind === 'customer' && html`<input type="hidden" name="kind_customer" value="1"><label class="tick"><input type="checkbox" name="blind" value="1" ${p.blind === 1 && html`checked`}> ${t('Trade customer: deliver without our name')}</label>`}<button class="btn">${t('Save')}</button></form>`;
   const read = b => ({
     name: str(b.name, t('Name')), phone: str(b.phone, t('Phone'), { required: false }), address: str(b.address, t('Address'), { required: false }),
     city: str(b.city, t('City'), { required: false }), emirate: b.emirate ? oneOf(b.emirate, Object.keys(EMIRATES), t('Emirate')) : '',
-    tax_no: str(b.tax_no, t('TRN'), { required: false }), notes: str(b.notes, t('Notes'), { required: false, max: 2000 }),
+    tax_no: str(b.tax_no, t('TRN'), { required: false }), ...b.kind_customer ? { blind: b.blind ? 1 : 0 } : {}, notes: str(b.notes, t('Notes'), { required: false, max: 2000 }),
   });
 
   for (const [kind, base, title, balLabel] of [['customer', '/customers', 'Customers', 'Owes you'], ['supplier', '/suppliers', 'Suppliers', 'You owe']]) {
@@ -71,10 +72,10 @@ export function partyRoutes(app, db) {
       const p = find(req.params.id);
       const orders = kind === 'customer' ? db.all(`SELECT * FROM orders o WHERE customer_id=? ${jobScope(req.user)} ORDER BY id DESC LIMIT 20`, p.id) : [];
       const people = db.all('SELECT * FROM contacts WHERE party_id=? ORDER BY name', p.id);
-      const cust = kind === 'customer', logins = cust && can(req.user, 'logins') ? db.all('SELECT * FROM users WHERE party_id=?', p.id) : [], designs = cust ? designsOf(db, p.id) : [];
+      const places = db.all('SELECT * FROM addresses WHERE party_id=? AND active=1 ORDER BY label', p.id), cust = kind === 'customer', logins = cust && can(req.user, 'logins') ? db.all('SELECT * FROM users WHERE party_id=?', p.id) : [], designs = cust ? designsOf(db, p.id) : [];
       res.page(p.name, html`<div class="head"><div class="profile">${cust && logoImg(logoOf(db, p.id))}<div><h1>${p.name}</h1><p class="sub">${n(p.phone)} ${p.address && html`· ${p.address}`} ${p.city}</p></div></div>${can(req.user, 'prices') && html`<dl class="facts"><div><dt>${t(balLabel)}</dt><dd>${cash(req, p.balance)}</dd></div></dl>`}</div>
         ${cust && can(req.user, 'orders') && html`<div class="actions add"><a class="btn" href="/orders/new?customer=${p.id}">${t('New order')}</a></div>`}
-        ${tabs([['work', t('Products and jobs')], ['money', t('Account')], ['details', t('Details')], ['login', t('Customer login')]])}
+        ${tabs([['work', t('Products and jobs')], ['crm', t('Follow-ups')], ['money', t('Account')], ['details', t('Details')], ['login', t('Customer login')]])}
         ${cust && html`<section class="card" data-tab="work"><h2>${t('Made for this customer')}</h2>${designs.length ? gallery(req, db, designs) : html`<p class="empty">${t('Nothing added yet')}</p>`}${can(req.user, 'mockups') && newDesignForm(p.id)}</section>`}
         ${can(req.user, 'billing') && html`
         <section class="card" data-tab="money"><h2>${t('Account statement')}</h2>${table([t('Date'), t('Details'), t('Amount'), t('Balance'), ''], ledger(db, p).map(r => html`<tr><td>${n(r.date)}</td><td>${r.href ? html`<a href="${r.href}">${r.text}</a>` : r.text}</td><td>${money(req, r.amount)}</td><td>${money(req, r.balance)}</td>
@@ -85,6 +86,9 @@ export function partyRoutes(app, db) {
           ${field(t('Date'), input('date', req.today, { type: 'date', required: true }))}${field(t('Note'), input('note'))}<button class="btn">${t('Save payment')}</button></form></section>`}
         ${orders.length > 0 && html`<section class="card" data-tab="work"><h2>${t('Recent orders')}</h2>${table([t('No.'), t('Job'), t('Status')], orders.map(o => html`<tr><td>${n(orderNo(o.id))}</td><td><a href="/orders/${o.id}">${o.title}</a></td><td>${badge(o.status)}</td></tr>`))}</section>`}
         ${cust && html`<section class="card" data-tab="details"><h2>${t('Logo')}</h2>${uploadForm(req, 'logo', p.id)}<p class="sub">${t('Printed on quotations, invoices and job tickets.')}</p></section>`}
+        ${cust && can(req.user, 'crm') && html`<div data-tab="crm">${crmPanel(db, req, { party_id: p.id })}</div>`}
+        ${cust && html`<section class="card" data-tab="details"><h2>${t('Delivery addresses')}</h2>${places.length > 0 && html`<ul class="list">${places.map(a => html`<li><b>${a.label}</b> <span>${[a.address, a.city, a.person].filter(Boolean).join(' · ')} ${n(a.phone)}</span> ${post(`${base}/${p.id}/addresses/${a.id}/delete`, t('Delete'), { cls: 'link danger', confirm: t('Remove this address from the list?') })}</li>`)}</ul>`}
+          <form method="post" action="${base}/${p.id}/addresses" class="row">${field(t('Name of the place'), input('label', '', { required: true, placeholder: t('Example: Warehouse') }))}${field(t('Address'), input('address', '', { required: true }))}${field(t('City'), input('city'))}${field(t('Who receives'), input('person'))}${field(t('Phone'), input('phone', '', { type: 'tel', dir: 'ltr' }))}<button class="btn ghost">${t('Add')}</button></form></section>`}
         <section class="card" data-tab="details"><h2>${t('Contact people')}</h2>${people.length > 0 && html`<ul class="list">${people.map(c => html`<li><b>${c.name}</b> <span>${[c.job, c.email].filter(Boolean).join(' · ')} ${n(c.phone)}</span> ${post(`${base}/${p.id}/contacts/${c.id}/delete`, t('Delete'), { cls: 'link danger', confirm: t('Delete this contact?') })}</li>`)}</ul>`}
           <form method="post" action="${base}/${p.id}/contacts" class="row">${field(t('Name'), input('name', '', { required: true }))}${field(t('Position'), input('job'))}${field(t('Phone'), input('phone', '', { type: 'tel', dir: 'ltr' }))}${field(t('Email'), input('email', '', { type: 'email', dir: 'ltr' }))}<button class="btn ghost">${t('Add')}</button></form></section>
         ${form(req, p, `${base}/${p.id}`)}
@@ -103,6 +107,15 @@ export function partyRoutes(app, db) {
     });
     app.post(`${base}/:id/contacts/:contact/delete`, office, (req, res) => { const p = find(req.params.id); const c = db.get('SELECT id FROM contacts WHERE id=? AND party_id=?', req.params.contact, p.id); if (c) db.remove('contacts', c.id); res.redirect(`${base}/${p.id}`); });
   }
+
+  const custOf = id => db.get("SELECT id FROM parties WHERE id=? AND kind='customer'", id) ?? (() => { throw new UserError(t('Record not found'), 404); })();
+  app.post('/customers/:id/addresses', need('customers'), (req, res) => {
+    const p = custOf(req.params.id), b = req.body, opt = (k, l) => str(b[k], l, { required: false });
+    db.insert('addresses', { party_id: p.id, label: str(b.label, t('Name of the place')), address: str(b.address, t('Address'), { max: 400 }), city: opt('city', t('City')), person: opt('person', t('Who receives')), phone: opt('phone', t('Phone')) });
+    res.redirect(`/customers/${p.id}`);
+  });
+  // Orders may already point to it, so it is hidden and not removed.
+  app.post('/customers/:id/addresses/:address/delete', need('customers'), (req, res) => { const p = custOf(req.params.id), a = db.get('SELECT id FROM addresses WHERE id=? AND party_id=?', req.params.address, p.id); if (a) db.update('addresses', a.id, { active: 0 }); res.redirect(`/customers/${p.id}`); });
 
   // An existing username of the same customer gets the new password; any other existing username is refused.
   app.post('/customers/:id/logins', need('logins'), async (req, res) => {

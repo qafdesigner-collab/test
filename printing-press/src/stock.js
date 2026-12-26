@@ -1,7 +1,7 @@
 import { t } from '../public/i18n.js';
 import { UserError, html, str, num, date, toMills, MOVES, can, jobScope } from './util.js';
 import { need } from './auth.js';
-import { MASTERS, masterFields, readMaster, csvTools, historyOf, unitFactors, unitSelect, toBase } from './masters.js';
+import { MASTERS, masterFields, readMaster, csvTools, historyOf, unitFactors, unitSelect, toBase, saveRates } from './masters.js';
 import { orderNo, field, input, numInput, select, table, post, money, cash, n } from './layout.js';
 
 const round = q => Math.round(q * 1000) / 1000;
@@ -54,8 +54,9 @@ export function stockRoutes(app, db) {
   });
   app.post('/stock/prices', pricing, (req, res) => {
     const starts = date(req.body.starts, t('New prices apply from'));
-    db.tx(() => { for (const [k, v] of Object.entries(req.body)) if (/^p_\d+$/.test(k) && String(v).trim()) { const m = find(db, Number(k.slice(2))); db.insert('material_rates', { material_id: m.id, price: Math.round(num(v, m.name, { max: 1e6 }) * 1e6), starts, user_id: req.user.id, at: req.now }); } });
-    res.redirect('/stock/prices');
+    const list = Object.entries(req.body).filter(([k, v]) => /^p_\d+$/.test(k) && String(v).trim()).map(([k, v]) => { const m = find(db, Number(k.slice(2))); return { do: 'price', row: { material_id: m.id, price: Math.round(num(v, m.name, { max: 1e6 }) * 1e6), starts, user_id: req.user.id, at: req.now } }; });
+    if (!list.length) return res.redirect('/stock/prices');
+    saveRates(db)(req, list, ['prices', list.length], res, '/stock/prices');
   });
 
   app.get('/stock/:id', stock, (req, res) => {

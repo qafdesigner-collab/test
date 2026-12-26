@@ -126,7 +126,8 @@ test('credit limit: approval needs the right to go over it', async () => {
   assert.equal(db.get('SELECT credit_limit v FROM parties WHERE id=?', c).v, 1500000, 'the order desk cannot raise it');
   const [a, b] = [await job(who.orders, { customer_id: c, title: 'a' }), await job(who.orders, { customer_id: c, title: 'b' })]; // 1,050 each with VAT
   await who.orders.ok(`${a}/status`, { status: 'design' });
-  assert.equal((await who.orders.req(`${b}/status`, { status: 'design' })).status, 400);
+  assert.match((await who.orders.ok(`${b}/status`, { status: 'design' })).to, /quotations/, 'asks for approval instead of starting');
+  assert.equal(db.get('SELECT status v FROM orders WHERE id=?', b.split('/').at(-1)).v, 'quote');
   await who.manager.ok(`${b}/status`, { status: 'design' });
   await who.manager.ok(`${a}/invoice`, { a: 1 });
   const d = JSON.parse(db.get('SELECT snapshot FROM invoices ORDER BY id DESC').snapshot), today = db.get('SELECT date FROM invoices ORDER BY id DESC').date;

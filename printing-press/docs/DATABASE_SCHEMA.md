@@ -1,4 +1,4 @@
-# Database, version 4
+# Database, version 5
 
 SQLite. `src/db.js` holds version 2, `src/migrations.js` every upgrade after it. A released upgrade is never edited.
 
@@ -61,6 +61,10 @@ Links to `users` through `user_id` (who did it) are left out.
 
 | Table | Columns (→ table it points to) |
 |---|---|
+| `activities` | id, lead_id → leads, party_id → parties, kind, note, due, done_at, result, place, user_id → users, created_by → users, at |
+| `addresses` | id, party_id → parties, label, address, city, person, phone, active |
+| `approval_steps` | id, approval_id → approvals, no, role, user_id → users, at, ok, note |
+| `approvals` | id, kind, order_id → orders, quotation_id → quotations, info, data, reason, status, user_id → users, at |
 | `audit` | id, at, user_id → users, path, body, changes |
 | `branches` | id, name, address, phone, active |
 | `contacts` | id, party_id → parties, name, job, phone, email |
@@ -69,9 +73,10 @@ Links to `users` through `user_id` (who did it) are left out.
 | `dies` | id, name, kind, l, w, h, location, notes, created, tool, style, open_w, open_h, ups, sheet_w, sheet_h, gsm_min, gsm_max, party_id → parties, reuse, condition, cost, life, active |
 | `estimates` | id, order_id → orders, item_id, no, template_version_id → template_versions, input, result, reasons, die_id → dies, qty, cost, price, user_id → users, at, checked_by → users, checked_at |
 | `expenses` | id, date, category, amount, method, note, user_id → users, voided |
-| `files` | id, kind, disk, party_id → parties, design_id → designs, die_id → dies, name, mime, size, has_thumb, user_id → users, at |
+| `files` | id, kind, disk, party_id → parties, design_id → designs, die_id → dies, name, mime, size, has_thumb, user_id → users, at, quotation_id → quotations, activity_id → activities |
 | `invoices` | id, no, order_id → orders, customer_id → parties, date, net, vat, total, snapshot, uuid, sent, salesman_id → users, commission, void_date, void_reason, void_code, void_uuid, void_sent |
 | `items` | id, order_id → orders, type, description, qty, spec, material_id → materials, material_qty, cost, price, manual_price, estimate_id → estimates |
+| `leads` | id, title, name, person, phone, email, source, notes, value, stage, lost_why, salesman_id → users, branch_id → branches, customer_id → parties, so_id → sales_orders, user_id → users, created |
 | `machines` | id, name, kind, department_id → departments, branch_id → branches, status, max_w, max_h, min_w, min_h, print_w, print_h, gsm_min, gsm_max, colours, speed, setup_min, setup_waste, hour_rate, notes, active |
 | `material_rates` | id, material_id → materials, price, starts, user_id → users, at |
 | `materials` | id, name, unit, min_qty, category, form, brand, gsm, width, height, roll_length, caliper, grain, coating, pack_qty, supplier_id → parties, active |
@@ -79,10 +84,12 @@ Links to `users` through `user_id` (who did it) are left out.
 | `op_rates` | id, operation_id → operations, supplier_id → parties, basis, setup, run, minimum, starts, note, user_id → users, at, machine_id → machines, from_qty, stopped |
 | `operations` | id, name, department_id → departments, notes, active, machine_kind |
 | `order_designs` | order_id → orders, design_id → designs |
-| `orders` | id, customer_id → parties, title, status, date, due, discount, vat_rate, notes, designer_id → users, salesman_id → users, h_design, h_printing, h_finishing, branch_id → branches |
-| `parties` | id, kind, name, phone, address, city, emirate, tax_no, notes, opening, created, type, email, credit_limit, credit_days, salesman_id → users, services, lead_days, active |
+| `orders` | id, customer_id → parties, title, status, date, due, discount, vat_rate, notes, designer_id → users, salesman_id → users, h_design, h_printing, h_finishing, branch_id → branches, so_id → sales_orders, quotation_id → quotations, changing, alert |
+| `parties` | id, kind, name, phone, address, city, emirate, tax_no, notes, opening, created, type, email, credit_limit, credit_days, salesman_id → users, services, lead_days, active, profit, blind |
 | `payments` | id, party_id → parties, order_id → orders, direction, amount, method, date, note, user_id → users, voided |
+| `quotations` | id, so_id → sales_orders, no, data, cost, total, valid_until, user_id → users, at, replaced, token, sent_at, sent_how, accepted_at, accepted_name, accepted_how, accepted_note, accepted_jobs, accepted_by → users, refused_at, refused_why |
 | `role_caps` | role, caps |
+| `sales_orders` | id, title, date, po, address_id → addresses, blind, repeat_of → sales_orders |
 | `sessions` | token_hash, user_id → users, expires |
 | `settings` | key, value |
 | `status_log` | id, order_id → orders, status, user_id → users, at |
@@ -94,6 +101,8 @@ Links to `users` through `user_id` (who did it) are left out.
 
 `templates`, `estimates`: `spec`, `input`, `result` and `reasons` hold JSON. Versions are never edited; only `checked_by` and `checked_at` are filled in later.
 
+`sales_orders` is an order of a customer; each row of `orders` is one job in it. `quotations.data` is the frozen copy the customer sees; only sending, answers and `token` are filled in later. `approvals.data` holds what is saved after the last yes.
+
 ## Planned
 
-Tables for later phases are designed at the start of each phase, not created in advance. Phase 3: leads, addresses, approvals, quotation versions, jobs per order.
+Tables for later phases are designed at the start of each phase, not created in advance. Phase 4: workflows, design approvals, job cards, quality.

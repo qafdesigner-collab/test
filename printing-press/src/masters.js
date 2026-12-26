@@ -2,6 +2,7 @@ import { t } from '../public/i18n.js';
 import { readFile, rm } from 'node:fs/promises';
 import { UserError, html, str, num, oneOf, can, toMills, date, DIE_KINDS } from './util.js';
 import { need } from './auth.js';
+import { asks, ask, onApproved } from './approvals.js';
 import { field, input, numInput, select, area, table, post, n, money, cash } from './layout.js';
 import { receive } from './files.js';
 
@@ -34,7 +35,8 @@ export const MASTERS = {
   // The next three have pages of their own (parties.js, stock.js) and use this description for their extra fields and CSV.
   customers: { title: 'Customers', table: 'parties', kind: 'customer', page: true, view: 'customers', edit: 'customers', fields: [
     f('name', 'Name', 'text', { req: true }), f('type', 'Customer type', 'select', { options: CUSTOMER_TYPES }), f('phone', 'Phone'), f('email', 'Email'), f('address', 'Address'), f('city', 'City'), f('tax_no', 'Tax registration number (TRN)'),
-    f('credit_limit', 'Credit limit', 'money', { cap: 'credit', hint: 'Empty means no limit' }), f('credit_days', 'Payment terms', 'int', { cap: 'credit', unit: 'days', max: 365 }), f('salesman_id', 'Salesman', 'ref', { sql: "SELECT id, name FROM users WHERE role='sales' AND (active=1 OR id=?) ORDER BY name", from: 'users' }), NOTES] },
+    f('credit_limit', 'Credit limit', 'money', { cap: 'credit', hint: 'Empty means no limit' }), f('credit_days', 'Payment terms', 'int', { cap: 'credit', unit: 'days', max: 365 }), f('salesman_id', 'Salesman', 'ref', { sql: "SELECT id, name FROM users WHERE role='sales' AND (active=1 OR id=?) ORDER BY name", from: 'users' }),
+    f('profit', 'Usual profit', 'num', { cap: 'prices', unit: '%', max: 1000, hint: '% for this customer. Empty means the normal one' }), NOTES] },
   suppliers: { title: 'Suppliers', table: 'parties', kind: 'supplier', page: true, view: 'suppliers', edit: 'suppliers', fields: [
     f('name', 'Name', 'text', { req: true }), f('services', 'What they supply', 'text', { placeholder: 'Example: Paper, foiling, spot UV' }), f('phone', 'Phone'), f('email', 'Email'), f('address', 'Address'), f('city', 'City'), f('tax_no', 'Tax registration number (TRN)'), f('lead_days', 'Usual delivery time', 'int', { unit: 'days', max: 365 }), NOTES] },
   materials: { title: 'Materials', page: true, view: 'stock', edit: 'masters', path: '/stock', fields: [
@@ -216,8 +218,18 @@ export const charge = (rate, qty) => Math.max(rate.minimum, rate.setup + Math.ro
 export const currentRates = (db, today) => db.all(`SELECT r.*, o.name operation, s.name supplier, m.name machine FROM op_rates r JOIN operations o ON o.id=r.operation_id LEFT JOIN parties s ON s.id=r.supplier_id LEFT JOIN machines m ON m.id=r.machine_id
   WHERE r.stopped=0 AND r.id=(SELECT id FROM op_rates x WHERE x.operation_id=r.operation_id AND x.basis=r.basis AND x.supplier_id IS r.supplier_id AND x.machine_id IS r.machine_id AND x.from_qty=r.from_qty AND x.starts<=? ORDER BY starts DESC, id DESC LIMIT 1) ORDER BY o.name, s.name, m.name, r.basis, r.from_qty`, today);
 
+// Saves new rates now, or after somebody approves them if the rules ask for that.
+const TABLES = { rate: 'op_rates', price: 'material_rates' };
+export const saveRates = db => (req, list, info, res, back) => {
+  const wait = asks(req, 'rates');
+  db.tx(() => { if (wait) ask(db, req, 'rates', { info, data: list, reason: list[0].row.note || '' }); else for (const x of list) db.insert(TABLES[x.do], x.row); });
+  res.redirect(wait ? '/approvals' : back);
+};
+
 export function rateRoutes(app, db) {
-  const gate = need('rates');
+  const gate = need('rates'), put = saveRates(db);
+  // A rate starts on its own date, or on the day it is approved if that is later: quotations made in between must not look wrong afterwards.
+  onApproved.rates = (req, a) => { for (const x of JSON.parse(a.data)) db.insert(TABLES[x.do], { ...x.row, starts: x.row.starts < req.today ? req.today : x.row.starts }); };
   app.get('/rates', gate, (req, res) => {
     const qty = num(req.query.qty, t('Quantity'), { empty: 1000 }), rows = currentRates(db, req.today), all = db.all(`SELECT r.*, o.name operation, s.name supplier, m.name machine, u.name who FROM op_rates r JOIN operations o ON o.id=r.operation_id LEFT JOIN parties s ON s.id=r.supplier_id LEFT JOIN machines m ON m.id=r.machine_id JOIN users u ON u.id=r.user_id ORDER BY r.id DESC LIMIT 100`);
     const line = r => html`<td>${t(r.operation)}</td><td>${r.supplier ?? r.machine ?? t('Our press')}</td><td>${t(BASES[r.basis][0])}${r.from_qty > 0 && html`<br><small>${t('from {0}', r.from_qty.toLocaleString('en-US'))}</small>`}${r.stopped === 1 && html`<br><small class="late">${t('stopped')}</small>`}</td><td>${money(req, r.setup)}</td><td>${n((r.run / 1e6).toLocaleString('en-US', { maximumFractionDigits: 6 }))}</td><td>${money(req, r.minimum)}</td><td>${n(r.starts)}</td>`;
@@ -235,14 +247,12 @@ export function rateRoutes(app, db) {
     const b = req.body, o = db.get('SELECT id FROM operations WHERE id=?', Number(b.operation_id)), [, side, by] = /^([ms])(\d+)$/.exec(b.by || (b.supplier_id ? `s${b.supplier_id}` : '')) ?? [], s = side === 's' ? db.get("SELECT id FROM parties WHERE id=? AND kind='supplier'", Number(by)) : null, mc = side === 'm' ? db.get('SELECT id FROM machines WHERE id=?', Number(by)) : null;
     if (!o || (side && !s && !mc)) throw new UserError(t('Record not found'));
     const m = (k, l) => toMills(num(b[k], l, { empty: 0 }), req.s.dec);
-    db.insert('op_rates', { operation_id: o.id, supplier_id: s?.id ?? null, machine_id: mc?.id ?? null, from_qty: num(b.from_qty, t('From quantity'), { empty: 0 }), basis: oneOf(b.basis, Object.keys(BASES), t('Charged')), setup: m('setup', t('Setup')), run: Math.round(num(b.run, t('Rate'), { max: 1e6 }) * 1e6), minimum: m('minimum', t('Minimum')), starts: date(b.starts, t('From date')), note: str(b.note, t('Note'), { required: false }), user_id: req.user.id, at: req.now });
-    res.redirect('/rates');
+    put(req, [{ do: 'rate', row: { operation_id: o.id, supplier_id: s?.id ?? null, machine_id: mc?.id ?? null, from_qty: num(b.from_qty, t('From quantity'), { empty: 0 }), basis: oneOf(b.basis, Object.keys(BASES), t('Charged')), setup: m('setup', t('Setup')), run: Math.round(num(b.run, t('Rate'), { max: 1e6 }) * 1e6), minimum: m('minimum', t('Minimum')), starts: date(b.starts, t('From date')), note: str(b.note, t('Note'), { required: false }), user_id: req.user.id, at: req.now } }], ['rate', db.get('SELECT name FROM operations WHERE id=?', o.id).name], res, '/rates');
   });
   // Stopping is also a new row, so what was charged before stays readable.
   app.post('/rates/:id/stop', gate, (req, res) => {
     const r = db.get('SELECT * FROM op_rates WHERE id=?', req.params.id); if (!r) throw new UserError(t('Record not found'), 404);
-    db.insert('op_rates', { ...r, id: undefined, starts: req.today, stopped: 1, user_id: req.user.id, at: req.now });
-    res.redirect('/rates');
+    put(req, [{ do: 'rate', row: { ...r, id: undefined, starts: req.today, stopped: 1, user_id: req.user.id, at: req.now } }], ['stop', db.get('SELECT name FROM operations WHERE id=?', r.operation_id).name], res, '/rates');
   });
 }
 

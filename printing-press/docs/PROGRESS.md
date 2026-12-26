@@ -4,8 +4,8 @@ Read this first in a new session, and update it at the end of each phase.
 
 - [x] **Phase 1: base**
 - [x] **Phase 2: templates, estimation, tooling** (built and tested; formulas still to be confirmed with real cost sheets)
-- [ ] Phase 3: CRM, approvals, quotations, several jobs per order ← next
-- [ ] Phase 4: design approval, workflows, job cards, scheduling, quality
+- [x] Phase 3: CRM, approvals, quotations, several jobs per order
+- [ ] Phase 4: design approval, workflows, job cards, scheduling, quality ← next
 - [ ] Phase 5: stock, purchasing, outsourcing, delivery
 - [ ] Phase 6: accounting, actual cost
 - [ ] Phase 7: HR, payroll, commission
@@ -38,6 +38,22 @@ pages in English and Arabic, computer and phone width, no errors and nothing wid
 die, quantity, sheet and typed cost; one job from new customer to paid using only buttons.
 Not verified: prices against real cost sheets.
 
+## Phase 3
+
+Built: leads with stages, follow-ups, calls and visits with optional place and photo; salesman's own customers; several jobs in one order;
+quotation versions with validity, terms, differences, sending, accepting some or all jobs, refusal and proof; online link; agreed prices locked;
+approval rules for discount, profit, credit, cancelling and rates; repeat orders at today's rates; delivery addresses, customer PO,
+delivery without our name; usual profit per customer.
+
+Left out on purpose: partial deliveries and delivery notes (5), one invoice for several jobs, partial invoices and deposits on paper (6),
+reminders and quotations sent by the system itself, customer login for quotations (8). Sending only records how the staff sent it.
+A price list of fixed selling prices per customer is not built; each customer can have their own profit percentage.
+
+Verified: `npm test` passes all 67 tests. A copy of a Phase 2 database upgraded with its old data unchanged, and its jobs still open, change and
+invoice. In a browser: the new pages in English and Arabic, computer and phone width, no errors and nothing wider than the screen; one lead taken
+to quotation, online answer, production, change and repeat order using only buttons.
+Not verified: the online link over a real internet address, and the photo and place on a real phone.
+
 ## Decisions
 
 | Decision | Why |
@@ -49,6 +65,9 @@ Not verified: prices against real cost sheets.
 
 ## Assumptions to confirm with the owner
 
+- Quotations are valid for 30 days unless Settings says otherwise
+- The manager is the approver in every rule; only the credit rule is on
+- The order desk may record the customer's yes; the online link alone does not start a job
 - Used credit = unpaid balance + approved work not yet invoiced, including VAT
 - Commission is on the invoice amount. The master prompt proposes money collected instead; to be decided in Phase 7
 - The standard permissions of each role
@@ -65,7 +84,6 @@ Not verified: prices against real cost sheets.
 
 Then someone who knows the work checks each product template, corrects it and approves it.
 
-## Next: Phase 3
+## Next: Phase 4
 
-Leads, visits and follow-ups; several customer addresses; approval chains (discount, credit, rate changes); quotation versions with
-expiry, sent and accepted; several jobs per order.
+Design versions with internal and customer approval, workflows per product, job cards with QR codes, machine schedule and quality checks.

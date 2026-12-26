@@ -49,7 +49,6 @@ table{width:100%;border-collapse:collapse}th,td{text-align:start;padding:.55rem 
 @media(max-width:900px){.app{display:block}.side{position:static;height:auto;padding:.8rem;gap:.6rem;flex-flow:row wrap;justify-content:space-between}.side nav{order:3;width:100%}.side nav:not(.open){display:none}.me{margin:0;gap:1rem}.me .lang{flex-basis:auto;margin:0}
 main{padding:1.2rem 1rem 3rem}.board{grid-template-columns:1fr 1fr}.calc{grid-template-columns:minmax(0,1fr)}.total{position:static}.paper{padding:1.2rem}}
 @media(max-width:560px){.board{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}.track{font-size:.8rem}.specs{grid-template-columns:1fr}.paper header{flex-direction:column;gap:.6rem}}
-@media print{body{background:#fff}.tools{display:none}.sheet main{padding:0;max-width:none}.paper{border:0;padding:0}tr{break-inside:avoid}}
 @page{size:A4;margin:15mm}
 
 .gallery{display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:1rem}.file{margin:0;width:180px;overflow-wrap:anywhere}
@@ -64,7 +63,6 @@ progress{accent-color:var(--cyan)}.target progress{width:min(420px,100%);height:
 .gantt td:first-child{min-width:190px}.gantt th,.gantt .slot{border-inline-start:1px solid var(--line);font-size:.8rem}.slot{padding:.4rem 0;min-width:46px}.slot i{display:block;height:12px;background:var(--c);margin:3px 0}
 .untimed{border-top:1px solid var(--line);padding:.8rem 0}
 ol.track{list-style:none;padding:0}ol.track li{color:var(--mute);border-top:6px solid var(--line);padding-top:.3rem}ol.track li.done{border-color:var(--c);color:var(--ink)}ol.track li[aria-current]{font-weight:600}
-@media print{.slot i,.thumb{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 
 .menu{display:none}.side nav details{margin-top:.5rem}.side nav details a{display:block}.side summary{cursor:pointer;color:#9298a5;font-size:.82rem;font-weight:600;padding:.35rem .7rem;list-style:none;display:flex;justify-content:space-between}.side summary::after{content:"";width:6px;height:6px;border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-top:.3rem}.side details:not([open])>summary::after{transform:rotate(-45deg)}.side summary::-webkit-details-marker{display:none}
 .me .lang{flex-basis:auto;margin:0}.me{gap:.4rem 1rem}
@@ -90,3 +88,10 @@ dl.specs dt{color:var(--mute)}dl.card.specs{gap:.2rem 2rem}
 .piece{border-top:1px solid var(--line);padding:.7rem 0}.piece>summary{cursor:pointer;font-weight:600}.ticks{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:.2rem 1.5rem}.edit input:not([type=checkbox]){min-width:4.5rem;width:100%}.edit .e-label input,.edit .e-choices input{min-width:11rem}.paper h4{margin:.8rem 0 .3rem}
 @media(max-width:900px){.plan{grid-template-columns:1fr}}
 .plan .specs{grid-template-columns:repeat(auto-fit,minmax(250px,1fr));margin:0}.plan .specs div{gap:1rem}.plan .specs dd{text-align:end}
+.steps{margin:.4rem 0 0;padding-inline-start:1.2rem;color:var(--mute);font-size:.9rem}.todo details[open]{flex-basis:100%}.todo details>.row{margin-top:.8rem}.todo details summary.btn{list-style:none;display:inline-block}
+.badge[class*=q-]{border:1px solid var(--edge)}.badge.q-accepted{background:var(--done);color:var(--card);border-color:transparent}.badge.q-refused,.badge.q-denied,.badge.q-expired,.badge.q-stale{color:var(--bad);border-color:currentColor}.badge.q-waiting{background:var(--yellow);color:#1b1d22;border-color:transparent}
+progress.bar{width:100%;height:12px;margin:0 0 1.2rem;accent-color:var(--done)}.stamp.ok{color:var(--done)}.part{text-align:end}.days legend{margin-bottom:.4rem;font-weight:600}.days label{display:flex;gap:.5rem;align-items:center}.days label input{width:20px;height:20px}
+.col[class*=l-]{border-color:var(--cyan)}.col.l-contacted{border-color:var(--magenta)}.col.l-pricing{border-color:var(--yellow)}.col.l-quoted{border-color:var(--done)}input[data-copy]{width:100%}
+@media print{body{background:#fff}.tools{display:none}.sheet main{padding:0;max-width:none}.paper{border:0;padding:0}tr{break-inside:avoid}}
+@media print{.slot i,.thumb{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+progress.bar{appearance:none;border:0;border-radius:6px;overflow:hidden;background:var(--line)}progress.bar::-webkit-progress-bar{background:var(--line)}progress.bar::-webkit-progress-value{background:var(--done)}progress.bar::-moz-progress-bar{background:var(--done)}form>.btn.big+.btn{margin-top:.6rem}

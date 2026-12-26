@@ -60,4 +60,22 @@ async function fill() {
   await post('/designs/1/die', { die_id: 1 });
   await post('/purchasing', { material_id: 1, supplier_id: C('Gulf Paper Trading'), order_id: 1, qty: '15', in: 'pack', expected: day(2) });
   await post('/orders/1/use', { material_id: 1, qty: '400' });
+  // One order with three jobs, a sent quotation, leads with follow-ups, and requests that wait for the manager.
+  const job = (o, title, price, cost = 0.65) => post(`${o}/items/new`, { type: 'other', description: title, qty: '1', unitCost: Math.round(price * cost), margin: '0', price });
+  await post(`/customers/${C('City Print House')}/addresses`, { label: 'Warehouse', address: 'Street 12, Al Quoz 3', city: 'Dubai', person: 'Store keeper', phone: '+971 4 000 0002' });
+  const cafe = await post('/orders/new', { customer_id: C('City Print House'), title: 'Coffee shop opening: cups', due: day(12), salesman_id: id('users', 'Hassan') }), so = db.get('SELECT so_id v FROM orders WHERE id=?', cafe.split('/').at(-1)).v;
+  await job(cafe, 'Paper cups 8 oz, 2 colours', 4200);
+  for (const [title, price] of [['Paper bags with handle', 3100], ['Menus A4, laminated', 900]]) await job(await post(`/sales-orders/${so}/jobs`, { title, due: day(15) }), title, price);
+  await post(`/sales-orders/${so}`, { title: 'Coffee shop opening', po: 'CPH-2291', address_id: 1, blind: '1' });
+  await post(`${await post(`/sales-orders/${so}/quotation`, { a: 1 })}/sent`, { how: 'whatsapp' });
+  await post('/approval-rules', { credit_on: '1', credit_0: 'manager', discount_on: '1', discount_limit: '10', discount_0: 'manager', margin_0: 'manager', cancel_on: '1', cancel_0: 'manager', rates_0: 'manager' });
+  const S = id('users', 'Hassan'), lead = (title, name, value, source, stage) => post('/leads', { title, name, value, source, phone: '+971 50 000 0003', salesman_id: S }).then(async l => { if (stage) await post(`${l}/stage`, { stage }); return l.split('/').at(-1); });
+  const [l1, l2, l3] = [await lead('10,000 burger boxes', 'Burger Corner', '7500', 'Social media'), await lead('Luxury bags for Ramadan', 'Oud House', '12000', 'Recommendation', 'contacted'), await lead('Medicine cartons', 'Health First Pharmacy', '20000', 'Website', 'pricing')];
+  await post('/login', { username: 'sales', password: PASSWORD });
+  await post('/activities', { lead_id: l2, kind: 'visit', note: 'Showed our bag samples', done: '1', place: 'Deira' });
+  for (const [l, kind, note, k] of [[l1, 'call', 'First call', 0], [l2, 'call', 'Ask which sample they liked', -1], [l3, 'message', 'Tell them when the price is ready', 2]]) await post('/activities', { lead_id: l, kind, note, due: day(k) });
+  await post('/login', { username: 'orders', password: PASSWORD });
+  const cards = await post('/orders/new', { customer_id: C('Desert Sweets LLC'), title: 'Business cards for the team', due: day(9) });
+  await job(cards, 'Business cards, 10 names', 800); await post(`${cards}/edit`, { customer_id: C('Desert Sweets LLC'), title: 'Business cards for the team', due: day(9), discount: '160' });
+  await post(`/sales-orders/${db.get('SELECT so_id v FROM orders WHERE id=?', cards.split('/').at(-1)).v}/quotation`, { a: 1 });
 }
