@@ -5,6 +5,7 @@ import { need } from './auth.js';
 import { companySnapshot, missing } from './einvoice.js';
 import { invoicesOf, jobMoney } from './invoices.js';
 import { profitCard } from './profit.js';
+import { commissionCard } from './commission.js';
 import { payNo } from './payments.js';
 import { options, field, input, numInput, select, area, table, post, money, cash, badge, n, orderNo, fmt, tabs, totalsBox } from './layout.js';
 import { stockOf, useStock, jobStock } from './stock.js';
@@ -180,7 +181,7 @@ export function orderRoutes(app, db) {
         ${receipts.length > 0 && table([t('No.'), t('Date'), t('Amount'), t('Method'), t('Note')], receipts.map(y => html`<tr class="${y.voided ? 'void' : ''}"><td><a href="/payments/${y.id}">${n(payNo(y))}</a></td><td>${n(y.date)}</td><td>${money(req, y.direction === 'in' ? y.amount : -y.amount)}</td><td>${t(y.method)}</td><td>${y.note}</td></tr>`))}
         ${o.status !== 'cancelled' && html`<a class="btn" href="/payments/new?order=${o.id}">${t('Record a payment')}</a>`}</section>`}
       ${o.status !== 'quote' && can(req.user, 'stock') && html`${jobStock(db, req, o)}${offcutPanel(req, db, o)}`}${deliveryPanel(req, db, o)}
-      ${costs && o.status !== 'quote' && html`<div data-tab="money">${profitCard(db, req, o)}</div>`}
+      ${costs && o.status !== 'quote' && html`<div data-tab="money">${profitCard(db, req, o)}</div>`}${commissionCard(db, req, o)}
       <section class="card" data-tab="history"><h2>${t('Status history')}</h2><ul class="list">${log.toReversed().map(l => html`<li>${badge(l.status)} <span>${l.name} · ${n(l.at)}</span></li>`)}</ul></section>`);
   });
 

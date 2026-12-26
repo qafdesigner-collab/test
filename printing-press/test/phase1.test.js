@@ -152,15 +152,15 @@ test('CSV: round trip, all or nothing, no formulas, no hidden columns', async ()
 });
 
 test('change log: who, what, no passwords', async () => {
-  await who.admin.ok(`/users/${id('sales')}`, { name: 'Sales Person', role: 'sales', password: 'newsecret1', commission: '7' });
+  await who.admin.ok(`/users/${id('sales')}`, { name: 'Sales Person', role: 'sales', password: 'newsecret1' });
   const a = db.get('SELECT * FROM audit ORDER BY id DESC'), d = JSON.parse(a.changes)[0].diff;
-  assert.deepEqual([a.user_id, a.path, d.commission, d.pass], [1, `/users/${id('sales')}`, [0, 7], ['', '***']]);
+  assert.deepEqual([a.user_id, a.path, d.name[1], d.pass], [1, `/users/${id('sales')}`, 'Sales Person', ['', '***']]);
   assert.equal(db.get("SELECT COUNT(*) c FROM audit WHERE body LIKE '%secret%' OR body LIKE '%longpass%' OR changes LIKE '%:%$%' OR body LIKE '%password%'").c, 0);
   assert.equal(db.get("SELECT COUNT(*) c FROM audit WHERE path='/login' AND user_id=?", id('manager')).c, 1);
   const before = db.get('SELECT COUNT(*) c FROM audit').c;
   await who.orders.req('/machines', { name: 'x' });
   assert.equal(db.get('SELECT COUNT(*) c FROM audit').c, before, 'refused changes are not listed as done');
-  assert.match((await who.manager.ok('/audit?q=commission')).text, /commission: 0 → 7/);
+  assert.match((await who.manager.ok('/audit?q=Sales+Person')).text, /name: .* → Sales Person/);
   assert.equal((await who.orders.req('/audit')).status, 403);
   const o = await job(who.orders, { new_customer: 'Log Co', title: 'Log job' }), item = db.get('SELECT MAX(id) id FROM items').id;
   await who.orders.ok(`${o}/items/${item}/delete`, { a: 1 });

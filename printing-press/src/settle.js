@@ -5,12 +5,13 @@ const LEFT = `(SELECT COALESCE(SUM(price),0) FROM items WHERE order_id=o.id) - o
 // Agreed price of a job that is not on an invoice yet, before VAT. For use in a query on "orders o".
 export const LEFT_SQL = LEFT;
 
-export function settle(db, customer) {
+// to: as it was at the end of that day.
+export function settle(db, customer, to = '9999') {
   const p = db.get('SELECT opening, created FROM parties WHERE id=?', customer);
-  const jobs = Map.groupBy(db.all('SELECT j.* FROM invoice_jobs j JOIN invoices v ON v.id=j.invoice_id WHERE v.customer_id=? AND v.void_date IS NULL', customer), j => j.invoice_id);
-  const invoices = db.all(`SELECT v.id, v.no, v.date, v.net, v.vat, v.total, v.order_id, COALESCE(NULLIF(json_extract(v.snapshot,'$.due'),''),v.date) due, (SELECT COALESCE(SUM(total),0) FROM credit_notes WHERE invoice_id=v.id) credited FROM invoices v WHERE customer_id=? AND void_date IS NULL ORDER BY date, id`, customer)
+  const jobs = Map.groupBy(db.all('SELECT j.* FROM invoice_jobs j JOIN invoices v ON v.id=j.invoice_id WHERE v.customer_id=? AND v.date<=? AND (v.void_date IS NULL OR v.void_date>?)', customer, to, to), j => j.invoice_id);
+  const invoices = db.all(`SELECT v.id, v.no, v.date, v.net, v.vat, v.total, v.order_id, v.salesman_id, COALESCE(NULLIF(json_extract(v.snapshot,'$.due'),''),v.date) due, (SELECT COALESCE(SUM(total),0) FROM credit_notes WHERE invoice_id=v.id AND date<=?) credited FROM invoices v WHERE customer_id=? AND date<=? AND (void_date IS NULL OR void_date>?) ORDER BY date, id`, to, customer, to, to)
     .map(v => ({ ...v, jobs: jobs.get(v.id) ?? [], paid: 0, open: v.total - v.credited }));
-  const all = db.all('SELECT * FROM payments WHERE party_id=? AND voided=0 ORDER BY date, id', customer), credits = all.filter(y => y.direction === 'in').map(y => ({ ...y, rest: y.amount })), refunds = all.filter(y => y.direction === 'out').map(y => ({ ...y, rest: y.amount }));
+  const all = db.all('SELECT * FROM payments WHERE party_id=? AND date<=? AND (voided=0 OR void_date>?) ORDER BY date, id', customer, to, to), credits = all.filter(y => y.direction === 'in').map(y => ({ ...y, rest: y.amount })), refunds = all.filter(y => y.direction === 'out').map(y => ({ ...y, rest: y.amount }));
   const take = (from, list) => { for (const c of list) { const v = Math.min(from.rest, c.rest); from.rest -= v; c.rest -= v; } };
   const pay = (c, v) => { const x = Math.min(c.rest, v.open); if (x > 0) { c.rest -= x; v.open -= x; v.paid += x; } };
   // Money given back for a job or an invoice reduces what came in for the same.

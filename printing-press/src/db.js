@@ -6,6 +6,8 @@ import { POSTS, postRow, postMissing } from './ledger.js';
 
 // Collects what one request changed, for the change log (see app.js).
 export const changes = new AsyncLocalStorage();
+// Salaries and personal data of staff: the change log says that they changed and by whom, never what they were.
+export const PRIVATE = ['employees', 'employee_docs', 'pay_rates', 'pay_items', 'payruns', 'paylines', 'wage_pays', 'advances', 'commission_statements', 'requests', 'leave_adjust'];
 const HIDDEN = ['pass', 'token_hash', 'token'], UNLOGGED = ['sessions', 'audit', 'journals', 'journal_lines'];
 
 // All money columns are integers in 1/1000 of the currency unit, so 3-decimal currencies (KWD) work.
@@ -129,7 +131,7 @@ export function openDb(path) {
     const k = Object.keys(row);
     const log = changes.getStore(), old = log && prep(`SELECT * FROM ${table} WHERE id=?`).get(id);
     if (old) {
-      const diff = Object.fromEntries(k.filter(c => old[c] !== row[c]).map(c => [c, HIDDEN.includes(c) ? ['', '***'] : [old[c], row[c]]]));
+      const diff = Object.fromEntries(k.filter(c => old[c] !== row[c]).map(c => [c, HIDDEN.includes(c) || PRIVATE.includes(table) ? ['', '***'] : [old[c], row[c]]]));
       if (Object.keys(diff).length) log.push({ table, id: old.id, diff });
     }
     prep(`UPDATE ${table} SET ${k.map(c => `${c}=?`)} WHERE id=?`).run(...Object.values(row), id);
@@ -143,7 +145,7 @@ export function openDb(path) {
     update: (table, id, row) => POSTS[table] ? db.tx(() => { update(table, id, row); postRow(db, table, id); }) : update(table, id, row),
     remove(table, id) {
       const old = prep(`SELECT * FROM ${table} WHERE id=?`).get(id);
-      if (old) changes.getStore()?.push({ table, id: old.id, gone: true, diff: Object.fromEntries(Object.entries(old).filter(([k, v]) => k !== 'id' && v != null && v !== '').map(([k, v]) => [k, [HIDDEN.includes(k) ? '***' : v, null]])) });
+      if (old) changes.getStore()?.push({ table, id: old.id, gone: true, diff: Object.fromEntries(Object.entries(old).filter(([k, v]) => k !== 'id' && v != null && v !== '').map(([k, v]) => [k, [HIDDEN.includes(k) || PRIVATE.includes(table) || old.doc_id ? '***' : v, null]])) });
       prep(`DELETE FROM ${table} WHERE id=?`).run(id);
     },
     // Inside another transaction only this part is undone when it fails, and its lines leave the change log too.

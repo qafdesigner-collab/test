@@ -8,8 +8,8 @@ Read this first in a new session, and update it at the end of each phase.
 - [x] Phase 4: artwork approval, workflows, job cards, scheduling, quality (step times are examples until the press enters its own)
 - [x] Phase 5: stock, purchasing, leftovers, outside work, packing and delivery
 - [x] Phase 6: accounting, part and joint invoices, actual cost and profit (the press's accountant still has to check the accounts and VAT)
-- [ ] Phase 7: sales targets, commission, HR and payroll ← next
-- [ ] Phase 8: portal, notifications, reports
+- [x] Phase 7: sales targets, commission, HR and payroll (the rules are typed by the press; an accountant or HR adviser still has to check them)
+- [ ] Phase 8: portal, notifications, integrations, reports ← next
 - [ ] Phase 9: acceptance, training, installation
 
 ## Phase 1
@@ -105,6 +105,24 @@ computer and phone width, no errors and nothing wider than the screen; from part
 (part, joint, extra charge, part credit notes) passed the PINT AE 2026.11 rules and the UBL schema.
 Not verified: the chart of accounts, VAT and reports by an accountant, and a real bank statement.
 
+## Phase 7
+
+Built: staff files with documents, scans and warnings before they run out; shifts, also over midnight; coming and leaving on the phone; late, early, missing and
+absent; import from an attendance machine as CSV; corrections, leave and overtime as requests that somebody else answers; leave with balance and steps of
+pay; "My work" with own times, requests and payslips. Targets per month, quarter and year. Commission rules with a start date: on what was invoiced, paid or
+earned as final profit, steps, lowest profit, highest amount, bonus for the target, a second salesman, exceptions per job; fixed per month. Salaries with a
+start date, bonuses, deductions, advances, payroll with approval, lock, payment in parts, payslips, CSV list, last payroll and end of service. Payroll writes
+to the books as totals only.
+
+Left out on purpose: a bank file for the Wage Protection System (no official file layout could be checked, so the CSV is only a list); direct connection to
+attendance machines; months 6 to 12 of annual leave have their own rule in UAE law and need a correction by hand; setting money aside for end of service
+in the books; operator skills in the plan; repair costs in the accounts (enter them under Expenses). Someone with one shift has the same hours every working day.
+
+Verified: `npm test` passes all 121 tests. A Phase 6 database upgraded with its old data unchanged and the same commission as before. In a browser: 188 page
+views of 7 roles in English and Arabic, computer and phone width, no errors and nothing wider than the screen; from checking in to an approved, paid payroll and
+its payslip using only buttons.
+Not verified: the example rules by an adviser (the text of the law was read only through search results), a real attendance machine, a real bank list, a real phone.
+
 ## Decisions
 
 | Decision | Why |
@@ -114,6 +132,11 @@ Not verified: the chart of accounts, VAT and reports by an accountant, and a rea
 | Branch limits cover jobs and invoices only | Stock and books are shared; profit per branch is in Profit by job |
 | Payments are matched to invoices each time they are read, not stored | A cancelled invoice or payment can never leave a wrong match behind |
 | Machine time, wages and overhead of a job stay out of the books | Salaries and rent are entered there already, so nothing counts twice |
+| Salaries stand in the books as one total per payroll | People who see the books must not see what somebody earns |
+| The change log says that staff data changed, never what it was | The same people may read the log |
+| Commission is worked out as "all until today minus what was counted before" | Part payments, refunds and cancellations can then never be paid twice |
+| A day without a record is paid, with a warning | The system must not take money off for a day nobody looked at |
+| Leave counts from the day a person is entered | Nobody knows here what was taken before; the rest is a correction |
 | A job card is optional unless Workflows says otherwise | Running jobs and small jobs keep working as before |
 | Goods are owed for from the day they arrive, at the price of the order | The supplier invoice then only changes the difference, and a missing invoice is visible |
 | Leftovers have no value | The first job paid for the whole sheet, so nothing is counted twice |
@@ -125,7 +148,10 @@ Not verified: the chart of accounts, VAT and reports by an accountant, and a rea
 - The manager is the approver in every rule; only the credit rule is on
 - The order desk may record the customer's yes; the online link alone does not start a job
 - Used credit = unpaid balance + approved work not yet invoiced, including VAT
-- Commission is on the invoice amount. The master prompt proposes money collected instead; to be decided in Phase 7
+- Commission: which rule to use. An upgraded database goes on with the old percentage of the invoice; a new one has no rule and pays nothing until one is entered
+- Payroll rules: overtime, unpaid days, end of service, kinds of leave. Examples from UAE law can be filled in, and nothing is saved without being checked
+- Only the staff office and the admin see staff files and salaries. The manager sees attendance, and more only when the admin allows it
+- Only the admin approves a payroll
 - Reserving materials when a job starts is off until it is switched on in Settings
 - Approvals for purchase orders and stock corrections are off; the amounts are to be chosen by the owner
 - Outside work is paid for good pieces only when the price is per piece; another amount needs a note
@@ -144,7 +170,7 @@ Not verified: the chart of accounts, VAT and reports by an accountant, and a rea
 
 Then someone who knows the work checks each product template, corrects it and approves it.
 
-## Next: Phase 7
+## Next: Phase 8
 
-Sales targets and commission rules, attendance, leave, overtime, payroll and staff documents. Needed from the owner first: the commission rule (invoiced or
-collected money, steps, minimum profit) and the salary and overtime rules, because the system must not invent them.
+Customer portal with quotations and artwork answers, notifications (first by e-mail), connections through adapters, and the remaining reports. Needed from
+the owner first: which messages customers and staff should get, and an e-mail account to send from.

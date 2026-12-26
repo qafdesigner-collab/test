@@ -11,7 +11,7 @@ import { toCsv } from './masters.js';
 import { ask, asksAbove, onApproved, onRefused } from './approvals.js';
 
 /* The accountant's pages. Entries come from the records themselves (ledger.js); here they are read, checked, closed and completed with entries written by hand. */
-export const SOURCES = { invoices: 'Invoice', credit_notes: 'Credit note', payments: 'Payment', expenses: 'Expense', moves: 'Stock', bills: 'Supplier invoice', parties: 'Previous balance', manual_entries: 'Manual entry', assets: 'Machines and equipment' };
+export const SOURCES = { invoices: 'Invoice', credit_notes: 'Credit note', payments: 'Payment', expenses: 'Expense', moves: 'Stock', bills: 'Supplier invoice', parties: 'Previous balance', manual_entries: 'Manual entry', assets: 'Machines and equipment', payruns: 'Payroll', wage_pays: 'Salaries paid', advances: 'Advance to staff' };
 export const ENTRY = { manual: 'Manual entry', transfer: 'Money moved' };
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const monthEnd = m => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -29,6 +29,9 @@ function origin(db, j) {
     case 'moves': { const m = one('SELECT m.material_id, x.name FROM moves m JOIN materials x ON x.id=m.material_id WHERE m.id=?'); return [`/stock/${m.material_id}`, m.name]; }
     case 'bills': { const b = one('SELECT * FROM bills WHERE id=?'); return [b.outwork_id ? `/outwork/${b.outwork_id}` : `/purchasing/${b.po_id}`, b.no]; }
     case 'parties': { const p = one('SELECT kind, name FROM parties WHERE id=?'); return [`/${p.kind}s/${id}`, p.name]; }
+    case 'payruns': return [`/payroll/${id}`, one('SELECT month v FROM payruns WHERE id=?').v];
+    case 'wage_pays': { const w = one('SELECT r.id, r.month FROM wage_pays w JOIN payruns r ON r.id=w.run_id WHERE w.id=?'); return [`/payroll/${w.id}`, w.month]; }
+    case 'advances': return ['/payroll', ''];
     case 'assets': return ['/assets', one('SELECT name v FROM assets WHERE id=?').v];
     default: return [`/entries/${id}`, one('SELECT note v FROM manual_entries WHERE id=?')?.v ?? ''];
   }
@@ -285,7 +288,7 @@ export function bookRoutes(app, db) {
     }
     function flow() {
       const rows = db.all("SELECT j.src, j.src_id, SUM(l.amount) v, (SELECT p.kind FROM journal_lines x JOIN parties p ON p.id=x.party_id WHERE x.journal_id=j.id LIMIT 1) kind FROM journal_lines l JOIN journals j ON j.id=l.journal_id JOIN accounts a ON a.id=l.account_id WHERE a.money=1 AND j.date BETWEEN ? AND ? GROUP BY j.id", r.from, r.to), of = f => rows.filter(f).reduce((s, x) => s + x.v, 0), first = moneyAccounts(db).concat(db.all('SELECT * FROM accounts WHERE money=1 AND active=0')).reduce((s, a) => s + balanceAt(db, a.id, new Date(Date.parse(r.from) - 864e5).toISOString().slice(0, 10)), 0), net = of(() => true);
-      const parts = [[t('Customers'), x => x.kind === 'customer'], [t('Suppliers'), x => x.kind === 'supplier'], [t('Expenses'), x => x.src === 'expenses'], [t('Machines and equipment'), x => x.src === 'assets'], [t('Entries written by hand'), x => x.src === 'manual_entries']], f = report(db, r.from, r.to);
+      const parts = [[t('Customers'), x => x.kind === 'customer'], [t('Suppliers'), x => x.kind === 'supplier'], [t('Expenses'), x => x.src === 'expenses'], [t('Salaries and advances to staff'), x => ['wage_pays', 'advances'].includes(x.src)], [t('Machines and equipment'), x => x.src === 'assets'], [t('Entries written by hand'), x => x.src === 'manual_entries']], f = report(db, r.from, r.to);
       return html`<section class="card"><h2>${t('Cash flow')}</h2><dl class="totals wide">${line(t('Cash and bank at the start'), first)}${parts.map(([l, g]) => of(g) !== 0 && line(l, of(g)))}<div class="grand"><dt>${t('Cash and bank at the end')}</dt><dd>${cash(req, first + net)}</dd></div></dl><p class="sub">${t('In')}: ${money(req, f.cashIn)} · ${t('Out')}: ${money(req, f.cashOut)}</p></section>`;
     }
     function ageing(kind) {

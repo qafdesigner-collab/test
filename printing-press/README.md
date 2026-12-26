@@ -82,7 +82,8 @@ Do not enter supplier invoices for goods or outside work again under Expenses; t
 - Every die gets a number (`D-0001`). Entering a box size suggests existing dies within 1.5 cm per side; change that on the Dies page.
 - For jobs without a job card, the plan takes the hours entered per stage and schedules the earliest due date first, one job at a time per stage.
   It warns about stock that has not arrived but does not delay the job for it.
-- Commission is a percentage of the invoice before VAT, fixed when the invoice is issued and taken back if it is cancelled.
+- Commission follows the rules under Staff, Commission, Rules and targets. Without a rule nobody earns commission.
+- Payroll needs its rules first: Staff, Payroll, Payroll rules. Have them checked by your accountant or HR adviser. The salary list is a plain CSV, not a verified Wage Protection System file.
 
 ## How the money works
 

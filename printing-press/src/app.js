@@ -20,7 +20,7 @@ import { planRoutes } from './plan.js';
 import { salesRoutes } from './sales.js';
 import { masterRoutes, rateRoutes } from './masters.js';
 import { homeRoutes } from './home.js';
-import { changes } from './db.js';
+import { changes, PRIVATE } from './db.js';
 import { portalRoutes } from './portal.js';
 import { approvalRoutes } from './approvals.js';
 import { quotationRoutes, publicQuoteRoutes } from './quotations.js';
@@ -37,6 +37,10 @@ import { invoiceRoutes } from './invoices.js';
 import { paymentRoutes } from './payments.js';
 import { bookRoutes, rateOn } from './books.js';
 import { profitRoutes } from './profit.js';
+import { commissionRoutes } from './commission.js';
+import { staffRoutes } from './staff.js';
+import { attendanceRoutes } from './attendance.js';
+import { payrollRoutes } from './payroll.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -105,7 +109,7 @@ export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' }
     const log = [], redirect = res.redirect.bind(res);
     res.redirect = (...a) => {
       const body = req.path === '/setup' ? {} : Object.fromEntries(Object.entries(req.body ?? {}).filter(([k]) => !['password', 'old'].includes(k)));
-      if (req.user?.id && res.statusCode < 400) db.insert('audit', { at: req.now, user_id: req.user.id, path: req.path.replace(/^\/([qa])\/.*/, '/$1/…'), body: JSON.stringify(body).slice(0, 5000), changes: JSON.stringify(log) });
+      if (req.user?.id && res.statusCode < 400) db.insert('audit', { at: req.now, user_id: req.user.id, path: req.path.replace(/^\/([qa])\/.*/, '/$1/…'), body: log.some(x => PRIVATE.includes(x.table)) ? '{}' : JSON.stringify(body).slice(0, 5000), changes: JSON.stringify(log) });
       return redirect(...a);
     };
     changes.run(log, next);
@@ -143,6 +147,10 @@ export function createApp(db, { setupCode, trustProxy, filesDir = 'data/files' }
   paymentRoutes(app, db);
   bookRoutes(app, db);
   profitRoutes(app, db);
+  commissionRoutes(app, db);
+  staffRoutes(app, db);
+  attendanceRoutes(app, db, filesDir);
+  payrollRoutes(app, db);
   adminRoutes(app, db);
   einvoiceRoutes(app, db);
 

@@ -5,13 +5,13 @@ import { field, input, numInput, select, table, n, orderNo } from './layout.js';
 
 /* Some decisions need another person's yes. Each kind has a rule: on or off, from which percentage, and up to three roles that agree one after the other.
    The roles are copied into approval_steps when somebody asks, so changing a rule later does not change open requests. */
-export const KINDS = { discount: 'Discount', margin: 'Low profit', credit: 'Over the credit limit', cancel: 'Cancelling a job in production', rates: 'New rates and prices', purchase: 'Purchase orders', adjust: 'Stock corrections', creditnote: 'Credit notes', pay: 'Money going out', entry: 'Manual entries in the books' };
+export const KINDS = { discount: 'Discount', margin: 'Low profit', credit: 'Over the credit limit', cancel: 'Cancelling a job in production', rates: 'New rates and prices', purchase: 'Purchase orders', adjust: 'Stock corrections', creditnote: 'Credit notes', pay: 'Money going out', entry: 'Manual entries in the books', payroll: 'Payroll', overtime: 'Overtime' };
 export const LIMITS = { discount: 'More than this % off', margin: 'Profit below this % of the price', purchase: 'Orders of more than', adjust: 'Corrections worth more than', creditnote: 'Credit notes of more than', pay: 'Payments of more than', entry: 'Entries of more than' };
 const MONEY = ['purchase', 'adjust', 'creditnote', 'pay', 'entry']; // their limit is an amount, and empty means every one
-export const ASKS = { discount: 'Discount of {0}% on “{1}”', margin: 'Profit of {0}% of the price on “{1}”', credit: '“{0}” goes over the credit limit. Used: {1}, limit: {2}', cancel: 'Cancel the job “{0}”', rate: 'New rate for {0}', stop: 'Stop a rate for {0}', prices: 'New prices for {0} materials', purchase: 'Purchase order {0} to {1}: {2}', adjust: 'Correct the stock of “{0}” by {1} {2}', creditnote: 'Credit note on invoice {0}: {1} before VAT', pay: 'Pay {1} to {0}', entry: 'Entry in the books: {0}, {1}' };
+export const ASKS = { discount: 'Discount of {0}% on “{1}”', margin: 'Profit of {0}% of the price on “{1}”', credit: '“{0}” goes over the credit limit. Used: {1}, limit: {2}', cancel: 'Cancel the job “{0}”', rate: 'New rate for {0}', stop: 'Stop a rate for {0}', prices: 'New prices for {0} materials', purchase: 'Purchase order {0} to {1}: {2}', adjust: 'Correct the stock of “{0}” by {1} {2}', creditnote: 'Credit note on invoice {0}: {1} before VAT', pay: 'Pay {1} to {0}', entry: 'Entry in the books: {0}, {1}', payroll: 'Payroll for {0}: {1}', overtime: 'Overtime of {0} on {1}: {2} hours' };
 export const OUTCOME = { open: 'Waiting', approved: 'Approved', refused: 'Refused', cancelled: 'No longer needed' };
 export const APPROVERS = ['salesmanager', 'supervisor', 'accountant', 'manager', 'admin'];
-const START = { credit: { on: 1 } };
+const START = { credit: { on: 1 }, payroll: { on: 1, steps: ['admin'] } };
 export const ruleOf = (s, kind) => ({ on: 0, limit: null, steps: ['manager'], ...START[kind], ...JSON.parse(s[`rule_${kind}`] || '{}') });
 // Whoever would give the last yes does not have to ask for it.
 export const decides = (u, s, kind) => u.role === 'admin' || u.role === ruleOf(s, kind).steps.at(-1) || (kind === 'credit' && can(u, 'credit'));

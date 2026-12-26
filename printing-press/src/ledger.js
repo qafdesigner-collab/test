@@ -5,7 +5,7 @@ import { UserError } from './util.js';
 
 export const KINDS = { asset: 'What you own', liability: 'What you owe', equity: 'Owner’s share', income: 'Income', cost: 'Cost of jobs', expense: 'Running costs' };
 // Their balance comes from records (invoices, stock and so on), so nobody posts to them by hand.
-export const CONTROL = ['customers', 'suppliers', 'stock', 'assets', 'worn'];
+export const CONTROL = ['customers', 'suppliers', 'stock', 'assets', 'worn', 'advances', 'wages_due'];
 export const accountOf = (db, k) => typeof k === 'number' ? db.get('SELECT * FROM accounts WHERE id=?', k) : db.get('SELECT * FROM accounts WHERE key=?', k);
 export const moneyAccounts = db => db.all('SELECT * FROM accounts WHERE money=1 AND active=1 ORDER BY code');
 export const moneyFor = (db, method) => accountOf(db, method === 'Cash' ? 'cash' : 'bank').id;
@@ -24,6 +24,10 @@ export const POSTS = {
   // Goods are owed for since they came (moves), so their invoice only adds the VAT.
   bills: r => { const net = r.outwork_id ? r.amount : 0; return both(r, [['outside', net], ['vat_in', r.vat], ['suppliers', -net - r.vat, r.supplier_id]], r.void_at?.slice(0, 10)); },
   parties: r => [['', r.created, r.kind === 'customer' ? [['customers', r.opening, r.id], ['opening', -r.opening]] : [['suppliers', -r.opening, r.id], ['opening', r.opening]]]],
+  // Payroll shows up in the books only as totals, never per person.
+  payruns: r => r.posted ? both({ date: r.posted }, JSON.parse(r.totals), r.void_date) : [],
+  wage_pays: r => both(r, [['wages_due', r.amount], [r.money_id, -r.amount]], r.void_date),
+  advances: r => both(r, [['advances', r.amount], [r.money_id, -r.amount]], r.void_date),
   manual_entries: r => r.status === 'posted' ? both(r, JSON.parse(r.lines), r.void_date) : [],
   assets: (r, db) => {
     const buy = ['', r.date, r.money_id ? [['assets', r.cost], ['vat_in', r.vat], [r.money_id, -r.cost - r.vat]] : [['assets', r.cost], ['worn', -r.used], ['opening', r.used - r.cost]]];
@@ -54,8 +58,8 @@ export function postRow(db, table, id, old = false) {
   for (const e of POSTS[table](r, db)) if (e) postEntry(db, { src: table, src_id: r.id, part: e[0], date: e[1], lines: e[2], user_id: r.user_id ?? null, old });
 }
 // Only records that must have an entry, so that this finds nothing on a complete database.
-const MUST = { moves: 'value<>0 OR payable<>0 OR vat<>0', bills: 'outwork_id IS NOT NULL OR vat<>0', parties: 'opening<>0', manual_entries: "status='posted'" };
-const GONE = { invoices: 'void_date', payments: 'void_date', expenses: 'void_date', bills: 'void_at', manual_entries: 'void_date' };
+const MUST = { moves: 'value<>0 OR payable<>0 OR vat<>0', bills: 'outwork_id IS NOT NULL OR vat<>0', parties: 'opening<>0', manual_entries: "status='posted'", payruns: 'posted IS NOT NULL' };
+const GONE = { invoices: 'void_date', payments: 'void_date', expenses: 'void_date', bills: 'void_at', manual_entries: 'void_date', payruns: 'void_date', wage_pays: 'void_date', advances: 'void_date' };
 export const unposted = db => Object.keys(POSTS).flatMap(src => db.all(`SELECT id FROM ${src} x WHERE (${MUST[src] ?? '1'}) AND (NOT EXISTS(SELECT 1 FROM journals WHERE src=? AND src_id=x.id AND part='') ${GONE[src] ? `OR (${GONE[src]} IS NOT NULL AND NOT EXISTS(SELECT 1 FROM journals WHERE src=? AND src_id=x.id AND part='void'))` : ''}) ORDER BY id`, ...GONE[src] ? [src, src] : [src]).map(r => [src, r.id]));
 export const postMissing = db => { const list = unposted(db); if (list.length) db.tx(() => { for (const [src, id] of list) postRow(db, src, id, true); }); };
 

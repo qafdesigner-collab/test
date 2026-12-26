@@ -88,12 +88,22 @@ Returned goods and complaints are decided by the order desk or quality: send goo
 5. Close a month when it is checked. Closing is refused while a check on the Accounts page fails; only someone who may cancel can open it again, with a reason.
 6. The result of a job is provisional until it is delivered, invoiced and made final. Later changes are shown next to the final result.
 
+## Staff, commission and payroll
+
+1. The staff office adds a person, their documents and salary, and links a login if there is one.
+2. People check in and out on "My work" or an attendance list is imported. Forgotten times, leave and overtime are requests; nobody answers their own (except the admin).
+3. After the month: fix the commission of each salesman, then "Make the payroll". It shows how every amount is made up and what is unusual.
+4. The admin approves. From then on nothing used in it can change; a later difference is a bonus or deduction. Refusing or cancelling frees everything again.
+5. Record the payment, for everybody or some. Everyone finds their payslip on "My work".
+6. When somebody leaves, "This person leaves" works out the end of service and puts it into the last payroll.
+
 ## Who sees what
 
 - **Own jobs only**: designers and salesmen see jobs assigned to them. Others with "See every job" see all.
 - **Branch**: a person tied to a branch sees only its jobs, plan and invoices, and new orders go to that branch. A person without one sees all branches. Customers, ledgers, stock, dies, expenses and reports are shared by all branches.
 - **Leads**: salesmen see leads given to them or added by them, and under "My customers" the customers given to them. Others with "Leads, visits and follow-ups" who see every job see all leads of their branch.
 - **Quotations**: salesmen see those of their own jobs, without costs or profit.
+- **Staff**: files and scans need "Staff files and documents", salaries and payslips "Salaries, commission and payroll". Everyone sees their own papers, times and final payslips. The change log and the books never show what one person earns.
 - **Prices**: hidden from anyone without "See costs and prices". The change log shows prices, so give that permission with care.
 - **Drivers**: only deliveries that are theirs or have no driver yet. No jobs, customers or prices.
 - **Storekeepers** receive and count goods without seeing prices.
@@ -107,13 +117,14 @@ The admin can change these on the Permissions page. A role whose list was change
 | Role | Can |
 |---|---|
 | Admin | Everything |
-| Manager | Everything except settings, users, permissions and backup |
+| Manager | Everything except settings, users, permissions, backup, staff files and salaries |
+| Staff office (HR) | Staff files and documents; Attendance, leave and overtime; Salaries, commission and payroll |
 | Sales manager | See every job, not only their own; See costs and prices; Create and change orders; Leads, visits and follow-ups; Customer profiles; Products and mockups; See every salesman's figures; See dies |
 | Order desk | See every job, not only their own; See costs and prices; Create and change orders; Leads, visits and follow-ups; See stock; Issue stock to jobs; Move a job to the next step; Customer profiles; Products and mockups; See dies; Production plan; Job cards, workflows and holds; Work done outside; Packing and deliveries |
 | Estimator | See every job, not only their own; See costs and prices; Create and change orders; Leads, visits and follow-ups; Customer profiles; Products and mockups; See dies; See stock; Rates; Production plan; Product templates and technical approval |
 | Accountant | See every job, not only their own; See costs and prices; Invoices, payments and expenses; Accounts, manual entries and closing a month; Order, buy and correct stock; See stock; Issue stock to jobs; Customer profiles; Set credit limits and approve over the limit; Suppliers; Reports |
 | Designer | Move a job to the next step; Customer profiles; Products and mockups; Check artwork before printing; See dies; Add and change dies |
-| Production supervisor | See every job, not only their own; See stock; Issue stock to jobs; Move a job to the next step; See dies; Production plan; Products and mockups; Machines, materials and departments; Job cards, workflows and holds; Quality checks; Check artwork before printing; Receive, count and move stock; Work done outside; Packing and deliveries |
+| Production supervisor | See every job, not only their own; See stock; Issue stock to jobs; Move a job to the next step; See dies; Production plan; Products and mockups; Machines, materials and departments; Job cards, workflows and holds; Quality checks; Check artwork before printing; Receive, count and move stock; Work done outside; Packing and deliveries; Attendance, leave and overtime |
 | Production | See every job, not only their own; See stock; Issue stock to jobs; Move a job to the next step; See dies; Production plan |
 | Die maker and die-cutting | See every job, not only their own; Move a job to the next step; See dies; Add and change dies; Production plan |
 | Storekeeper | See every job, not only their own; See stock; Issue stock to jobs; See dies; Receive, count and move stock; Packing and deliveries |

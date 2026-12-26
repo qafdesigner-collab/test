@@ -24,7 +24,7 @@ const readCookie = req => /(?:^|; )sid=([\w-]+)/.exec(req.get('cookie') || '')?.
 
 export const loadUser = db => (req, res, next) => {
   const t = readCookie(req);
-  if (t) req.user = db.get(`SELECT u.id,u.name,u.username,u.role,u.party_id,u.branch_id FROM sessions s JOIN users u ON u.id=s.user_id
+  if (t) req.user = db.get(`SELECT u.id,u.name,u.username,u.role,u.party_id,u.branch_id,u.department_id,(SELECT id FROM employees e WHERE e.user_id=u.id AND (e.left_on='' OR e.left_on>=date('now'))) employee_id FROM sessions s JOIN users u ON u.id=s.user_id
     WHERE s.token_hash=? AND s.expires>? AND u.active=1`, sha(t), Date.now());
   if (req.user) req.user.caps = capsOf(db, req.user.role);
   next();

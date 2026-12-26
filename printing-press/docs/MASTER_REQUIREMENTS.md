@@ -5,7 +5,7 @@ Status: **done** = built and tested, **part** = a smaller version works, **no** 
 
 | Area | Status | What works | What is missing | Phase |
 |---|---|---|---|---|
-| Login, roles, permissions | done | 15 roles, permissions editable per role, checked on the server on every page, approval rules with up to three steps | Approvals for overtime and payroll | 7 |
+| Login, roles, permissions | done | 16 roles, permissions editable per role, checked on the server on every page, approval rules with up to three steps | | |
 | Company and branches | part | One company; staff can be tied to a branch and then see only its jobs and invoices | Several companies in one database; stock and books per branch | later |
 | Departments, operations | done | Lists with history, on/off, import and export | | |
 | Customers | part | Types, contacts, delivery addresses, credit limit and days, salesman, usual profit, ledger, logo, login, follow-ups | Fixed price list per customer | later |
@@ -24,8 +24,8 @@ Status: **done** = built and tested, **part** = a smaller version works, **no** 
 | Accounts | part | Double entry, chart, months closed and reopened, bank comparison, part and joint invoices, proforma, credit notes, receipts, expenses, VAT page, ageing, profit and loss, balance sheet, cash flow, machines losing value | Check by an accountant; other currencies; bank files | with the press, later |
 | Actual cost and profit | done | Planned and real material, machine time, wages, outside work, overhead and direct costs per job; provisional and final; report by job, customer, salesman, branch, product | | |
 | E-invoicing | part | Peppol PINT AE files for invoices and credit notes, whole or part | Sending through an accredited provider | 8 |
-| Commission and targets | part | Percentage of the invoice, monthly target | Commission on money collected, tiers, minimum margin | 7 |
-| HR and payroll | no | | All of it | 7 |
+| Commission and targets | done | Dated rules on invoiced, collected or final profit, steps, lowest profit, cap, bonus, split, exceptions; month, quarter and year targets | Different rates per product or customer group | 8 |
+| HR and payroll | done | Staff files, documents and warnings, attendance, leave, overtime, payroll, payslips, end of service | Verified WPS file, direct link to attendance machines, operator skills | 8 |
 | Customer portal | part | Own jobs, stage and mockups | Approvals, quote requests, statement | 8 |
 | Notifications, WhatsApp, email | no | | All of it | 8 |
 | Change log, backup | done | Who, when, old and new value; full backup download | Automatic off-site backup | 9 |

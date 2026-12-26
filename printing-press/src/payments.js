@@ -80,7 +80,7 @@ export function paymentRoutes(app, db) {
   });
 
   // ---- expenses ----
-  const kinds = () => db.all("SELECT * FROM accounts WHERE type='expense' AND active=1 AND (key IS NULL OR key<>'wear') ORDER BY code");
+  const kinds = () => db.all("SELECT * FROM accounts WHERE type='expense' AND active=1 AND (key IS NULL OR key<>'wear') AND (key IS NULL OR key NOT IN ('salaries','commission','eos') OR NOT EXISTS(SELECT 1 FROM payruns WHERE status='final')) ORDER BY code"); // salaries come from the payroll once it is used
   app.get('/expenses', billing, (req, res) => {
     const month = monthOf(req), job = Number(req.query.job) || '';
     const rows = db.all('SELECT e.*, a.name account FROM expenses e LEFT JOIN accounts a ON a.id=e.money_id WHERE substr(date,1,7)=? ORDER BY date DESC, id DESC', month);

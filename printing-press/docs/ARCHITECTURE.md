@@ -31,6 +31,9 @@ The master prompt recommends them, but also says to keep a working system. This 
 | `src/orders.js`, `src/plan.js`, `src/designs.js`, `src/files.js` | Orders, invoices, planning, mockups, dies, uploads |
 | `src/stock.js`, `src/offcuts.js`, `src/purchasing.js` | Stock movements, reservations, places; leftovers; buying and supplier invoices |
 | `src/outwork.js`, `src/delivery.js` | Work at other shops; packing, deliveries, complaints |
+| `src/commission.js` | Commission rules, targets, what each invoice is worth for a salesman, fixed months |
+| `src/staff.js`, `src/attendance.js` | Staff files and documents; times, leave, overtime, shifts, "My work" |
+| `src/pay.js`, `src/payroll.js` | Working out one person's pay without saving; payroll, rules, advances, payslips |
 | `src/parties.js`, `src/sales.js`, `src/admin.js`, `src/einvoice.js`, `src/portal.js` | Customers and suppliers, commission, settings, e-invoice, customer pages |
 | `src/ledger.js`, `src/books.js` | What each record writes to the books; the accountant's pages and reports |
 | `src/invoices.js`, `src/payments.js`, `src/settle.js` | Invoices and credit notes; payments and expenses; which payment covers which invoice |
@@ -49,6 +52,8 @@ The master prompt recommends them, but also says to keep a working system. This 
 - Outside work on a step counts through `act` in `work.js`, like our own work. A step that is outside cannot be counted anywhere else.
 - What may still be delivered is worked out by `countsOf` in `delivery.js` each time, inside the same transaction as the save.
 - A record that changes money has an entry in `POSTS` in `ledger.js`. `db.insert` and `db.update` write it to the books in the same transaction, so never use a raw `db.run` for these tables. A record can have each entry only once, and the database refuses to change or delete entries.
+- Tables with staff data are listed in `PRIVATE` in `db.js`, so that the change log hides their values and the form that was sent. Add every new one there.
+- What a payroll uses gets its `run_id`; only rows without one can be used. `paidMonth` stops changes to days a payroll has used.
 - What is left to invoice comes only from `leftOf`, what is still owed only from `settle`.
 - Money is a whole number of thousandths. Rates per unit are millionths.
 - All SQL uses parameters. HTML is escaped by the `html` tag. Inline scripts are blocked. Posts from other sites are refused.

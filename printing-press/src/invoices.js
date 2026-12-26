@@ -6,6 +6,7 @@ import { REASONS, companySnapshot, invoiceData } from './einvoice.js';
 import { options, field, input, numInput, select, table, money, cash, n, orderNo, fmt, totalsBox } from './layout.js';
 import { visible, itemsOf, orderOf } from './jobs.js';
 import { logoOf, logoImg } from './files.js';
+import { ruleFor } from './commission.js';
 import { settle, LEFT_SQL } from './settle.js';
 import { ask, asksAbove, onApproved } from './approvals.js';
 
@@ -71,7 +72,7 @@ export function makeInvoice(db, req, asked, { extra, key = null } = {}) {
   const d = { company: companySnapshot(s), customer: db.get('SELECT name,phone,address,tax_no,city,emirate FROM parties WHERE id=?', first.customer_id), title: jobs.length > 1 ? so.title : first.title, po: so.po,
     items: [...jobs.flatMap(j => j.lines.map(x => x.show)), ...extra ? [{ description: extra.text, qty: 1, price: extra.amount, hs: '', job: first.id }] : []], vat_rate: rate, t: { sub: net + discount, discount, net, vat, total },
     prepaid: Math.min(jobs.reduce((a, j) => a + (st.deposits.get(j.o.id) ?? 0), 0), total), due: new Date(Date.parse(req.today) + Number(days) * 864e5).toISOString().slice(0, 10) };
-  const percent = first.salesman_id ? db.get('SELECT commission v FROM users WHERE id=?', first.salesman_id).v : 0;
+  const percent = first.salesman_id && !ruleFor(db, first.salesman_id, req.today) ? db.get('SELECT commission v FROM users WHERE id=?', first.salesman_id).v : 0; // with a rule it is worked out in commission.js
   const id = db.insert('invoices', { salesman_id: first.salesman_id, commission: toMills(net / 1000 * percent / 100, s.dec), uuid: randomUUID(), no: db.get('SELECT COALESCE(MAX(no),0)+1 v FROM invoices').v, order_id: first.id, customer_id: first.customer_id, date: req.today, net, vat, total, snapshot: JSON.stringify(d), key });
   jobs.forEach((j, i) => {
     db.insert('invoice_jobs', { invoice_id: id, order_id: j.o.id, sub: j.sub, discount: j.discount, net: j.net, extra: j.extra, vat: vats[i], total: base[i] + vats[i] });

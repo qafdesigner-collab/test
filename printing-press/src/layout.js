@@ -2,14 +2,15 @@ import { t, lang, LANGS } from '../public/i18n.js';
 import { html, raw, can, STATUS } from './util.js';
 
 const NAV = [
-  ['', [['/', 'Home']]],
-  ['Sales', [['/leads', 'Leads', 'crm'], ['/follow-ups', 'Follow-ups', 'crm'], ['/my-customers', 'My customers', u => u.role === 'sales'], ['/quotations', 'Quotations', u => can(u, 'prices') || u.role === 'sales'], ['/orders', 'Jobs and orders', u => u.role !== 'driver'], ['/customers', 'Customers', 'customers'], ['/approvals', 'Approvals', u => u.role !== 'driver'], ['/sales', 'Sales', u => u.role === 'sales' || can(u, 'team')]]],
+  ['', [['/', 'Home'], ['/me', 'My work', u => Boolean(u.employee_id)]]],
+  ['Sales', [['/leads', 'Leads', 'crm'], ['/follow-ups', 'Follow-ups', 'crm'], ['/my-customers', 'My customers', u => u.role === 'sales'], ['/quotations', 'Quotations', u => can(u, 'prices') || u.role === 'sales'], ['/orders', 'Jobs and orders', u => !['driver', 'hr'].includes(u.role)], ['/customers', 'Customers', 'customers'], ['/approvals', 'Approvals', u => u.role !== 'driver'], ['/sales', 'Sales', u => u.role === 'sales' || can(u, 'team')]]],
   ['Production', [['/floor', 'Shop floor', u => can(u, 'stage') || can(u, 'quality')], ['/design', 'Design work', 'mockups'], ['/plan', 'Production plan', 'plan'], ['/outwork', 'Outside work', u => can(u, 'outwork') || can(u, 'purchase') || can(u, 'store')], ['/deliveries', 'Deliveries', 'deliver'], ['/complaints', 'Complaints and returns', u => can(u, 'orders') || can(u, 'quality')], ['/dies', 'Dies and tooling', 'viewdies'], ['/machines', 'Machines', 'plan'], ['/repairs', 'Repairs', u => can(u, 'plan') || can(u, 'stage')], ['/templates', 'Product templates', 'technical'], ['/workflows', 'Workflows', 'release'], ['/checklists', 'Quality checklists', 'release']]],
   ['Stock and buying', [['/stock', 'Stock', 'stock'], ['/offcuts', 'Leftovers', 'stock'], ['/places', 'Places in the store', 'store'], ['/stock/prices', 'Price list', 'rates'], ['/purchasing', 'Purchase orders', u => can(u, 'purchase') || can(u, 'store')], ['/offers', 'Compare suppliers', 'purchase'], ['/supplier-report', 'How suppliers perform', 'purchase'], ['/suppliers', 'Suppliers', 'suppliers']]],
   ['Money', [['/invoices', 'Invoices', 'billing'], ['/payments', 'Payments', 'billing'], ['/expenses', 'Expenses', 'billing'], ['/books', 'Accounts', 'books'], ['/job-profit', 'Profit by job', 'reports'], ['/einvoices', 'E-invoicing', 'billing'], ['/rates', 'Rates', 'rates'], ['/reports', 'Reports', 'reports']]],
+  ['Staff', [['/staff', 'Staff', 'staff'], ['/staff/documents', 'Documents that run out', 'staff'], ['/attendance', 'Attendance', 'attendance'], ['/requests', 'Leave and overtime', 'attendance'], ['/shifts', 'Shifts and leave', 'attendance'], ['/commission', 'Commission', u => can(u, 'payroll') || can(u, 'team')], ['/payroll', 'Payroll', u => can(u, 'payroll') && !u.branch_id]]],
   ['Management', [['/departments', 'Departments', 'masters'], ['/operations', 'Operations', 'rates'], ['/branches', 'Branches', 'settings'], ['/audit', 'Change log', 'audit'], ['/permissions', 'Permissions', 'settings'], ['/approval-rules', 'Approval rules', 'settings'], ['/settings', 'Settings', 'settings']]],
 ];
-const CREATE = [['/orders/new', 'New order', 'orders'], ['/leads#add', 'New lead', 'crm'], ['/customers#add', 'New customer', 'customers'], ['/purchasing#add', 'Order stock', 'purchase'], ['/payments/new', 'Record a payment', 'billing'], ['/expenses#add', 'New expense', 'billing'], ['/dies#add', 'New die', 'dies'], ['/stock#add', 'New material', 'masters'], ['/machines#add', 'New machine', 'masters'], ['/suppliers#add', 'New supplier', 'suppliers']];
+const CREATE = [['/staff#add', 'New staff member', 'staff'], ['/orders/new', 'New order', 'orders'], ['/leads#add', 'New lead', 'crm'], ['/customers#add', 'New customer', 'customers'], ['/purchasing#add', 'Order stock', 'purchase'], ['/payments/new', 'Record a payment', 'billing'], ['/expenses#add', 'New expense', 'billing'], ['/dies#add', 'New die', 'dies'], ['/stock#add', 'New material', 'masters'], ['/machines#add', 'New machine', 'masters'], ['/suppliers#add', 'New supplier', 'suppliers']];
 export const NAV_LABELS = [...NAV.flatMap(([g, l]) => [g, ...l.map(x => x[1])]), ...CREATE.map(x => x[1])].filter(Boolean);
 const allowed = (u, cap) => typeof cap === 'function' ? cap(u) : can(u, cap);
 
@@ -36,7 +37,7 @@ const themer = req => { const dark = themeOf(req) === 'dark'; return html`<a cla
 
 export function layout(req, title, body, { print = false } = {}) {
   const u = req.user?.role && req.user, path = req.path, nav = u && !print, staff = nav && u.role !== 'customer';
-  const at = href => href === '/' ? path === '/' : path === href || (href === '/orders' && path.startsWith('/sales-orders/')) || (path.startsWith(`${href}/`) && !(href === '/stock' && path === '/stock/prices'));
+  const at = href => href === '/' ? path === '/' : path === href || (href === '/orders' && path.startsWith('/sales-orders/')) || (path.startsWith(`${href}/`) && !(href === '/stock' && path === '/stock/prices') && !(href === '/staff' && path === '/staff/documents'));
   const groups = staff ? NAV.map(([g, l]) => [g, l.filter(x => allowed(u, x[2]))]).filter(([, l]) => l.length) : [];
   const here = groups.flatMap(([g, l]) => l.filter(x => at(x[0])).map(x => [g, ...x]))[0], create = staff ? CREATE.filter(x => can(u, x[2])) : [];
   const link = ([h, l]) => html`<a href="${h}" ${at(h) && raw('aria-current="page"')}>${t(l)}</a>`;

@@ -14,6 +14,7 @@ Run `npm test`. It uses databases in memory and temporary folders, never `data/p
 | `test/phase4.test.js` | Artwork versions, link and approval, workflows, job card release, order of steps, split counts and rejected pieces, quality checks and rework, holds, machine plan, repairs, permissions, upgrade from version 5 |
 | `test/phase5.test.js` | Reserve, issue and return with many requests at once, places, customer's material, buying from request to invoice and return, approvals, leftovers, outside work in parts, deliveries in parts, complaints, driver, upgrade from version 6 |
 | `test/phase6.test.js` | Part, joint and extra invoices, credit notes, double clicks, payments and advances, VAT on purchases and new rates, entries by hand, bank comparison, closed months, machines, cost and profit of a job, reports, permissions and branches, 120 mixed actions, upgrade from version 7 |
+| `test/phase7.test.js` | Who sees staff files, papers and payslips; private change log; times, night shift, corrections, import; leave; every part of the pay; end of service; commission with part payments, credit, cancelling, split and lowest profit; payroll approval, lock, books, payment and cancelling |
 | `test/einvoice.test.js` | E-invoice files. Not the official validator, see README |
 | `test/i18n.test.js` | Every text on screen has an Arabic version |
 

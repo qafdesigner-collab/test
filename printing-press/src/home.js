@@ -10,6 +10,8 @@ import { waitingFor, approvalCard } from './approvals.js';
 import { workStep } from './floor.js';
 import { outworkOpen, seesOutwork } from './outwork.js';
 import { tripsFor, openClaims, dnNo } from './delivery.js';
+import { clockCard, openRequests, requestCard } from './attendance.js';
+import { expiring, docRow, scopeOf } from './staff.js';
 import { dueList, taskCard, leadScope } from './crm.js';
 
 const keys = Object.keys(STAGES);
@@ -51,8 +53,9 @@ export const jobFacts = `(SELECT COUNT(*) FROM items WHERE order_id=o.id) items,
   ${LEFT_SQL} unbilled`;
 
 export const TILES = [
-  ['/orders/new', 'New order', 'orders', 'plus'], ['/leads', 'Leads', 'crm', 'lead'], ['/quotations', 'Quotations', 'prices', 'money'], ['/orders', 'All jobs', u => u.role !== 'driver', 'jobs'], ['/floor', 'Shop floor', 'stage', 'floor'], ['/design', 'Design work', 'mockups', 'pen'], ['/plan', 'Production plan', 'plan', 'plan'], ['/customers', 'Customers', 'customers', 'people'], ['/dies', 'Dies', 'viewdies', 'die'],
+  ['/orders/new', 'New order', 'orders', 'plus'], ['/leads', 'Leads', 'crm', 'lead'], ['/quotations', 'Quotations', 'prices', 'money'], ['/orders', 'All jobs', u => !['driver', 'hr'].includes(u.role), 'jobs'], ['/floor', 'Shop floor', 'stage', 'floor'], ['/design', 'Design work', 'mockups', 'pen'], ['/plan', 'Production plan', 'plan', 'plan'], ['/customers', 'Customers', 'customers', 'people'], ['/dies', 'Dies', 'viewdies', 'die'],
   ['/stock', 'Stock', 'stock', 'stock'], ['/purchasing', 'Purchase orders', 'purchase', 'cart'], ['/outwork', 'Outside work', 'outwork', 'out'], ['/deliveries', 'Deliveries', 'deliver', 'truck'], ['/invoices', 'Invoices', 'billing', 'money'], ['/payments', 'Payments', 'billing', 'cart'], ['/books', 'Accounts', 'books', 'chart'], ['/sales', 'Sales', 'team', 'chart'], ['/machines', 'Machines', 'plan', 'machine'], ['/reports', 'Reports', 'reports', 'chart'],
+  ['/staff', 'Staff', 'staff', 'people'], ['/attendance', 'Attendance', 'attendance', 'plan'], ['/requests', 'Leave and overtime', 'attendance', 'out'], ['/payroll', 'Payroll', u => can(u, 'payroll') && !u.branch_id, 'money'], ['/me', 'My work', u => Boolean(u.employee_id), 'jobs'],
 ];
 const PATHS = {
   lead: 'M4 5h16l-6 8v6l-4 2v-8z', plus: 'M12 5v14M5 12h14', jobs: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5', plan: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5', people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6',
@@ -71,15 +74,19 @@ export function homeRoutes(app, db) {
     const buys = can(u, 'purchase'), arriving = buys || can(u, 'store') ? db.all(`SELECT s.po_id, s.expected, ROUND(s.qty-s.received,3) qty, m.name, m.unit FROM stock_orders s JOIN materials m ON m.id=s.material_id WHERE s.status='open' AND s.expected<=? ORDER BY s.expected`, req.today) : [];
     const toBuy = buys ? db.all("SELECT r.id, r.qty, m.name, m.unit FROM purchase_requests r JOIN materials m ON m.id=r.material_id WHERE r.status='open' ORDER BY r.id LIMIT 10") : [], outside = seesOutwork(u) ? outworkOpen(db, u).filter(w => w.due && w.due <= req.today) : [], trips = can(u, 'deliver') ? tripsFor(db, u, req.today) : [], unhappy = can(u, 'orders') || can(u, 'quality') ? openClaims(db, u) : [];
     const asked = waitingFor(db, u), follow = can(u, 'crm') ? dueList(db, req, 'mine', req.today) : [], toPrice = can(u, 'crm') && can(u, 'orders') ? db.all(`SELECT * FROM leads l WHERE stage='pricing' ${leadScope(u)} ORDER BY id`) : [];
-    const tiles = TILES.filter(x => typeof x[2] === 'function' ? x[2](u) : can(u, x[2])), sales = u.role === 'sales' ? [['/sales', 'My sales', '', 'chart']] : [];
-    res.page(t('Home'), html`<div class="head"><h1>${t('Hello, {0}', u.name)}</h1>${u.role !== 'driver' && html`<dl class="facts"><div><dt>${t('Jobs in progress')}</dt><dd>${n(jobs.length)}</dd></div><div class="${lateCount ? 'late' : ''}"><dt>${t('Past due date')}</dt><dd>${n(lateCount)}</dd></div>
+    const jobless = ['driver', 'hr'].includes(u.role), wants = openRequests(db, u), papers = can(u, 'staff') ? expiring(db, req.s, u, req.today) : [], tiles = TILES.filter(x => typeof x[2] === 'function' ? x[2](u) : can(u, x[2])), sales = u.role === 'sales' ? [['/sales', 'My sales', '', 'chart']] : [];
+    res.page(t('Home'), html`<div class="head"><h1>${t('Hello, {0}', u.name)}</h1>${!jobless && html`<dl class="facts"><div><dt>${t('Jobs in progress')}</dt><dd>${n(jobs.length)}</dd></div><div class="${lateCount ? 'late' : ''}"><dt>${t('Past due date')}</dt><dd>${n(lateCount)}</dd></div>
       ${can(u, 'billing') && html`<div><dt>${t('Owed by customers')}</dt><dd>${cash(req, receivables(db))}</dd></div>`}</dl>`}</div>
       <nav class="tiles" aria-label="${t('Shortcuts')}">${[...sales, ...tiles].map(([href, l, , i]) => html`<a href="${href}">${icon(i)}<span>${t(l)}</span></a>`)}</nav>
+      ${clockCard(db, req)}
       ${asked.length > 0 && html`<section><h2>${t('Waiting for your approval')} <span class="count">${n(asked.length)}</span></h2>${asked.slice(0, 10).map(a => approvalCard(req, db, a, '/'))}</section>`}
+      ${wants.length > 0 && html`<section><h2>${t('Requests of staff')} <span class="count">${n(wants.length)}</span></h2>${wants.slice(0, 10).map(r => requestCard(r, true))}${wants.length > 10 && html`<p><a href="/requests">${t('See all')}</a></p>`}</section>`}
+      ${papers.length > 0 && html`<section class="card"><h2>${t('Documents that run out')} <span class="count">${n(papers.length)}</span></h2><ul class="list">${papers.slice(0, 10).map(docRow)}</ul>${papers.length > 10 && html`<p><a href="/staff/documents">${t('See all')}</a></p>`}</section>`}
+      ${u.role === 'hr' && !wants.length && !papers.length && !asked.length && html`<p class="empty card">${t('Nothing is waiting for you.')}</p>`}
       ${follow.length > 0 && html`<section><h2>${t('Follow-ups for today')} <span class="count">${n(follow.length)}</span></h2>${follow.slice(0, 10).map(a => taskCard(req, a, '/'))}${follow.length > 10 && html`<p><a href="/follow-ups">${t('See all')}</a></p>`}</section>`}
       ${toPrice.length > 0 && html`<section class="card"><h2>${t('Leads waiting for a price')}</h2><ul class="list">${toPrice.map(l => html`<li><a href="/leads/${l.id}">${l.title}</a> <span>${l.name}</span></li>`)}</ul></section>`}
       ${trips.length > 0 && html`<section><h2>${t('Deliveries for today')} <span class="count">${n(trips.length)}</span></h2>${trips.map(d => html`<article class="todo ${d.date < req.today ? 'is-late' : ''}"><div><a href="/deliveries/${d.id}"><b>${n(dnNo(d.id))} · ${d.customer}</b></a><br><span class="sub">${d.to.collect ? t('The customer collects it') : [d.to.label, d.to.address, d.to.city].filter(Boolean).join(', ')}</span></div><div class="do"><span class="sub">${d.driver ?? t('No driver yet')}</span><a class="btn" href="/deliveries/${d.id}">${d.status === 'out' ? t('Delivered?') : t('Open')}</a></div></article>`)}</section>`}
-      ${!['sales', 'driver'].includes(u.role) && html`<section><h2>${t('To do now')} ${tasks.length > 0 && html`<span class="count">${n(tasks.length)}</span>`}</h2>
+      ${u.role !== 'sales' && !jobless && html`<section><h2>${t('To do now')} ${tasks.length > 0 && html`<span class="count">${n(tasks.length)}</span>`}</h2>
         ${tasks.slice(0, 15).map(({ o, step }) => html`<article class="todo ${late(o) ? 'is-late' : ''}"><div><a href="/orders/${o.id}"><b>${o.title}</b></a> ${badge(o.status)}<br><span class="sub">${n(orderNo(o.id))} · ${o.customer}${o.due && html` · <span class="${late(o) ? 'late' : ''}">${t('Due')} ${n(o.due)}</span>`}</span></div><div class="do"><span class="sub">${step.text}</span>${nextButton(step, 'btn', step.fields || step.post?.endsWith('/agreed') ? '/' : undefined)}</div></article>`)}
         ${tasks.length > 15 && html`<p><a href="/orders">${t('See all jobs')}</a></p>`}${!tasks.length && html`<p class="empty card">${t('Nothing is waiting for you.')}</p>`}</section>`}
       ${unhappy.length > 0 && html`<section class="card"><h2>${t('Complaints to answer')}</h2><ul class="list">${unhappy.map(c => html`<li><a href="/complaints/${c.id}">${c.job}</a> <span>${c.customer} · ${c.reason}</span></li>`)}</ul></section>`}
@@ -87,7 +94,7 @@ export function homeRoutes(app, db) {
       ${outside.length > 0 && html`<section class="card"><h2>${t('Outside work due back')}</h2><ul class="list">${outside.map(w => html`<li><a href="/outwork/${w.id}">${w.what}</a> <span>${w.supplier} · ${w.job} · <span class="${w.due < req.today ? 'late' : ''}">${n(w.due)}</span></span></li>`)}</ul></section>`}
       ${arriving.length > 0 && html`<section class="card"><h2>${t('Stock due to arrive')}</h2><ul class="list">${arriving.map(s => html`<li><a href="/purchasing/${s.po_id}">${s.name}</a> <span>${n(s.qty)} ${s.unit} · ${n(s.expected)}</span></li>`)}</ul></section>`}
       ${low.length > 0 && html`<section class="card"><h2>${t('Materials running low')}</h2><ul class="list">${low.map(m => html`<li><a href="/stock/${m.id}">${m.name}</a> <span>${t('Remaining')} ${n(m.free)} ${m.unit}</span></li>`)}</ul></section>`}
-      ${u.role !== 'driver' && html`<h2>${t('Where every job is')}</h2><div class="board">${(focus?.length === 1 ? keys.slice(0, 4).filter(k => focus.includes(k)) : keys.slice(0, 4)).map(s => {
+      ${!jobless && html`<h2>${t('Where every job is')}</h2><div class="board">${(focus?.length === 1 ? keys.slice(0, 4).filter(k => focus.includes(k)) : keys.slice(0, 4)).map(s => {
         const list = jobs.filter(o => o.status === s);
         return html`<section class="col c-${s}"><h2>${t(STAGES[s])} ${n(list.length)}</h2>${list.map(o => html`<article class="job"><a href="/orders/${o.id}"><b>${o.title}</b><span>${o.customer}</span></a>
           <footer><span>${n(orderNo(o.id))} ${o.due && html`· <span class="${late(o) ? 'late' : ''}">${n(o.due)}</span>`} ${o.designer && !own && html`<br>${o.designer}`}</span></footer></article>`)}${!list.length && html`<p class="empty">${t('No jobs')}</p>`}</section>`;
@@ -106,6 +113,7 @@ export function homeRoutes(app, db) {
       can(u, 'stock') && [t('Materials'), db.all(`SELECT id, name, brand FROM materials WHERE name LIKE ? ${E} OR brand LIKE ? ${E} LIMIT 20`, like, like), r => `/stock/${r.id}`, r => r.brand],
       (can(u, 'purchase') || can(u, 'store')) && num > 0 && [t('Purchase orders'), db.all('SELECT x.id, p.name extra FROM purchase_orders x JOIN parties p ON p.id=x.supplier_id WHERE x.id=?', num).map(r => ({ ...r, name: poNo(r.id) })), r => `/purchasing/${r.id}`, r => r.extra],
       can(u, 'deliver') && u.role !== 'driver' && num > 0 && [t('Deliveries'), db.all('SELECT d.id, p.name extra FROM deliveries d JOIN parties p ON p.id=d.customer_id WHERE d.id=?', num).map(r => ({ ...r, name: dnNo(r.id) })), r => `/deliveries/${r.id}`, r => r.extra],
+      can(u, 'staff') && [t('Staff'), db.all(`SELECT e.id, name, job FROM employees e WHERE (name LIKE ? ${E} OR person_no=?) ${scopeOf(u)} ORDER BY name LIMIT 20`, like, q), r => `/staff/${r.id}`, r => r.job],
       can(u, 'plan') && [t('Machines'), db.all(`SELECT id, name, kind FROM machines WHERE name LIKE ? ${E} LIMIT 20`, like), r => `/machines/${r.id}`, r => t(r.kind)],
     ].filter(g => g && g[1].length);
     res.page(t('Search'), html`<h1>${t('Search')}</h1><form class="filter">${input('q', q, { type: 'search', 'aria-label': t('Search') })}<button class="btn ghost">${t('Search')}</button></form>

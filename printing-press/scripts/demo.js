@@ -10,7 +10,7 @@ mkdirSync(dir, { recursive: true });
 const db = openDb(path), app = createApp(db, { setupCode: 'demo', filesDir: `${dir}/files` });
 const server = app.listen(port, '127.0.0.1', async () => {
   if (fresh) try { await fill(); } catch (e) { console.error(e); server.close(); db.close(); rmSync(dir, { recursive: true, force: true }); process.exit(1); }
-  console.log(`Demo: http://localhost:${port}\nUsers: admin, manager, estimator, orders, accountant, designer, supervisor, production, die, store, buyer, driver, sales, customer\nPassword for all: ${PASSWORD}\nDelete ${dir} to start again.`);
+  console.log(`Demo: http://localhost:${port}\nUsers: admin, manager, hr, estimator, orders, accountant, designer, supervisor, production, die, store, buyer, driver, sales, customer\nPassword for all: ${PASSWORD}\nDelete ${dir} to start again.`);
 });
 
 async function fill() {
@@ -25,8 +25,8 @@ async function fill() {
   await post('/setup', { code: 'demo', name: 'Demo Printing Press', currency: 'AED', decimals: '2', vat: '5', timezone: 'Asia/Dubai', phone: '+971 4 000 0000', address: 'Al Quoz', admin: 'Owner', username: 'admin', password: PASSWORD });
   db.set('demo', '1');
   const D = n => id('departments', n);
-  for (const [name, username, role, dep, commission = '', target = ''] of [['Imran', 'manager', 'manager', 'Sales'], ['Omar', 'orders', 'orders', 'Sales'], ['Leena', 'estimator', 'estimator', 'Sales'], ['Priya', 'accountant', 'accountant', 'Accounts'], ['Sara', 'designer', 'designer', 'Design'], ['Bilal', 'designer2', 'designer', 'Design'], ['Yusuf', 'production', 'production', 'Printing'], ['Rashid', 'supervisor', 'supervisor', 'Finishing'], ['Kamal', 'die', 'die', 'Finishing'], ['Anil', 'store', 'storekeeper', 'Stores'], ['Maria', 'buyer', 'purchaser', 'Stores'], ['Karim', 'driver', 'driver', 'Stores'], ['Hassan', 'sales', 'sales', 'Sales', '5', '20000']])
-    await post('/users', { name, username, role, password: PASSWORD, department_id: D(dep), commission, target });
+  for (const [name, username, role, dep] of [['Imran', 'manager', 'manager', 'Sales'], ['Omar', 'orders', 'orders', 'Sales'], ['Leena', 'estimator', 'estimator', 'Sales'], ['Priya', 'accountant', 'accountant', 'Accounts'], ['Sara', 'designer', 'designer', 'Design'], ['Bilal', 'designer2', 'designer', 'Design'], ['Yusuf', 'production', 'production', 'Printing'], ['Rashid', 'supervisor', 'supervisor', 'Finishing'], ['Kamal', 'die', 'die', 'Finishing'], ['Anil', 'store', 'storekeeper', 'Stores'], ['Maria', 'buyer', 'purchaser', 'Stores'], ['Karim', 'driver', 'driver', 'Stores'], ['Hassan', 'sales', 'sales', 'Sales'], ['Noor', 'hr', 'hr', 'Accounts']])
+    await post('/users', { name, username, role, password: PASSWORD, department_id: D(dep) });
   for (const m of [['Heidelberg SM 74', 'Offset press', 'Printing', 74, 52, 12000, 260], ['HP Indigo 7900', 'Digital press', 'Printing', 33, 48, 4000, 180], ['Mimaki UJF', 'UV flatbed', 'Printing', 71, 51, 20, 120], ['Roland VG3', 'Flex printer', 'Printing', 160, '', 25, 90], ['Bobst SP 104', 'Die cutting', 'Finishing', 104, 74, 6000, 150], ['Polar 115', 'Cutting', 'Finishing', 115, '', '', 80]])
     await post('/machines', { name: m[0], kind: m[1], department_id: D(m[2]), status: m[0].startsWith('Mimaki') ? 'maintenance' : 'working', max_w: m[3], max_h: m[4], speed: m[5], setup_min: '30', hours_day: '9', hour_rate: m[6] });
   for (const s of [['Gulf Paper Trading', 'Paper and board', 2], ['Emirates Foil Works', 'Foiling, spot UV', 4]]) await post('/suppliers', { name: s[0], services: s[1], lead_days: s[2] });
@@ -133,7 +133,7 @@ async function fill() {
   // Money. All amounts, rates and dates are invented examples.
   const K = k => db.get('SELECT id v FROM accounts WHERE key=?', k).v, inv = (o, b) => post(`/orders/${o}/invoice`, { ...b, key: randomUUID() }).then(l => Number(l.split('/').at(-1))), pay = b => post('/payments', { direction: 'in', method: 'Bank transfer', date: day(0), ...b, key: randomUUID() });
   await as('admin'); for (const [d, rate] of [['Printing', 35], ['Finishing', 28], ['Design', 40]]) await post(`/departments/${D(d)}`, { ...Object.fromEntries(Object.entries(db.get('SELECT * FROM departments WHERE id=?', D(d))).map(([k, v]) => [k, v ?? ''])), hour_rate: rate });
-  await post('/approval-rules', { credit_on: '1', credit_0: 'manager', discount_on: '1', discount_limit: '10', discount_0: 'manager', margin_0: 'manager', cancel_on: '1', cancel_0: 'manager', rates_0: 'manager', purchase_on: '1', purchase_limit: '3000', purchase_0: 'manager', adjust_on: '1', adjust_limit: '500', adjust_0: 'manager', pay_on: '1', pay_limit: '2000', pay_0: 'manager', entry_on: '1', entry_limit: '100000', entry_0: 'manager' });
+  await post('/approval-rules', { credit_on: '1', credit_0: 'manager', discount_on: '1', discount_limit: '10', discount_0: 'manager', margin_0: 'manager', cancel_on: '1', cancel_0: 'manager', rates_0: 'manager', purchase_on: '1', purchase_limit: '3000', purchase_0: 'manager', adjust_on: '1', adjust_limit: '500', adjust_0: 'manager', pay_on: '1', pay_limit: '2000', pay_0: 'manager', entry_on: '1', entry_limit: '100000', entry_0: 'manager', payroll_on: '1', payroll_0: 'admin', overtime_0: 'manager' });
   await as('accountant'); await post('/entries', { date: day(-20), note: 'Money the business started with', a_0: K('bank'), d_0: '80000', a_1: K('cash'), d_1: '5000', a_2: K('opening'), c_2: '85000', key: randomUUID() });
   await post('/assets', { name: 'Heidelberg SM 74', machine_id: id('machines', 'Heidelberg SM 74'), date: '2024-01-15', cost: '240000', used: '60000', rest: '30000', months: '60', starts: day(-45).slice(0, 7) });
   for (const [category, amount, vat, method, k, note] of [['Rent', '9450', '450', 'Bank transfer', -12, 'Workshop'], ['Electricity and water', '1680', '80', 'Bank transfer', -6, ''], ['Transport', '210', '10', 'Cash', -3, 'Fuel']]) await post('/expenses', { category, amount, vat, method, date: day(k), note, key: randomUUID() });
@@ -143,6 +143,34 @@ async function fill() {
   await inv(leaf, { how: 'all' }); await pay({ party_id: C('City Print House'), amount: '900', method: 'Cash' });
   await post(`/invoices/${first}/credit`, { how: 'qty', q_0: '120', code: 'DL8.61.1.D', reason: 'Boxes at the bottom were crushed', key: randomUUID() });
   await pay({ party_id: C('Gulf Paper Trading'), direction: 'out', amount: '2400', note: 'Paper of this month' });
+  // Staff. People, papers, salaries and rules are invented examples, not advice.
+  await as('hr');
+  const month = k => { const d = new Date(`${day(0).slice(0, 7)}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - k); return d.toISOString().slice(0, 7); }, before = month(1), days = Object.fromEntries([1, 2, 3, 4, 5, 6].map(i => [`d${i}`, 1]));
+  await post('/shifts', { name: 'Day', starts: '08:00', ends: '17:00', break_min: '60', ...days }); await post('/shifts', { name: 'Evening', starts: '17:00', ends: '02:00', break_min: '60', ...days });
+  await post('/leave-types/examples', { a: 1 });
+  const E = {};
+  for (const [name, job, dep, login, shift, joined, basic, housing, transport] of [['Yusuf', 'Press operator', 'Printing', 'production', 1, '2021-03-01', 3200, 900, 300], ['Rashid', 'Production supervisor', 'Finishing', 'supervisor', 1, '2018-06-10', 5500, 1500, 500], ['Sara', 'Designer', 'Design', 'designer', 1, '2022-01-15', 4200, 1200, 300], ['Hassan', 'Salesman', 'Sales', 'sales', 1, '2020-09-01', 3000, 900, 600], ['Noor', 'Staff office', 'Accounts', 'hr', 1, '2019-02-01', 4000, 1200, 300], ['Dinesh', 'Helper', 'Finishing', '', 2, '2023-05-20', 1500, 500, 200]]) {
+    const row = { name, job, department_id: D(dep), shift_id: shift, joined, person_no: String(101 + Object.keys(E).length) }; E[name] = Number((await post('/staff', row)).match(/\d+/)[0]);
+    await post(`/staff/${E[name]}`, { ...row, user_id: login && db.get('SELECT id FROM users WHERE username=?', login).id, nationality: 'Example', bank: 'Example Bank', iban: '' }); if (!['Dinesh', 'Noor'].includes(name)) await post(`/attendance/person/${E[name]}/balance`, { type_id: id('leave_types', 'Annual leave'), days: '12', note: 'Left before this system' }); await post(`/staff/${E[name]}/pay`, { starts: joined, basic, housing, transport, other: '0' });
+  }
+  for (const [name, kind, k] of [['Yusuf', 'visa', 24], ['Yusuf', 'passport', 700], ['Sara', 'insurance', 6], ['Dinesh', 'permit', -3], ['Rashid', 'eid', 75], ['Hassan', 'licence', 400], ['Noor', 'contract', 300]]) await post(`/staff/${E[name]}/docs`, { kind, number: `EXAMPLE-${kind}`, expires: day(k) });
+  await post('/payroll/rules', { off_base: 'full', day_div: '30', hours_day: '8', ot_base: 'basic', ot_normal: '125', ot_night: '150', ot_off: '150', eos_first: '21', eos_years: '5', eos_later: '30', eos_min: '1', eos_div: '30', eos_cap: '24', starts: '2018-01-01', note: 'Example numbers' });
+  await post('/commission/rules', { starts: `${before}-01`, basis: 'collected', rate: '5', from_1: '10000', rate_1: '7', note: 'Example' }); await post('/commission/targets', { user_id: id('users', 'Hassan'), starts: `${before}-01`, month: '20000', quarter: '60000', year: '240000' });
+  // Attendance of last month and this month, with somebody late, a missing time and one day absent.
+  await as('admin');
+  for (let d = `${before}-01`; d < day(0); d = new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10)) if (new Date(d).getUTCDay()) for (const [name, e] of Object.entries(E)) {
+    const at = Number(d.slice(8)), late = name === 'Yusuf' && at % 9 === 0, evening = name === 'Dinesh';
+    if (name === 'Dinesh' && at === 12) await post('/attendance', { id: e, date: d, what: 'absent', note: 'Did not come' });
+    else await post('/attendance', { id: e, date: d, what: 'time', note: 'Example', time_in: evening ? '16:55' : late ? '08:25' : '07:55', time_out: name === 'Sara' && at === 5 ? '' : evening ? '02:00' : '17:05' });
+  }
+  await as('hr'); await post(`/attendance/person/${E.Sara}/requests`, { kind: 'leave', type_id: id('leave_types', 'Annual leave'), starts: day(20), ends: day(26), reason: 'Family visit' });
+  await post(`/attendance/person/${E.Yusuf}/requests`, { kind: 'overtime', starts: `${before}-10`, hours: '3', rate: 'normal', reason: 'Urgent boxes' }); const over = last('requests');
+  await as('supervisor'); await post(`/requests/${over}`, { ok: '1' }); await as('production'); await post('/me/requests', { kind: 'overtime', starts: day(0), hours: '2', rate: 'normal', reason: 'Finish the gift boxes' });
+  await as('hr'); await post('/payroll/items', { employee_id: E.Rashid, kind: 'bonus', amount: '250', month: before, note: 'No complaints last month', key: randomUUID() }); await post('/payroll/advances', { employee_id: E.Dinesh, amount: '600', per_month: '200', money: K('cash'), date: `${before}-08`, note: 'Family', key: randomUUID() });
+  await post(`/commission/${id('users', 'Hassan')}/fix`, { month: before });
+  const payrollOf = who => post('/payroll/new', { month: before, key: randomUUID(), ...Object.fromEntries(who.map(n => [`e_${E[n]}`, 1])) });
+  await as('admin'); const run = await payrollOf(['Yusuf', 'Rashid', 'Hassan', 'Noor', 'Sara']); await post(`${run}/pay`, { ...Object.fromEntries(db.all('SELECT l.id FROM paylines l JOIN employees e ON e.id=l.employee_id WHERE e.name IN (?,?)', 'Yusuf', 'Noor').map(l => [`l_${l.id}`, 1])), money: K('bank'), date: day(0), key: randomUUID() });
+  await as('hr'); await payrollOf(['Dinesh']);
   await as('production');
 }
 

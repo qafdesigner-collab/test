@@ -32,7 +32,8 @@ before(async () => {
   who.admin = new Client();
   await who.admin.ok('/setup', { code: '1', name: 'Press', currency: 'AED', decimals: '2', vat: '5', timezone: 'Asia/Dubai', admin: 'A', username: 'admin', password: 'longpass1' });
   for (const [name, role] of [['manager', 'manager'], ['orders', 'orders'], ['accountant', 'accountant'], ['designer', 'designer'], ['designer2', 'designer'], ['production', 'production'], ['die', 'die'], ['sales', 'sales'], ['sales2', 'sales']]) {
-    await who.admin.ok('/users', { name, username: name, password: 'longpass1', role, commission: role === 'sales' ? '5' : '', target: role === 'sales' ? '1000' : '' });
+    await who.admin.ok('/users', { name, username: name, password: 'longpass1', role });
+    if (role === 'sales') db.run('UPDATE users SET commission=5 WHERE username=?', name); // as in a database from before commission rules
     who[name] = new Client(); await who[name].ok('/login', { username: name, password: 'longpass1' });
   }
   await who.orders.ok('/customers', { name: 'Alpha' }); await who.orders.ok('/customers', { name: 'Beta' }); await who.accountant.ok('/suppliers', { name: 'Paper Co' }); // 1, 2, 3
@@ -169,7 +170,7 @@ test('commission is fixed at invoice time and taken back on cancellation', async
   assert.deepEqual(now(), [0, 0]);
   await who.accountant.ok('/orders/1/invoice', { a: 1 });
   assert.deepEqual(now(), [500000, 25000]);
-  await who.admin.ok(`/users/${id}`, { name: 'sales', role: 'sales', commission: '10', target: '1000' });
+  db.run('UPDATE users SET commission=10 WHERE id=?', id); await who.admin.ok('/commission/targets', { user_id: id, starts: `${month}-01`, month: '1000' });
   assert.deepEqual(now(), [500000, 25000]);
   assert.match((await who.sales.ok('/sales')).text, /50%/);
   assert.match((await who.manager.ok('/sales')).text, /sales2/);

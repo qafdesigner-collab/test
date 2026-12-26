@@ -63,24 +63,25 @@ export const STAGES = { design: 'Design', printing: 'Printing', finishing: 'Fini
 export const STATUS = { quote: 'Quotation', ...STAGES, cancelled: 'Cancelled' };
 export const ROLES = {
   admin: 'Admin', manager: 'Manager', salesmanager: 'Sales manager', orders: 'Order desk', estimator: 'Estimator', accountant: 'Accountant', designer: 'Designer',
-  supervisor: 'Production supervisor', production: 'Production', die: 'Die maker and die-cutting', storekeeper: 'Storekeeper', purchaser: 'Purchaser', driver: 'Driver', sales: 'Salesman', customer: 'Customer',
+  supervisor: 'Production supervisor', production: 'Production', die: 'Die maker and die-cutting', hr: 'Staff office (HR)', storekeeper: 'Storekeeper', purchaser: 'Purchaser', driver: 'Driver', sales: 'Salesman', customer: 'Customer',
 };
 // Everything a role can be allowed to do. "settings" (users, permissions, backup) is not here: only an admin has it, or anyone holding it could give themselves the rest.
 export const CAPS = {
   alljobs: 'See every job, not only their own', prices: 'See costs and prices', orders: 'Create and change orders', stage: 'Move a job to the next step', plan: 'Production plan', release: 'Job cards, workflows and holds', quality: 'Quality checks', prepress: 'Check artwork before printing',
   crm: 'Leads, visits and follow-ups', customers: 'Customer profiles', credit: 'Set credit limits and approve over the limit', logins: 'Create customer logins', mockups: 'Products and mockups', viewdies: 'See dies', dies: 'Add and change dies',
   stock: 'See stock', use: 'Issue stock to jobs', purchase: 'Order, buy and correct stock', store: 'Receive, count and move stock', outwork: 'Work done outside', deliver: 'Packing and deliveries', suppliers: 'Suppliers', masters: 'Machines, materials and departments', rates: 'Rates', technical: 'Product templates and technical approval',
-  billing: 'Invoices, payments and expenses', books: 'Accounts, manual entries and closing a month', void: 'Cancel invoices and payments', team: 'See every salesman\'s figures', reports: 'Reports', audit: 'Change log, including prices',
+  billing: 'Invoices, payments and expenses', books: 'Accounts, manual entries and closing a month', void: 'Cancel invoices and payments', team: 'See every salesman\'s figures', staff: 'Staff files and documents', attendance: 'Attendance, leave and overtime', payroll: 'Salaries, commission and payroll', reports: 'Reports', audit: 'Change log, including prices',
 };
 // What each role starts with. An admin can change it on the Permissions page (table role_caps).
 export const DEFAULT_CAPS = {
-  manager: Object.keys(CAPS).join(' '),
+  manager: Object.keys(CAPS).filter(k => !['staff', 'payroll'].includes(k)).join(' '), // private data of staff only when the admin allows it
+  hr: 'staff attendance payroll',
   salesmanager: 'alljobs prices orders crm customers mockups team viewdies',
   orders: 'alljobs prices orders crm stock use stage customers mockups viewdies plan release outwork deliver',
   estimator: 'alljobs prices orders crm customers mockups viewdies stock rates plan technical',
   accountant: 'alljobs prices billing books purchase stock use customers credit suppliers reports',
   designer: 'stage customers mockups prepress viewdies dies',
-  supervisor: 'alljobs stock use stage viewdies plan mockups masters release quality prepress store outwork deliver',
+  supervisor: 'alljobs stock use stage viewdies plan mockups masters release quality prepress store outwork deliver attendance',
   production: 'alljobs stock use stage viewdies plan',
   die: 'alljobs stage viewdies dies plan',
   storekeeper: 'alljobs stock use viewdies store deliver',

@@ -57,7 +57,7 @@ export function jobCost(db, s, o) {
   return { est, act, planned, cost, rate, rows, materials, revenue, invoiced: l.billed + extra - credits, extra, credits, profit: revenue - cost, margin: pct(revenue - cost, revenue), planProfit: l.agreed - planned, planMargin: pct(l.agreed - planned, l.agreed), agreed: l.agreed, pieces, each: pieces ? cost / pieces : 0, waits,
     again: rows.filter(x => x.rework_of).reduce((a, x) => a + x.machine + x.wages + x.outside, 0), bad: sum(rows, 'bad') };
 }
-const finalOf = (db, id) => { const r = db.get('SELECT r.*, u.name who FROM job_results r JOIN users u ON u.id=r.user_id WHERE order_id=? ORDER BY r.id DESC LIMIT 1', id); return r && !r.open ? { ...r, data: JSON.parse(r.data) } : null; };
+export const finalOf = (db, id) => { const r = db.get('SELECT r.*, u.name who FROM job_results r JOIN users u ON u.id=r.user_id WHERE order_id=? ORDER BY r.id DESC LIMIT 1', id); return r && !r.open ? { ...r, data: JSON.parse(r.data) } : null; };
 const signed = (req, v) => html`<span class="${v > 0 ? 'late' : ''}">${v > 0 ? '+' : ''}${money(req, v)}</span>`;
 // While a job is still being made the cost is not complete, so what is left is not called profit yet.
 const gain = c => c.waits.some(w => w[0] === 'status') ? t('Left after the cost so far') : t('Profit');
