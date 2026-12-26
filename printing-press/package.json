@@ -1,0 +1,21 @@
+{
+  "name": "printing-press",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "demo": "node --disable-warning=ExperimentalWarning scripts/demo.js",
+    "test": "node --disable-warning=ExperimentalWarning --test"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-sans-arabic": "^6.0.0",
+    "busboy": "^1.6.0",
+    "express": "^5.3.0",
+    "nodemailer": "^11.4.0",
+    "qrcode-generator": "^2.0.4"
+  }
+}
